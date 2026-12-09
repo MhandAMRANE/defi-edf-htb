@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+python-multipart
+sqlalchemy
+psycopg2-binary
+pandas
+openpyxl
+python-dotenv
+requests
+networkx
