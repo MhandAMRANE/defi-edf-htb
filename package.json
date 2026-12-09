@@ -1,0 +1,9 @@
+{
+  "dependencies": {
+    "chart.js": "^4.6.3",
+    "react-chartjs-2": "^6.0.0"
+  },
+  "devDependencies": {
+    "@types/leaflet": "^1.9.23"
+  }
+}
