@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from sqlalchemy import text
 
+from backend import analyse
 from commun.db import get_engine
 
 app = FastAPI(title="API réseau HTB Corse",
@@ -94,3 +95,21 @@ def evenements(debut: datetime, fin: datetime):
                    FROM etats_lignes e JOIN lignes l ON l.id = e.ligne_id
                    WHERE e.debut < :fin AND (e.fin IS NULL OR e.fin > :debut)
                    ORDER BY e.debut""", {"debut": debut, "fin": fin})
+
+
+@app.get("/analyse", tags=["Solidité du réseau"])
+def analyse_instant(instant: datetime):
+    """Postes isolés, lignes critiques et score de robustesse (0 à 100) à un instant donné.
+    Exemple : /analyse?instant=2026-12-19T10:00"""
+    with engine.connect() as conn:
+        return analyse.analyser(conn, instant)
+
+
+@app.get("/robustesse", tags=["Solidité du réseau"])
+def robustesse_periode(debut: datetime, fin: datetime):
+    """Le score de robustesse sur une période (courbe) et la liste des moments fragiles (alertes).
+    Exemple : /robustesse?debut=2026-12-09T00:00&fin=2027-01-31T00:00"""
+    if fin <= debut:
+        raise HTTPException(400, "La fin doit être après le début")
+    with engine.connect() as conn:
+        return analyse.robustesse(conn, debut, fin)
