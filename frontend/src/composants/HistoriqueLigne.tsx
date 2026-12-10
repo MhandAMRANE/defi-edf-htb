@@ -1,13 +1,22 @@
 import { useState } from "react";
-import { API, C, decaler, erreurAPI, get, lisible, useChargement } from "../api";
+import { API, C, LIBELLE_ETAT, decaler, erreurAPI, get, lisible, useChargement, type EtatOuvrage } from "../api";
 
 type Evenement = { etat: string; debut: string; fin: string | null; source: string; motif: string | null };
 type Disponibilite = { disponibilite_pct: number | null; heures_indisponible: number | null; par_mois: { mois: string; disponibilite_pct: number | null }[]; dernier_evenement: Evenement | null; prochain_chantier: Evenement | null };
 type Historique = { nb_evenements: number; evenements: Evenement[] };
-type Simulation = { score_sans_chantier: number; score_avec_chantier: number; niveau: string; message: string };
+type Simulation = { evalue: boolean; score_sans_chantier: number; score_avec_chantier: number; niveau: string; message: string };
 type Creneau = { debut: string; fin: string; score_minimum: number; niveau: string; message: string };
 
-export default function HistoriqueLigne({ ligneId, instant }: { ligneId: number; instant: string }) {
+export default function HistoriqueLigne({ ligneId, instant, section = "complet" }: {
+  ligneId: number; instant: string; section?: "complet" | "historique" | "chantier";
+}) {
+  return <>
+    {section !== "chantier" && <DonneesHistoriques ligneId={ligneId} />}
+    {section !== "historique" && <OutilsChantier key={`${ligneId}:${instant}`} ligneId={ligneId} instant={instant} />}
+  </>;
+}
+
+function DonneesHistoriques({ ligneId }: { ligneId: number }) {
   const disponibilite = useChargement<Disponibilite>(`/lignes/${ligneId}/disponibilite`, {});
   const historique = useChargement<Historique>(`/lignes/${ligneId}/historique`, {});
   const d = disponibilite.donnees;
@@ -39,9 +48,8 @@ export default function HistoriqueLigne({ ligneId, instant }: { ligneId: number;
       {historique.donnees?.evenements.length === 0 && <p className="discret">Aucun événement enregistré.</p>}
       {!!historique.donnees?.evenements.length && <div className="table-scroll historique-evenements"><table><thead><tr><th>État</th><th>Début</th><th>Fin</th><th>Durée</th><th>Motif</th><th>Source</th></tr></thead><tbody>{historique.donnees.evenements.map((e, i) => {
         const heures = e.fin ? (new Date(e.fin).getTime() - new Date(e.debut).getTime()) / 3_600_000 : null;
-        return <tr key={`${e.debut}:${i}`}><td>{e.etat}</td><td>{lisible(e.debut)}</td><td>{lisible(e.fin)}</td><td>{heures === null ? "En cours" : `${heures.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} h`}</td><td>{e.motif ?? "—"}</td><td>{e.source}</td></tr>;
+        return <tr key={`${e.debut}:${i}`}><td>{e.etat === "travaux" ? LIBELLE_ETAT.consigne : LIBELLE_ETAT[e.etat as EtatOuvrage] ?? e.etat}</td><td>{lisible(e.debut)}</td><td>{lisible(e.fin)}</td><td>{heures === null ? "En cours" : `${heures.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} h`}</td><td>{e.motif ?? "—"}</td><td>{e.source}</td></tr>;
       })}</tbody></table></div>}
-      <OutilsChantier key={`${ligneId}:${instant}`} ligneId={ligneId} instant={instant} />
     </div>
   );
 }
@@ -79,7 +87,12 @@ function OutilsChantier({ ligneId, instant }: { ligneId: number; instant: string
   return <div className="outils-chantier">
     <h4>Simuler un chantier sur une période</h4>
     <div className="dates-consignation"><label>Début <input type="datetime-local" value={debut} onChange={(e) => setDebut(e.target.value)} /></label><label>Fin <input type="datetime-local" value={fin} onChange={(e) => setFin(e.target.value)} /></label><button disabled={calcul !== null || !debut || !fin || fin <= debut} onClick={simuler}>{calcul === "simulation" ? "Calcul…" : "Simuler le chantier"}</button></div>
-    {resultat && <div className="message"><p>Score de robustesse : {resultat.score_sans_chantier} → {resultat.score_avec_chantier} / 100.</p><p>{resultat.message}</p></div>}
+    {resultat && <div className="message">
+      {resultat.evalue ? <p>Score de robustesse : {resultat.score_sans_chantier} → {resultat.score_avec_chantier} / 100.</p> : (
+        <p>Robustesse non évaluée : la période du chantier comprend des dates hors couverture des données.</p>
+      )}
+      <p>{resultat.message}</p>
+    </div>}
     <h4>Rechercher les meilleurs créneaux</h4>
     <div className="dates-consignation"><label>Du <input type="datetime-local" value={debutRecherche} onChange={(e) => setDebutRecherche(e.target.value)} /></label><label>Au <input type="datetime-local" value={finRecherche} onChange={(e) => setFinRecherche(e.target.value)} /></label><label>Durée (heures) <input type="number" min={1} max={720} value={duree} onChange={(e) => setDuree(Number(e.target.value))} /></label><button disabled={calcul !== null || !debutRecherche || !finRecherche || finRecherche <= debutRecherche || duree < 1 || duree > 720} onClick={chercher}>{calcul === "recherche" ? "Recherche…" : "Chercher"}</button></div>
     <p className="discret">Ces outils évaluent le planning de référence sur la période choisie.</p>

@@ -226,3 +226,56 @@ def test_notes_de_configuration_et_notes_saisies_se_cumulent(config_isolee):
     ligne = visualisation.situation(conn, T, [], [])["lignes"][0]
     assert ligne["etat"] == "degrade"
     assert {a["auteur"] for a in ligne["annotations"]} == {"Test", "configuration"}
+
+
+@pytest.mark.parametrize(
+    ('couvert', 'fictifs', 'score', 'postes'),
+    [(True, [], 75, ['P2']), (True, ['L:P1-P2'], 0, ['P2']), (False, [], None, [])],
+)
+def test_le_bilan_et_la_robustesse_restituent_les_indicateurs_historiques(
+    couvert, fictifs, score, postes
+):
+    from backend import situation as historique
+
+    conn = Conn(couvert)
+    s = visualisation.situation(conn, T, fictifs, [])
+    ancien = historique.projection(visualisation.topologie(conn), s, [])
+    assert s['robustesse'] == {**ancien['analyse'], 'score': ancien['analyse']['score'] if couvert else None}
+    assert s['robustesse']['score'] == score
+    assert [r['poste'] for r in s['bilan_postes']] == postes
+    assert [r['poste'] for r in s['bilan_postes']] == [r['poste'] for r in ancien['secours']]
+    for r, avant in zip(s['bilan_postes'], ancien['secours']):
+        assert (r['conso_mw'], r['reprise_mw'], r['deficit_mw'], r['texte']) == (
+            avant['consommation_mw'], avant['capacite_mw'], avant['deficit_mw'], avant['scenario']
+        )
+        assert r['isole'] == (r['poste'] in ancien['analyse']['postes_isoles'])
+    if couvert and not fictifs:
+        assert s['risques'] == []
+        assert s['bilan_postes'], 'Le bilan comprend aussi les risques structurels du réseau complet'
+
+
+def test_les_fiches_restituent_les_metadonnees_importees_du_referentiel():
+    class ConnAvecReferences(Conn):
+        def execute(self, query, params=None):
+            lignes = super().execute(query, params)
+            if "FROM postes" in str(query):
+                for ligne in lignes:
+                    ligne.tension_kv = 63
+                    ligne.code = f"REF-{ligne.nom}"
+            elif "FROM lignes l" in str(query):
+                for ligne in lignes:
+                    ligne.tension_kv = 225
+                    ligne.code = "REF-L1"
+            return lignes
+
+    conn = ConnAvecReferences()
+    poste = visualisation.detail_poste(conn, "P2", T, [], [])
+    assert poste["tension_kv"] == 63
+    assert poste["code"] == "REF-P2"
+    assert poste["lat"] == 42
+    assert poste["lon"] == 9.2
+    ligne = visualisation.detail_ligne(conn, "P1-P2", T, [], [])
+    assert ligne["tension_kv"] == 225
+    assert ligne["code"] == "REF-L1"
+    assert ligne["depart"] == "P1"
+    assert ligne["arrivee"] == "P2"

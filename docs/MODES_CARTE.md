@@ -1,7 +1,8 @@
 # Modes d'affichage de la carte
 
 La carte s'ouvre toujours sur **l'état du réseau** : consignations, pannes, lignes critiques et postes menacés
-(N-1). Le cadre « Afficher sur la carte », au-dessus des cartes, propose d'autres lectures. Il s'applique aux
+(N-1). Le menu « Afficher sur la carte », dans la barre d'outils à côté de « Couches et fond de carte », propose
+d'autres lectures. Quand un mode est actif, le menu l'indique en couleur (« Affichage : … »). Il s'applique aux
 deux cartes d'une comparaison. « Revenir à l'état du réseau » remet la vue de base.
 
 ## Lignes
@@ -13,10 +14,10 @@ deux cartes d'une comparaison. « Revenir à l'état du réseau » remet la vue 
 | Transit calculé | puissance active transitée, en MW |
 | Courant | intensité, en A (la fenêtre de la ligne donne aussi l'intensité admissible) |
 | Aérien / souterrain | type de pose de la ligne |
-| Transit mesuré | épaisseur selon le transit relevé (historique 2025 seulement) |
 
 Pour la charge, le transit et le courant, la couleur va du bleu clair au bleu foncé et l'épaisseur augmente avec
-la valeur : on ne dépend pas de la couleur seule. **Une ligne hors service garde toujours son dessin d'état**
+la valeur : on ne dépend pas de la couleur seule. Le transit mesuré (historique 2025) reste dans « Couches et fond de carte › Transits historiques ».
+**Une ligne hors service garde toujours son dessin d'état**
 (bleu tireté pour une consignation, rouge pour une panne…) : les consignations restent visibles dans tous les modes.
 
 ## Postes
@@ -31,8 +32,8 @@ la valeur : on ne dépend pas de la couleur seule. **Une ligne hors service gard
 **Filtre** : « Ne montrer que les postes producteurs / à plusieurs jeux de barres / à 3 transformateurs ou plus ».
 Les cases se cumulent ; les postes non retenus sont estompés.
 
-Un clic sur une ligne ou un poste affiche ses valeurs : MW, A, % de charge, pose et longueur ; tension, production,
-transformateurs et jeux de barres.
+Un clic sur une ligne affiche ses valeurs (MW, A, % de charge, pose, longueur). Le survol d'un poste affiche sa
+tension, sa production, ses transformateurs et ses jeux de barres.
 
 ## D'où viennent les valeurs
 

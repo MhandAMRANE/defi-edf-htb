@@ -174,13 +174,15 @@ export type Situation = {
   indisponibles: Indisponible[]; lignes: LigneSituation[]; postes: PosteSituation[]; coupes: Secours[]; risques: Risque[];
   equipements: { id: string; libelle: string; type: string; poste: string | null; etat: EtatOuvrage }[];
   annotations: Annotation[];
+  robustesse?: { score: number | null; niveau: Niveau; message: string; conclusion: string };
+  bilan_postes?: (Secours & { isole: boolean })[];
 };
 
 export type Segment = { debut: string; fin: string; niveau: Niveau; couvert?: boolean; signature?: string | null; indisponibles: number; postes_sans_alimentation: number | null; postes_menaces: number | null };
 
 export type Etape = { poste?: string; ouvrage?: string; ligne?: string };
 export type DetailPoste = {
-  nom: string; couvert: boolean; alimente: boolean | null; semaine: number; saison: string; reprise: Secours;
+  nom: string; code?: string | null; tension_kv?: number; lat?: number; lon?: number; couvert: boolean; alimente: boolean | null; semaine: number; saison: string; reprise: Secours;
   avertissements: string[];
   consommation_annuelle: { semaine: number; mw: number }[]; limites_reprise: { hiver: number | null; ete: number | null } | null;
   chemins: { nombre: number | null; chemins: Etape[][] };
@@ -196,7 +198,7 @@ export type DetailPoste = {
 };
 export type Periode_ = { debut: string; fin: string | null; source: string; motif: string | null };
 export type DetailLigne = {
-  id: number; nom: string; ouvrage: string; depart: string; arrivee: string; couvert: boolean; etat: EtatOuvrage; ouverte_par: string | null;
+  id: number; nom: string; code?: string | null; tension_kv?: number; ouvrage: string; depart: string; arrivee: string; couvert: boolean; etat: EtatOuvrage; ouverte_par: string | null;
   avertissements: string[]; annotation: string | null; annotations: Annotation[];
   longueur_km: number; transit_mw: number | null; courbe_transit: { instant: string; mw: number }[]; contraintes: string[];
   si_perte: { postes: Secours[]; nouveau: boolean | null };
@@ -250,7 +252,7 @@ export const COULEUR_NIVEAU: Record<Niveau, string> = { vert: C.gris, orange: C.
 
 // ---------- Les dates couvertes par les données (EDF : historique 2025, prévisionnel 2027) ----------
 type Bornes = { debut: string; fin: string };
-export type Periode = { debut: string | null; fin: string | null; historique?: Bornes; prevision?: Bornes; jeu_fictif?: boolean };
+export type Periode = { debut: string | null; fin: string | null; historique?: Bornes; prevision?: Bornes; jeu_fictif?: boolean; instant_conseille?: string | null };
 
 let periodeEnCache: Promise<Periode> | null = null;
 export function usePeriode(): Periode | null {
@@ -287,6 +289,12 @@ export function invaliderPeriode() {
 
 // Un instant « parlant » par défaut : le premier chantier du prévisionnel
 export function instantParDefaut(p: Periode): string {
+  const conseille = p.instant_conseille;
+  if (conseille && p.prevision) {
+    const date = new Date(conseille);
+    if (Number.isFinite(date.getTime()) && versTexte(date) === conseille.slice(0, 16)
+      && date >= new Date(p.prevision.debut) && date < new Date(p.prevision.fin)) return versTexte(date);
+  }
   const d = p.prevision?.debut ?? p.historique?.debut ?? p.debut;
   return d ? versTexte(new Date(d)).slice(0, 11) + "10:00" : maintenant();
 }
@@ -302,12 +310,12 @@ export function maintenant(): string {
   d.setMinutes(0, 0, 0);
   return versTexte(d);
 }
-export function decaler(instant: string, heures: number): string {
-  return versTexte(new Date(new Date(instant).getTime() + heures * 3_600_000));
-}
+export { decalerHeures as decaler } from "./scenario-url";
 // "2027-03-01T08:00:00" -> "01/03/2027 08:00"
 export function lisible(instant: string | null): string {
   if (!instant) return "—";
+  const locale = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(instant);
+  if (locale) return `${locale[3]}/${locale[2]}/${locale[1]} ${locale[4]}:${locale[5]}`;
   return new Date(instant).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
 }
 // Nombre en MW lisible (1 décimale), « — » si absent

@@ -72,6 +72,7 @@ class Poste:
     )  # {"hiver": MW, "ete": MW} : ce que les secours peuvent reprendre
     id_db: int | None = None
     tension_kv: int = 90
+    code: str | None = None
 
 
 @dataclass
@@ -81,6 +82,7 @@ class Ligne:
     depart: str
     arrivee: str
     tension_kv: int = 90
+    code: str | None = None
 
     @property
     def ouvrage(self) -> str:
@@ -166,7 +168,7 @@ def construire(
 
     objets_lignes = {
         l["nom"]: Ligne(
-            l["id"], l["nom"], l["depart"], l["arrivee"], l.get("tension_kv", 90)
+            l["id"], l["nom"], l["depart"], l["arrivee"], l.get("tension_kv", 90), l.get("code")
         )
         for l in lignes
     }
@@ -266,6 +268,7 @@ def construire(
             reprise_par_poste.get(nom),
             p.get("id"),
             p.get("tension_kv", 90),
+            p.get("code"),
         )
 
     topo = Topologie(objets_postes, objets_lignes, ouvrages, params)
@@ -320,9 +323,9 @@ def charger(conn, params: dict | None = None) -> Topologie:
 
     lire = lambda sql: [dict(r._mapping) for r in conn.execute(text(sql))]
     postes = lire(
-        "SELECT id, nom, tension_kv, ST_Y(position) AS lat, ST_X(position) AS lon FROM postes ORDER BY id"
+        "SELECT id, code, nom, tension_kv, ST_Y(position) AS lat, ST_X(position) AS lon FROM postes ORDER BY id"
     )
-    lignes = lire("""SELECT l.id, l.nom, l.tension_kv, d.nom AS depart, a.nom AS arrivee FROM lignes l
+    lignes = lire("""SELECT l.id, l.code, l.nom, l.tension_kv, d.nom AS depart, a.nom AS arrivee FROM lignes l
                      JOIN postes d ON d.id = l.poste_depart_id JOIN postes a ON a.id = l.poste_arrivee_id ORDER BY l.id""")
     conso = lire(
         "SELECT p.nom AS poste, c.semaine, c.mw FROM consommations c JOIN postes p ON p.id = c.poste_id"

@@ -9,13 +9,6 @@ from math import isclose
 
 from sqlalchemy import text
 
-# Durée (en heures) de la partie d'une période d'état qui tombe dans la fenêtre [:d, :f].
-# greatest/least "rognent" la période aux bornes de la fenêtre ; une période sans fin dure jusqu'à :f.
-DUREE_DANS_FENETRE = """
-    greatest(0, extract(epoch FROM least(coalesce(e.fin, :f), :f) - greatest(e.debut, :d)) / 3600)
-"""
-
-
 def lire(conn, sql: str, params: dict) -> list[dict]:
     return [dict(r._mapping) for r in conn.execute(text(sql), params)]
 
@@ -106,23 +99,48 @@ def statistiques(conn, debut: datetime, fin: datetime) -> dict:
     p = {"d": debut, "f": fin}
     total_h = (fin - debut).total_seconds() / 3600
 
+    couverture = conn.execute(
+        text("""SELECT coalesce(sum(extract(epoch FROM upper(r) - lower(r))) / 3600, 0)
+          FROM unnest((SELECT range_agg(tsrange(greatest(debut, :d), least(fin, :f)))
+                       FROM couvertures WHERE debut < :f AND fin > :d)) r"""),
+        p,
+    ).scalar()
+    heures_couvertes = float(couverture)
+    couvert = isclose(total_h, heures_couvertes, abs_tol=1e-8)
     par_ligne = lire(
         conn,
-        f"""
+        """WITH evenements AS (
+            SELECT ligne_id,
+                   count(*) FILTER (WHERE etat = 'panne') AS nb_pannes,
+                   count(*) FILTER (WHERE etat = 'travaux') AS nb_travaux
+            FROM etats_lignes
+            WHERE debut < :f AND coalesce(fin, :f) > :d
+            GROUP BY ligne_id
+        ), coupures AS (
+            SELECT e.ligne_id,
+                   range_agg(tsrange(e.debut, e.fin) * tsrange(c.debut, c.fin)
+                             * tsrange(CAST(:d AS timestamp), CAST(:f AS timestamp))) AS periodes
+            FROM etats_lignes e JOIN couvertures c ON c.source = e.source
+            WHERE e.etat IN ('panne', 'travaux', 'hors_service')
+              AND e.debut < :f AND coalesce(e.fin, :f) > :d
+              AND c.debut < :f AND c.fin > :d
+            GROUP BY e.ligne_id
+        )
         SELECT l.id AS ligne_id, l.nom,
-               count(e.id) FILTER (WHERE e.etat = 'panne')   AS nb_pannes,
-               count(e.id) FILTER (WHERE e.etat = 'travaux') AS nb_travaux,
-               round(CAST(coalesce(sum({DUREE_DANS_FENETRE}) FILTER (WHERE e.etat <> 'en_service'), 0) AS numeric), 1)
-                   AS heures_indisponible
+               coalesce(e.nb_pannes, 0) AS nb_pannes,
+               coalesce(e.nb_travaux, 0) AS nb_travaux,
+               coalesce((SELECT sum(extract(epoch FROM upper(r) - lower(r))) / 3600
+                         FROM unnest(c.periodes) r), 0) AS heures_indisponible
         FROM lignes l
-        LEFT JOIN etats_lignes e ON e.ligne_id = l.id AND e.debut < :f AND coalesce(e.fin, :f) > :d
-        GROUP BY l.id, l.nom""",
+        LEFT JOIN evenements e ON e.ligne_id = l.id
+        LEFT JOIN coupures c ON c.ligne_id = l.id""",
         p,
     )
     for l in par_ligne:
         l["disponibilite_pct"] = round(
             100 - 100 * float(l["heures_indisponible"]) / total_h, 2
-        )
+        ) if couvert else None
+        l["heures_indisponible"] = round(float(l["heures_indisponible"]), 1)
 
     pannes_par_mois = lire(
         conn,
@@ -157,9 +175,13 @@ def statistiques(conn, debut: datetime, fin: datetime) -> dict:
         "disponibilite_moyenne_pct": round(
             sum(l["disponibilite_pct"] for l in par_ligne) / len(par_ligne), 2
         )
-        if par_ligne
+        if par_ligne and couvert
         else None,
-        "lignes": sorted(par_ligne, key=lambda l: l["disponibilite_pct"]),
+        "heures_couvertes": round(heures_couvertes, 1),
+        "lignes": sorted(
+            par_ligne,
+            key=lambda l: (l["disponibilite_pct"] is None, l["disponibilite_pct"] or 0, l["nom"]),
+        ),
         "top_pannes": sorted(par_ligne, key=lambda l: -l["nb_pannes"])[:5],
         "pannes_par_mois": pannes_par_mois,
         "pannes_par_motif": pannes_par_motif,

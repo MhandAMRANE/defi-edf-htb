@@ -29,6 +29,17 @@ def client():
     engine.dispose()
 
 
+def test_la_date_conseillee_ouvre_un_chantier_couvert_avec_ses_consommations(client):
+    periode = client.get("/periode").json()
+    assert periode["instant_conseille"] == "2027-01-04T08:00:00"
+    situation = client.get(
+        "/visualisation", params={"instant": periode["instant_conseille"]}
+    ).json()
+    assert situation["donnees"]["couvert"] is True
+    assert any(o["origine"] == "prevision" for o in situation["indisponibles"])
+    assert any(p["secours"]["conso_mw"] is not None for p in situation["postes"])
+
+
 def test_une_simulation_et_son_rapport_partagent_la_meme_configuration(client):
     scenario = {
         "instant": "2027-01-04T10:00",
@@ -441,3 +452,119 @@ def test_grandeurs_electriques_pour_les_modes_de_la_carte(client):
     g2 = client.get("/grandeurs", params={**t, "pertes": f"L:{perdue}"}).json()
     assert g2["lignes"][perdue]["en_service"] is False and g2["lignes"][perdue]["p_mw"] is None
     assert client.get("/grandeurs", params={"instant": "2031-01-01T00:00"}).status_code in (409, 422)
+
+
+@pytest.mark.parametrize('csv', [
+    b'ligne;debut;fin\n',
+    b'ligne;debut;fin\nInconnue;2027-01-04 08:00;2027-01-04 18:00\n',
+])
+def test_remplacer_un_planning_avec_un_fichier_sans_chantier_valide_est_refuse(client, csv):
+    fenetre = {'debut': '2027-01-01T00:00', 'fin': '2035-01-01T00:00'}
+    evenements = client.get('/evenements', params=fenetre).json()
+    journal = client.get('/imports').json()
+    periode = client.get('/periode').json()
+    r = client.post('/travaux/importer?remplacer_planning=true', files={'fichier': ('invalide.csv', csv, 'text/csv')})
+    assert r.status_code == 400, r.text
+    assert client.get('/evenements', params=fenetre).json() == evenements
+    assert client.get('/imports').json() == journal
+    assert client.get('/periode').json() == periode
+
+
+def test_un_chantier_identique_nest_pas_duplique_dans_le_fichier_ou_au_reimport(client):
+    csv = b'ligne;debut;fin;motif\n' + b'Poste01-Poste02_B;2031-02-03 08:00;2031-02-03 18:00;Doublon fictif\n' * 2
+    fichiers = {'fichier': ('doublon.csv', csv, 'text/csv')}
+    premier = client.post('/travaux/importer', files=fichiers)
+    assert premier.status_code == 200, premier.text
+    assert premier.json()['nb_importees'] == 1
+    assert premier.json()['nb_doublons'] == 1
+    second = client.post('/travaux/importer', files=fichiers)
+    assert second.status_code == 200, second.text
+    assert second.json()['nb_importees'] == 0
+    assert second.json()['nb_doublons'] == 2
+    evenements = client.get('/evenements', params={'debut': '2031-02-03T00:00', 'fin': '2031-02-04T00:00'}).json()
+    assert len(evenements) == 1
+
+
+@pytest.mark.parametrize('path, params', [
+    ('/resume', {'debut': '2027-01-01T00:00', 'jours': 0}),
+    ('/travaux/conflits', {'debut': '2027-01-02T00:00', 'fin': '2027-01-01T00:00'}),
+    ('/evenements', {'debut': '2027-01-02T00:00', 'fin': '2027-01-01T00:00'}),
+])
+def test_une_fenetre_invalide_est_refusee_par_les_outils_de_planning(client, path, params):
+    r = client.get(path, params=params)
+    assert r.status_code in (400, 422), r.text
+
+
+def test_une_date_hors_couverture_ne_produit_pas_un_score_nul_dans_la_nouvelle_vue(client):
+    import io
+    from docx import Document
+
+    params = {'instant': '2026-01-04T10:00'}
+    s = client.get('/visualisation', params=params).json()
+    assert s['donnees']['couvert'] is False
+    assert s['robustesse']['score'] is None
+    assert s['bilan_postes'] == []
+    html = client.get('/rapport', params=params).text
+    assert '0/100' not in html and '0 / 100' not in html
+    assert 'Non déterminé : hors couverture' in html
+    document = Document(io.BytesIO(client.get('/rapport', params={**params, 'format': 'docx'}).content))
+    texte = ' '.join([p.text for p in document.paragraphs] + [c.text for table in document.tables for row in table.rows for c in row.cells])
+    assert '0/100' not in texte and '0 / 100' not in texte
+    assert 'Non déterminé : hors couverture' in texte
+
+
+def test_les_statistiques_globales_respectent_la_couverture_et_les_chevauchements(client):
+    from commun.db import get_engine
+    from sqlalchemy import text
+
+    hors = client.get('/statistiques', params={'debut': '2026-03-01T00:00', 'fin': '2026-04-01T00:00'}).json()
+    assert hors['disponibilite_moyenne_pct'] is None
+    assert all(l['disponibilite_pct'] is None for l in hors['lignes'])
+    engine = get_engine()
+    with engine.begin() as conn:
+        id_ = conn.execute(text("INSERT INTO etats_lignes(ligne_id,etat,debut,fin,source,motif) VALUES (1,'travaux','2027-01-04 10:00','2027-01-04 16:00','prevision','Chevauchement fictif') RETURNING id")).scalar()
+    try:
+        params = {'debut': '2027-01-04T08:00', 'fin': '2027-01-04T18:00'}
+        globales = client.get('/statistiques', params=params).json()
+        ligne = next(l for l in globales['lignes'] if l['ligne_id'] == 1)
+        fiche = client.get('/lignes/1/disponibilite', params=params).json()
+        assert ligne['disponibilite_pct'] == fiche['disponibilite_pct'] == 0
+        assert ligne['heures_indisponible'] == fiche['heures_indisponible'] == 10
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text('DELETE FROM etats_lignes WHERE id=:id'), {'id': id_})
+        engine.dispose()
+
+
+def test_deux_imports_simultanes_du_meme_chantier_ne_creent_quun_evenement(client):
+    from concurrent.futures import ThreadPoolExecutor
+
+    csv = b'ligne;debut;fin;motif\nPoste01-Poste02_B;2032-02-02 08:00;2032-02-02 18:00;Import simultane fictif\n'
+    def importer(_):
+        return client.post('/travaux/importer', files={'fichier': ('simultane.csv', csv, 'text/csv')})
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        reponses = list(pool.map(importer, range(2)))
+    assert all(r.status_code == 200 for r in reponses), [r.text for r in reponses]
+    assert sorted(r.json()['nb_importees'] for r in reponses) == [0, 1]
+    evenements = client.get('/evenements', params={'debut': '2032-02-02T00:00', 'fin': '2032-02-03T00:00'}).json()
+    assert len(evenements) == 1
+
+
+@pytest.mark.parametrize('debut, fin, evalue', [
+    ('2027-01-04T08:00', '2027-01-04T18:00', True),
+    ('2026-03-01T08:00', '2026-03-01T18:00', False),
+    ('2025-12-31T20:00', '2026-01-01T04:00', False),
+    ('2026-12-31T20:00', '2027-01-01T04:00', False),
+    ('2025-12-31T20:00', '2026-01-01T00:00', True),
+])
+def test_la_simulation_de_chantier_signale_les_fenetres_non_entierement_couvertes(
+    client, debut, fin, evalue
+):
+    r = client.post('/travaux/simuler', json={'ligne_id': 2, 'debut': debut, 'fin': fin})
+    assert r.status_code == 200, r.text
+    resultat = r.json()
+    assert resultat['evalue'] is evalue
+    assert isinstance(resultat['score_sans_chantier'], (int, float))
+    assert isinstance(resultat['score_avec_chantier'], (int, float))
+    if not evalue:
+        assert 'indéterminés' in resultat['message']

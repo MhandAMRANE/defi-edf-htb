@@ -204,7 +204,12 @@ def apercu(conn, contenu: bytes, nom_fichier: str) -> dict:
 
 def importer(conn, contenu: bytes, nom_fichier: str, remplacer_planning: bool) -> dict:
     """Enregistre les lignes sans erreur. remplacer_planning : efface d'abord les anciens travaux prévus."""
+    # Deux imports simultanés doivent voir les événements enregistrés par le précédent.
+    conn.execute(text("SELECT pg_advisory_xact_lock(hashtext('htb:import-travaux'))"))
     rapport = apercu(conn, contenu, nom_fichier)
+    valides = [l for l in rapport["lignes"] if l["statut"] != "erreur"]
+    if not valides:
+        raise ValueError("Aucun chantier valide à importer. Le planning existant est conservé.")
     if remplacer_planning:
         conn.execute(
             text(
@@ -227,21 +232,24 @@ def importer(conn, contenu: bytes, nom_fichier: str, remplacer_planning: bool) -
         },
     ).scalar()
     importees = 0
-    for l in rapport["lignes"]:
-        if l["statut"] != "erreur":
-            conn.execute(
-                text("""INSERT INTO etats_lignes (ligne_id, etat, debut, fin, source, motif, import_id)
-                                 VALUES (:id, 'travaux', :d, :f, 'prevision', :m, :i)"""),
-                {
-                    "id": l["ligne_id"],
-                    "d": l["debut"],
-                    "f": l["fin"],
-                    "m": l["motif"],
-                    "i": import_id,
-                },
-            )
-            importees += 1
-    valides = [l for l in rapport["lignes"] if l["statut"] != "erreur"]
+    for l in valides:
+        cree = conn.execute(
+            text("""INSERT INTO etats_lignes (ligne_id, etat, debut, fin, source, motif, import_id)
+              SELECT :id, 'travaux', :d, :f, 'prevision', :m, :i
+              WHERE NOT EXISTS (
+                SELECT 1 FROM etats_lignes
+                WHERE ligne_id = :id AND etat = 'travaux' AND source = 'prevision'
+                  AND debut = :d AND fin = :f AND motif IS NOT DISTINCT FROM :m
+              ) RETURNING id"""),
+            {
+                "id": l["ligne_id"],
+                "d": l["debut"],
+                "f": l["fin"],
+                "m": l["motif"],
+                "i": import_id,
+            },
+        ).scalar()
+        importees += int(cree is not None)
     if valides:
         conn.execute(
             text("""INSERT INTO couvertures(source,debut,fin,hypothese) VALUES ('prevision',:d,:f,:h)
@@ -252,7 +260,7 @@ def importer(conn, contenu: bytes, nom_fichier: str, remplacer_planning: bool) -
                 "h": "Planning importé : les lignes non citées sont supposées disponibles entre les bornes du fichier.",
             },
         )
-    return {**rapport, "import_id": import_id, "nb_importees": importees}
+    return {**rapport, "import_id": import_id, "nb_importees": importees, "nb_doublons": len(valides) - importees}
 
 
 def score_minimum(
@@ -283,6 +291,7 @@ def simuler(conn, ligne_id: int, debut: datetime, fin: datetime) -> dict:
         "fin": fin,
         "score_sans_chantier": sans["score"],
         "score_avec_chantier": avec["score"],
+        "evalue": sans["conclusion"] != "indeterminee" and avec["conclusion"] != "indeterminee",
         "niveau": avec["niveau"],
         "message": avec["message"],
         "pire_moment": avec["instant"],

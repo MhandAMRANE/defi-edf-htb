@@ -1,50 +1,39 @@
-// Le squelette du site : l'en-tête avec le menu, puis l'écran choisi selon l'adresse.
-import { Navigate, NavLink, Route, Routes, useLocation, useParams } from "react-router-dom";
-import EspaceReseau from "./pages/EspaceReseau";
-import Importer from "./pages/Importer";
-import { usePeriode } from "./api";
+import { lazy } from "react";
+import { Link, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
+import Coque from "./composants/Coque";
+import PreferencesProvider from "./composants/PreferencesProvider";
+import { ancienneDestination, cibleNavigation } from "./navigation";
 import "./App.css";
+import "./platform.css";
+
+const EspaceReseau = lazy(() => import("./pages/EspaceReseau"));
+const Travaux = lazy(() => import("./pages/Travaux"));
+const Rapports = lazy(() => import("./pages/Rapports"));
+const Parametres = lazy(() => import("./pages/Parametres"));
 
 function AncienneRoute() {
   const { pathname, search } = useLocation();
   const { id } = useParams();
-  const p = new URLSearchParams(search);
-  const ligneId = id ?? pathname.match(/\/ligne\/(\d+)/)?.[1];
-  if (ligneId) { p.set("ligne_id", ligneId); p.set("historique", "1"); }
-  if (pathname.includes("comparer")) {
-    if (p.get("t1")) p.set("a", p.get("t1")!);
-    if (p.get("t2")) p.set("b", p.get("t2")!);
-    if (!p.get("b")) p.set("comparer", "1");
-    p.delete("t1"); p.delete("t2");
-  }
-  return <Navigate to={{ pathname: "/", search: p.toString() ? `?${p}` : "" }} replace />;
+  return <Navigate to={ancienneDestination(pathname, search, id)} replace />;
+}
+
+function PageIntrouvable() {
+  const { search } = useLocation();
+  return <section className="platform-empty"><h1>Page introuvable</h1><Link to={cibleNavigation("/", search)}>Revenir au réseau</Link></section>;
 }
 
 export default function App() {
-  const periode = usePeriode();
-  return (
-    <>
-      {/* Bandeau aux couleurs EDF (habillage seulement : les cartes et graphiques gardent leur propre code couleur) */}
-      <header className="bandeau">
-        <div className="bandeau-interieur">
-          <h1>Réseau HTB Corse</h1>
-          <span className="demo">{periode?.jeu_fictif ? "Données fictives · " : ""}Prototype pédagogique</span>
-          <nav>
-            <NavLink to="/" end>Réseau</NavLink>
-            <NavLink to="/importer">Planning des travaux</NavLink>
-          </nav>
-        </div>
-      </header>
-      <div className="page">
-        <Routes>
-          <Route path="/" element={<EspaceReseau />} />
-          <Route path="/importer" element={<Importer />} />
-          <Route path="/outils/*" element={<AncienneRoute />} />
-          <Route path="/comparer" element={<AncienneRoute />} />
-          <Route path="/ligne" element={<AncienneRoute />} />
-          <Route path="/ligne/:id" element={<AncienneRoute />} />
-        </Routes>
-      </div>
-    </>
-  );
+  return <PreferencesProvider><Routes><Route element={<Coque />}>
+    <Route index element={<EspaceReseau />} />
+    <Route path="comparaison" element={<EspaceReseau mode="comparaison" />} />
+    <Route path="travaux" element={<Travaux />} />
+    <Route path="rapports" element={<Rapports />} />
+    <Route path="parametres" element={<Parametres />} />
+    <Route path="importer" element={<AncienneRoute />} />
+    <Route path="outils/*" element={<AncienneRoute />} />
+    <Route path="comparer" element={<AncienneRoute />} />
+    <Route path="ligne" element={<AncienneRoute />} />
+    <Route path="ligne/:id" element={<AncienneRoute />} />
+    <Route path="*" element={<PageIntrouvable />} />
+  </Route></Routes></PreferencesProvider>;
 }

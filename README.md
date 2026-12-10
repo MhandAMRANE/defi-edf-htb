@@ -5,6 +5,22 @@ consigner plusieurs ouvrages, analyser les contingences N-1 et exporter un rappo
 Les données de démonstration sont fictives. Les résultats ne doivent pas guider
 une manœuvre réelle.
 
+## Reprendre le réseau déjà importé
+
+Lancer le projet Compose de l’installation existante avec son `.env`, puis
+appliquer le schéma sans réimporter les données. Pour cette installation locale :
+
+```bash
+docker compose -p htb-dev-demo --env-file .env up -d --build
+docker compose -p htb-dev-demo --env-file .env exec api python -m scripts.init_db
+```
+
+Ouvrir [le réseau de référence](http://localhost:8020/app/). L’en-tête affiche
+le jeu actif et le nombre de postes et de lignes. La carte propose OpenStreetMap,
+le contour local ou un fond blanc, un agrandissement plein écran et des fiches au clic.
+Sous les cartes, le dossier regroupe la synthèse, la fiche d’ouvrage et les simulations.
+La fiche de ligne donne accès à l’historique, à la disponibilité et aux outils de chantier.
+
 ## Démarrer avec le jeu fictif
 
 Docker avec Compose suffit pour lancer le prototype et PostgreSQL dans un projet
@@ -23,8 +39,10 @@ fictives et leurs références sont décrites dans [Données de démonstration](
 
 ## Utiliser l'espace Réseau
 
-L'interface TRK réunit les deux situations A/B, la frise des risques, les
-simulations datées, les détails d'ouvrages et les exports. Cliquer sur un ouvrage
+L’application regroupe cinq espaces : **Réseau**, **Comparer**,
+**Travaux**, **Rapports** et **Réglages**. Elle conserve le moteur et les outils
+de TRK : deux situations A/B, frise des risques, simulations datées, détails
+d’ouvrages, annotations et plans de secours. Cliquer sur un ouvrage
 pour consulter sa popup. La recherche de ligne ouvre aussi son historique, sa
 disponibilité et les outils de préparation de travaux. Le lien de la page
 conserve les dates, les ouvrages simulés et les intervalles des deux scénarios.
@@ -37,6 +55,33 @@ La configuration et les hypothèses du graphe sont éditables par JSON. Le scrip
 `python -m scripts.verifier_configuration --base` vérifie les fichiers et leurs
 références contre le jeu importé. Les mêmes calculs alimentent la carte, les fiches,
 les rapports et les anciennes routes d'API.
+
+## Mettre à jour une installation existante
+
+Après récupération de `dev`, reconstruire le service et appliquer la migration
+idempotente (les données existantes sont conservées) :
+
+```bash
+docker compose -p htb-demo --env-file .env.demo.example up -d --build api
+docker compose -p htb-demo --env-file .env.demo.example exec api python -m scripts.init_db
+```
+
+Pour rouvrir le réseau de référence déjà importé, utiliser le `.env` et le nom du
+projet Compose qui hébergeaient la base lors de l’import. Sur l’installation
+locale de référence (`htb-dev-demo`, port 8020) :
+
+```bash
+docker compose -p htb-dev-demo --env-file .env up -d --build
+docker compose -p htb-dev-demo --env-file .env exec api python -m scripts.init_db
+```
+
+Ouvrir [le réseau de référence](http://localhost:8020/app/). L’en-tête indique
+quel jeu est chargé. Le port 8026 reste celui du projet de démonstration.
+
+Les préférences cartographiques de **Réglages** sont locales au navigateur. Les
+hypothèses serveur sont consultables et exportables en JSON ; leur modification
+reste réalisée dans les fichiers de configuration. Le PDF utilise l’impression
+du rapport HTML ; Word, SVG, PNG et CSV sont des téléchargements directs.
 
 ## Installation locale pour le développement
 
@@ -137,6 +182,7 @@ est créé : [données enrichies](docs/DONNEES_ENRICHIES.md).
 - [Constats de réunion : retrouver une situation déjà analysée](docs/CONSTATS.md)
 - [Modes d'affichage de la carte : charge, courant, tension, production…](docs/MODES_CARTE.md)
 - [Les 89 exigences et leur réalisation](docs/EXIGENCES.md)
+- [Audit de la webapp et comparaison avec les versions précédentes](docs/AUDIT_WEBAPP.md)
 - [Architecture, données, API et configuration](docs/TECHNIQUE.md)
 - [Limites explicites du prototype](docs/LIMITES.md)
 - [Démonstration fonctionnelle de cinq minutes](docs/DEMONSTRATION.md)
@@ -146,6 +192,7 @@ est créé : [données enrichies](docs/DONNEES_ENRICHIES.md).
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest -q tests demo/test_donnees_demo.py
+npm --prefix frontend test
 npm --prefix frontend run build
 npm --prefix frontend run lint
 ```

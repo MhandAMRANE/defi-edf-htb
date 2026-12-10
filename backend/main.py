@@ -180,6 +180,8 @@ def historique_ligne(ligne_id: int):
 def evenements(debut: Instant, fin: Instant):
     """Toutes les pannes et travaux qui touchent une période (pour la frise et la lecture animée).
     Exemple : /evenements?debut=2026-12-01T00:00&fin=2027-01-31T00:00"""
+    if fin <= debut:
+        raise HTTPException(400, "La fin doit être après le début")
     return lire(
         """SELECT e.id, e.ligne_id, l.nom, e.etat, e.debut, e.fin, e.source, e.motif
                    FROM etats_lignes e JOIN lignes l ON l.id = e.ligne_id
@@ -251,8 +253,16 @@ def periode():
         """SELECT source, min(debut) AS debut, max(fin) AS fin FROM couvertures GROUP BY source"""
     )
     par_source = {l["source"]: {"debut": l["debut"], "fin": l["fin"]} for l in lignes}
+    instant_conseille = lire(
+        """SELECT min(greatest(e.debut, c.debut)) AS instant
+           FROM etats_lignes e JOIN couvertures c ON c.source = e.source
+           WHERE e.source = 'prevision'
+             AND e.etat IN ('travaux', 'panne', 'hors_service')
+             AND e.debut < c.fin AND (e.fin IS NULL OR e.fin > c.debut)"""
+    )[0]["instant"]
     return {
         **par_source,
+        "instant_conseille": instant_conseille,
         "jeu_fictif": bool(configuration().get("jeu_fictif")),
         "debut": min((l["debut"] for l in lignes), default=None),
         "fin": max((l["fin"] for l in lignes), default=None),
@@ -336,6 +346,8 @@ def journal_imports():
 @app.get("/travaux/conflits", tags=["Travaux"])
 def conflits_travaux(debut: Instant, fin: Instant):
     """Les moments où des chantiers prévus fragilisent le réseau, avec les chantiers en cause."""
+    if fin <= debut:
+        raise HTTPException(400, "La fin doit être après le début")
     with engine.connect() as conn:
         return travaux.conflits(conn, debut, fin)
 
@@ -390,7 +402,7 @@ def export_etat(instant: Instant):
 
 
 @app.get("/resume", tags=["Export"])
-def resume(debut: Instant | None = None, jours: int = 7):
+def resume(debut: Instant | None = None, jours: Annotated[int, Query(ge=1, le=180)] = 7):
     """Un résumé en français des travaux et des points de vigilance de la période à venir."""
     with engine.connect() as conn:
         return travaux.resume_semaine(conn, debut or datetime.now(), jours)

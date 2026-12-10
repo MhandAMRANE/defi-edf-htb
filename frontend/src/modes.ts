@@ -19,7 +19,6 @@ export const MODES_LIGNES: { valeur: ModeLignes; libelle: string }[] = [
   { valeur: "transit", libelle: "Transit calculé (MW)" },
   { valeur: "courant", libelle: "Courant (A)" },
   { valeur: "pose", libelle: "Aérien / souterrain" },
-  { valeur: "mesure", libelle: "Transit mesuré (historique 2025)" },
 ];
 export const MODES_POSTES: { valeur: ModePostes; libelle: string }[] = [
   { valeur: "etat", libelle: "État (alimentation, N-1)" },

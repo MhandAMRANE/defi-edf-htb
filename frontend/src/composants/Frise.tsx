@@ -2,68 +2,73 @@
 // orange = risque N-1, rouge = postes coupés). On voit d'un coup d'œil les périodes fragiles,
 // on clique pour s'y rendre, et les boutons sautent au changement ou à l'alerte suivante.
 import { useEffect, useId, useRef, useState } from "react";
+import DateScenario from "./DateScenario";
 import { FicheConstat } from "./Constats";
-import { C, decaler, lisible, parametres, scenarioDuConstat, useChargement, useConstats, usePeriode, versTexte, type Constat, type Scenario, type Segment } from "../api";
+import { C, decaler, lisible, parametres, scenarioDuConstat, useChargement, useConstats, usePeriode, type Constat, type Scenario, type Segment } from "../api";
+
+const tempsCivil = (instant: string) => Date.parse(`${instant}Z`);
+const formatCivil = (temps: number) => new Date(temps).toISOString().slice(0, 16);
 
 const COULEUR = { vert: C.grisClair, orange: C.orange, rouge: C.rouge };
 // Repères sur la barre : encadré encre = même situation que la date regardée ; encadré bleu = un constat de réunion
 const MEME = C.encre, CONSTAT = "#1057C8";
 
 type Props = {
-  scenario: Scenario; onInstant: (instant: string) => void; attendre: boolean;
+  scenario: Scenario; onInstant: (instant: string) => void; attendre: boolean; afficherDate?: boolean;
   onVoir?: (s: Scenario) => void;       // aller à la date d'un constat (avec sa simulation)
   onComparer?: (s: Scenario) => void;   // comparer la date regardée avec celle d'un constat
 };
 
-export default function Frise({ scenario, onInstant, attendre, onVoir, onComparer }: Props) {
+export default function Frise({ scenario, onInstant, attendre, afficherDate = true, onVoir, onComparer }: Props) {
   const periode = usePeriode();
   const [lecture, setLecture] = useState(false);
-  const annee = new Date(scenario.instant).getFullYear();
-  const debut = new Date(annee, 0, 1).getTime(), fin = new Date(annee + 1, 0, 1).getTime();
+  const annee = scenario.instant.slice(0, 4);
+  const anneeSuivante = String(Number(annee) + 1).padStart(4, "0");
+  const debut = tempsCivil(`${annee}-01-01T00:00`), fin = tempsCivil(`${anneeSuivante}-01-01T00:00`);
   const [survol, setSurvol] = useState<{ cle: string; s: Segment } | null>(null);
   const barre = useRef<SVGSVGElement>(null);
   const motifId = useId();
-  const cle = JSON.stringify([annee, scenario.fictifs, scenario.pertes, scenario.consignations]);
+  const cle = JSON.stringify([annee, scenario.fictifs, scenario.pertes, scenario.consignations, scenario.restitues]);
   const simu = parametres(scenario);
   delete simu.instant; // La frise ne dépend que de l'année et de la simulation.
   const { donnees: segments, erreur } = useChargement<Segment[]>("/frise", {
-    debut: `${annee}-01-01T00:00`, fin: `${annee + 1}-01-01T00:00`, ...simu,
+    debut: `${annee}-01-01T00:00`, fin: `${anneeSuivante}-01-01T00:00`, ...simu,
   });
   const info = segments && survol?.cle === cle ? survol.s : null;
   const [fenetre, setFenetre] = useState<{ cle: string; x: number; liste: Constat[] } | null>(null);
-  const borneMax = periode?.fin ? new Date(periode.fin).getTime() - 3_600_000 : fin - 3_600_000;
+  const borneMax = periode?.fin ? tempsCivil(periode.fin) - 3_600_000 : fin - 3_600_000;
   const heuresAnnee = Math.round((fin - debut) / 3_600_000);
   useEffect(() => {
     if (!lecture || attendre) return;
     const minuterie = window.setTimeout(() => {
       const prochain = decaler(scenario.instant, 6);
-      if (new Date(prochain).getTime() > borneMax) setLecture(false);
+      if (tempsCivil(prochain) > borneMax) setLecture(false);
       else onInstant(prochain);
     }, 1000);
     return () => window.clearTimeout(minuterie);
   }, [lecture, attendre, scenario.instant, borneMax, onInstant]);
 
-  const t = new Date(scenario.instant).getTime();
+  const t = tempsCivil(scenario.instant);
   const x = (d: number) => ((d - debut) / (fin - debut)) * 1000;
   const versInstant = (evt: React.MouseEvent) => {
     const r = barre.current!.getBoundingClientRect();
     const d = new Date(debut + ((evt.clientX - r.left) / r.width) * (fin - debut));
-    d.setMinutes(0, 0, 0);
-    return d;
+    d.setUTCMinutes(0, 0, 0);
+    return Math.max(debut, Math.min(fin - 3_600_000, d.getTime()));
   };
-  const segmentA = (d: number) => segments?.find((s) => new Date(s.debut).getTime() <= d && d < new Date(s.fin).getTime());
+  const segmentA = (d: number) => segments?.find((s) => tempsCivil(s.debut) <= d && d < tempsCivil(s.fin));
 
   // Récurrence : toutes les périodes de l'année qui ont la MÊME situation que la date regardée
   const ici = segmentA(t);
   const sig = ici?.couvert !== false ? ici?.signature ?? null : null;
   const memes = sig ? (segments ?? []).filter((s) => s.signature === sig) : [];
-  const jours = memes.reduce((n, s) => n + (new Date(s.fin).getTime() - new Date(s.debut).getTime()) / 86_400_000, 0);
+  const jours = memes.reduce((n, s) => n + (tempsCivil(s.fin) - tempsCivil(s.debut)) / 86_400_000, 0);
   // Constats : seulement pour la situation regardée. En bleu, parmi les périodes de même situation, celles où un
   // constat a été fait ; un constat de cette situation fait une autre année est proposé sous la barre.
   const constats = useConstats();
   const dans = (s: Segment) => constats.filter((c) => {
-    const d = new Date(c.instant).getTime();
-    return c.signature === sig && new Date(s.debut).getTime() <= d && d < new Date(s.fin).getTime();
+    const d = tempsCivil(c.instant.slice(0, 16));
+    return c.signature === sig && tempsCivil(s.debut) <= d && d < tempsCivil(s.fin);
   });
   const avecConstat = memes.map((s) => ({ s, liste: dans(s) })).filter((x) => x.liste.length);
   const ailleurs = sig ? constats.filter((c) => c.signature === sig && !avecConstat.some((x) => x.liste.includes(c))) : [];
@@ -71,11 +76,11 @@ export default function Frise({ scenario, onInstant, attendre, onVoir, onCompare
   const ouvrir = (liste: Constat[], xPct: number) => setFenetre({ cle: cle + scenario.instant, x: xPct, liste });
 
   // Navigation : changement d'état précédent / suivant, alerte suivante
-  const bornes = (segments ?? []).map((s) => new Date(s.debut).getTime());
+  const bornes = (segments ?? []).map((s) => tempsCivil(s.debut));
   const precedent = [...bornes].reverse().find((b) => b < t);
   const suivant = bornes.find((b) => b > t);
-  const alerte = segments?.find((s) => s.couvert !== false && s.niveau !== "vert" && new Date(s.debut).getTime() > t);
-  const aller = (d: number | undefined) => d !== undefined && onInstant(versTexte(new Date(d)));
+  const alerte = segments?.find((s) => s.couvert !== false && s.niveau !== "vert" && tempsCivil(s.debut) > t);
+  const aller = (d: number | undefined) => d !== undefined && onInstant(formatCivil(d));
 
   return (
     <div className="frise">
@@ -83,36 +88,36 @@ export default function Frise({ scenario, onInstant, attendre, onVoir, onCompare
         <button title="Changement d'état précédent" disabled={precedent === undefined} onClick={() => aller(precedent)}>⏮</button>
         <button onClick={() => setLecture((v) => !v)} aria-pressed={lecture}>{lecture ? "⏸ Pause" : "▶ Lecture"}</button>
         <button title="Une heure avant" onClick={() => onInstant(decaler(scenario.instant, -1))}>−1 h</button>
-        <input type="datetime-local" aria-label="Date et heure du scénario" value={scenario.instant} onChange={(e) => e.target.value && onInstant(e.target.value)} />
+        {afficherDate && <DateScenario instant={scenario.instant} libelle="Date et heure du scénario" onValider={onInstant} />}
         <button title="Une heure après" onClick={() => onInstant(decaler(scenario.instant, 1))}>+1 h</button>
         <button title="Changement d'état suivant" disabled={suivant === undefined} onClick={() => aller(suivant)}>⏭</button>
-        <button title="Prochaine période à risque" disabled={!alerte} onClick={() => alerte && aller(new Date(alerte.debut).getTime())}>
+        <button title="Prochaine période à risque" disabled={!alerte} onClick={() => alerte && aller(tempsCivil(alerte.debut))}>
           Alerte suivante
         </button>
-        {periode?.historique && <button onClick={() => onInstant(versTexte(new Date(periode.historique!.debut)))}>Historique</button>}
-        {periode?.prevision && <button onClick={() => onInstant(versTexte(new Date(periode.prevision!.debut)))}>Prévisionnel</button>}
+        {periode?.historique && <button onClick={() => onInstant(periode.historique!.debut.slice(0, 16))}>Historique</button>}
+        {periode?.prevision && <button onClick={() => onInstant(periode.prevision!.debut.slice(0, 16))}>Prévisionnel</button>}
       </div>
-      <input className="frise-range" type="range" aria-label="Parcourir les dates de l’année" min={0} max={heuresAnnee - 1} step={1} value={Math.floor((t - debut) / 3_600_000)} onChange={(e) => onInstant(versTexte(new Date(debut + Number(e.target.value) * 3_600_000)))} />
+      <input className="frise-range" type="range" aria-label="Parcourir les dates de l’année" min={0} max={heuresAnnee - 1} step={1} value={Math.floor((t - debut) / 3_600_000)} onChange={(e) => onInstant(formatCivil(debut + Number(e.target.value) * 3_600_000))} />
       <svg ref={barre} viewBox="0 0 1000 22" preserveAspectRatio="none" className="frise-barre"
         onClick={(e) => {
           // zone de clic élargie (± 6 px) : une période courte fait à peine un trait sur la barre
           const d = versInstant(e), marge = ((fin - debut) * 6) / barre.current!.getBoundingClientRect().width;
-          const avec = avecConstat.find((x) => new Date(x.s.debut).getTime() - marge <= d.getTime() && d.getTime() < new Date(x.s.fin).getTime() + marge);
-          if (avec) ouvrir(avec.liste, (100 * (d.getTime() - debut)) / (fin - debut));   // case d'un constat : choisir voir / comparer
-          else { setFenetre(null); onInstant(versTexte(d)); }
+          const avec = avecConstat.find((x) => tempsCivil(x.s.debut) - marge <= d && d < tempsCivil(x.s.fin) + marge);
+          if (avec) ouvrir(avec.liste, (100 * (d - debut)) / (fin - debut));   // case d'un constat : la fiche du constat
+          else { setFenetre(null); onInstant(formatCivil(d)); }
         }}
-        onMouseMove={(e) => { const s = segmentA(versInstant(e).getTime()); setSurvol(s ? { cle, s } : null); }}
+        onMouseMove={(e) => { const s = segmentA(versInstant(e)); setSurvol(s ? { cle, s } : null); }}
         onMouseLeave={() => setSurvol(null)}>
         <defs><pattern id={motifId} width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#F3F3F0" /><path d="M0 8L8 0" stroke={C.gris} strokeWidth="1" /></pattern></defs>
         {!segments && <rect x={0} y={6} width={1000} height={10} fill={C.grisClair} opacity={0.5} />}
         {segments?.map((s) => (
-          <rect key={s.debut} x={x(new Date(s.debut).getTime())} y={6} height={10}
-            width={Math.max(x(new Date(s.fin).getTime()) - x(new Date(s.debut).getTime()), s.niveau === "vert" || s.couvert === false ? 0 : 1.5)}
+          <rect key={s.debut} x={x(tempsCivil(s.debut))} y={6} height={10}
+            width={Math.max(x(tempsCivil(s.fin)) - x(tempsCivil(s.debut)), s.niveau === "vert" || s.couvert === false ? 0 : 1.5)}
             fill={s.couvert === false ? `url(#${motifId})` : COULEUR[s.niveau]} />
         ))}
         {/* repères : encadré + trait au-dessus (visible même pour une période très courte) */}
-        {[...memes.map((s) => ({ s, couleur: MEME })), ...avecConstat.map((x) => ({ s: x.s, couleur: CONSTAT }))].map(({ s, couleur }) => {
-          const x0 = x(new Date(s.debut).getTime()), largeur = Math.max(x(new Date(s.fin).getTime()) - x0, 3);
+        {[...memes.map((s) => ({ s, couleur: MEME })), ...avecConstat.map((v) => ({ s: v.s, couleur: CONSTAT }))].map(({ s, couleur }) => {
+          const x0 = x(tempsCivil(s.debut)), largeur = Math.max(x(tempsCivil(s.fin)) - x0, 3);
           return (
             <g key={`${couleur}${s.debut}`} className={couleur === CONSTAT ? "frise-constat" : "frise-meme"}>
               <rect x={x0} y={3} width={largeur} height={16} fill="none" stroke={couleur} strokeWidth={couleur === CONSTAT ? 2.5 : 1.5} vectorEffect="non-scaling-stroke" />
@@ -129,7 +134,7 @@ export default function Frise({ scenario, onInstant, attendre, onVoir, onCompare
         <div className="frise-fenetre" role="dialog" aria-label="Constat de réunion" style={{ left: `clamp(0px, calc(${fen.x}% - 150px), calc(100% - 300px))` }}>
           <button className="frise-fermer lien" aria-label="Fermer" onClick={() => setFenetre(null)}>×</button>
           {fen.liste.map((c) => {
-            const a_jour = constats.find((x) => x.id === c.id);   // après une modification, la version à jour
+            const a_jour = constats.find((v) => v.id === c.id);   // après une modification, la version à jour
             if (!a_jour) return <p key={c.id} className="discret">Constat supprimé.</p>;
             return (
               <div key={c.id} className="frise-fenetre-constat">
@@ -155,10 +160,9 @@ export default function Frise({ scenario, onInstant, attendre, onVoir, onCompare
             {(info.postes_sans_alimentation ?? 0) > 0 && `, ${info.postes_sans_alimentation} poste(s) sans alimentation`}
             {(info.postes_menaces ?? 0) > 0 && `, ${info.postes_menaces} poste(s) menacé(s)`}</>}
             {sig && info.signature === sig && <> · même situation que la date regardée</>}
-            {avecConstat.some((x) => x.s === info) && <b> · constat de réunion (cliquez pour le voir ou comparer)</b>}</>
-        ) : segments?.length === 0 ? <>Aucune période à afficher pour {annee}.</> : segments ? (
-          <>{annee} : {segments.filter((s) => s.couvert !== false && s.niveau !== "vert").length} période(s) à risque · hachures : hors couverture
-             — cliquez pour changer de date</>
+            {avecConstat.some((v) => v.s === info) && <b> · constat de réunion (cliquez pour le voir ou comparer)</b>}</>
+        ) : segments?.length === 0 ? <>Aucune période à afficher pour {annee}.</> : segments && segments.every(s => s.couvert === false) ? <>Année {annee} hors couverture · risque non évalué.</> : segments ? (
+          <>{annee} : {segments.filter((s) => s.couvert !== false && s.niveau !== "vert").length} période(s) à risque · hachures : hors couverture — cliquez pour changer de date</>
         ) : <>Calcul des risques sur {annee}…</>}
       </div>
     </div>

@@ -3,6 +3,23 @@
 Les vérifications ont été faites sur `dev`, avec des bases PostGIS isolées de
 celles de l'utilisateur. Aucun document source ni classeur EDF n'a été ajouté au dépôt.
 
+## Interface intégrée aux maquettes, après les ajouts TRK
+
+- Base de départ `origin/dev` : `7b1857a`. Intégration sur worktree isolé puis sur `dev`.
+- **86 tests backend réussis**, aucun ignoré, sur la base de test séparée `htb_ui_integration_test`.
+- **6 tests frontend réussis** : conservation des anciens liens A/B et des simulations,
+  consignations et restitutions ; rejet des dates et listes invalides sans perte silencieuse.
+- Build de production et lint vérifiés. Les cinq espaces chargent les API existantes.
+- Contrôles navigateur : fiche Poste03, perte de B (quatre postes isolés), solution
+  de secours et vue après le plan, comparaison depuis secours, permutation A/B,
+  historique/disponibilité et outils de chantier, lecture continue, réglages,
+  planning, aperçu CSV avec deux chantiers reconnus et deux avertissements.
+- Rapport réel prévisualisé et Word téléchargé avec la perte simulée de B ; les
+  autres formats gardent les routes métier couvertes par les tests backend.
+- La migration `scripts.init_db` a été appliquée sans effacer les données de démonstration.
+
+Voir la [matrice de conservation](INTEGRATION_MAQUETTES.md).
+
 ## Prototype unifié
 
 - `DATABASE_URL="$TEST_DATABASE_URL" python -m pytest -q tests demo/test_donnees_demo.py` a réussi sur une base PostGIS jetable. **66 tests**, aucun ignoré.
@@ -55,4 +72,6 @@ l'export de rapport ont été vérifiés via HTTP. La configuration Compose a é
 validée avec `docker compose --env-file .env.example config --quiet`.
 
 Les limites du modèle sont détaillées dans [LIMITES.md](LIMITES.md) : analyse
-topologique, aucun calcul électrique ni validation de manœuvre réelle.
+topologique pour les indicateurs généraux, calcul électrique indicatif dans les
+solutions de secours sur caractéristiques hypothétiques ; aucune validation de
+manœuvre réelle.

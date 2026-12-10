@@ -334,9 +334,16 @@ a.bouton { padding: 5px 10px; border: 1px solid var(--edf-bordure); border-radiu
 a.bouton:hover { background: var(--edf-ciel); border-color: var(--edf-bleu); }
 .constat-case { display: flex !important; align-items: center; gap: 6px; }
 .frise-fenetre .constat-formulaire { border: none; padding: 0; }
-.modes-carte { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; border: 1px solid var(--edf-bordure); border-radius: 6px; padding: 6px 12px 8px; margin: 0 0 8px; font-size: 13px; color: var(--texte); }
-.modes-carte legend { font-weight: 600; color: var(--edf-marine); padding: 0 4px; font-size: 12px; }
-.modes-filtre { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
 .legende-mode { margin-top: 4px; }
 .legende-mode b { color: var(--encre, #2B2B2A); font-weight: 600; }
 .legende-mode svg { vertical-align: middle; margin-right: 3px; }
+.network-modes-actif { color: #fff !important; background: var(--edf-marine); padding: 3px 8px; border-radius: 4px; }
+.network-modes .network-layers-content label.network-modes-pile { align-items: stretch; flex-direction: column; }
+.network-modes .network-layers-content .network-modes-titre { font-size: 13px; color: inherit; margin: 0 0 8px; }
+.network-modes .network-layers-content .lien { margin-bottom: 10px; }
+/* Sous la barre du temps (nouvelle interface) : constats sur une ligne, pour laisser la place à la carte */
+.network-time-console .constats { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 12px; margin-top: 6px; }
+.network-time-console .constat-bandeau { flex: 1 1 420px; margin: 0; padding: 4px 10px; font-size: 12px; }
+.network-time-console .constat-bandeau ul { margin: 2px 0 0; padding-left: 16px; }
+.network-time-console .bouton-constat { padding: 5px 10px; font-size: 12px; }
+.network-time-console .constat-formulaire { flex: 1 1 100%; }

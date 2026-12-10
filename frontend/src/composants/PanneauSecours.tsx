@@ -114,14 +114,14 @@ export default function PanneauSecours(p: Props) {
                   reseauApres ? (
                     <>
                       <AvantApres avant={p.situation} apres={reseauApres} />
-                      <CarteReseau key={`apres:${solution.id}`} situation={reseauApres} plan={solution} discret selection={p.selection} onSelection={p.onSelection}
+                      <CarteReseau key={`apres:${solution.id}`} situation={reseauApres} scenario={scenarioApres(p.scenario, solution)} plan={solution} discret selection={p.selection} onSelection={p.onSelection}
                         afficherFond={p.fond} vue={p.vue} onVue={p.onVue} hauteur={440} />
                       <LegendeApres />
                     </>
                   ) : erreurApres ? <div className="erreur" role="alert">{erreurApres}</div> : <p className="discret" role="status">Calcul du réseau après le plan…</p>
                 ) : (
                   <>
-                    <CarteReseau key={solution.id} situation={p.situation} plan={solution} selection={p.selection} onSelection={p.onSelection}
+                    <CarteReseau key={solution.id} situation={p.situation} scenario={p.scenario} plan={solution} selection={p.selection} onSelection={p.onSelection}
                       afficherFond={p.fond} hauteur={440} />
                     <LegendeSecours />
                   </>
