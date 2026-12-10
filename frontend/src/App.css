@@ -472,13 +472,6 @@ select {
   text-align: left;
   text-decoration: underline;
 }
-.etiquette-ligne {
-  font-size: 9px;
-  background: #ffffffdf;
-  border: 0;
-  box-shadow: none;
-  padding: 1px 3px;
-}
 button:disabled {
   opacity: 0.5;
   cursor: wait;

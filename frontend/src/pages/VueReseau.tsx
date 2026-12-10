@@ -41,7 +41,6 @@ export default function VueReseau({ reseau }: { reseau: Feature[] }) {
   const [debut, setDebut] = useState("");
   const [fin, setFin] = useState("");
   const [couches, setCouches] = useState({
-    noms: true,
     transits: false,
     equipements: false,
     risques: true,
@@ -213,8 +212,7 @@ export default function VueReseau({ reseau }: { reseau: Feature[] }) {
         </label>
         {(
           [
-            ["noms", "Noms"],
-            ["transits", "Transits MW"],
+            ["transits", "Transits MW au clic"],
             ["equipements", "Transformateurs et équipements"],
             ["risques", "Risques N-1"],
             ["fond", "Fond de carte"],
@@ -245,13 +243,15 @@ export default function VueReseau({ reseau }: { reseau: Feature[] }) {
       ))}
       <div className="contenu">
         <div>
+          <p className="astuce">
+            Cliquez sur un poste ou une ligne pour afficher ses informations.
+          </p>
           <CarteReseau
             reseau={reseau}
             etats={etats}
             postesIsoles={s?.analyse.postes_isoles}
             postesARisque={couches.risques ? s?.analyse.postes_a_risque : []}
             equipements={couches.equipements ? s?.equipements : []}
-            afficherNoms={couches.noms}
             afficherTransits={couches.transits}
             afficherFond={couches.fond}
             onClicLigne={(id) =>

@@ -6,7 +6,6 @@ import {
   TileLayer,
   Polyline,
   CircleMarker,
-  Tooltip,
   Popup,
   useMap,
   useMapEvents,
@@ -88,7 +87,6 @@ type Props = {
   etats?: EtatLigne[]; // état de chaque ligne à l'instant choisi
   postesARisque?: string[];
   equipements?: Equipement[];
-  afficherNoms?: boolean;
   afficherTransits?: boolean;
   afficherFond?: boolean;
   onClicPoste?: (id: number) => void;
@@ -106,7 +104,6 @@ export default function CarteReseau({
   etats = [],
   postesARisque = [],
   equipements = [],
-  afficherNoms = false,
   afficherTransits = false,
   afficherFond = true,
   onClicPoste,
@@ -189,34 +186,24 @@ export default function CarteReseau({
                   : undefined,
             }}
           >
-            <Tooltip
-              key={`${afficherNoms}-${afficherTransits}`}
-              permanent={afficherNoms || afficherTransits}
-              direction={
-                f.properties.nom.endsWith("_A")
-                  ? "top"
-                  : f.properties.nom.endsWith("_B")
-                    ? "bottom"
-                    : "center"
-              }
-              className="etiquette-ligne"
-            >
-              {afficherNoms || !afficherTransits ? f.properties.nom : ""}
-              {afficherTransits ? ` · ${e?.transit_mw ?? "—"} MW` : ""}
-            </Tooltip>
-            <Popup>
+            <Popup maxWidth={320}>
               <strong>{f.properties.nom}</strong>
               <p>
-                {LIBELLES[etat]}
+                {f.properties.tension_kv} kV · {LIBELLES[etat]}
                 {e?.motif ? ` : ${e.motif}` : ""}
               </p>
+              {afficherTransits && (
+                <p>Transit horaire : {e?.transit_mw ?? "—"} MW</p>
+              )}
               {e?.annotation && <p>{e.annotation}</p>}
               {e?.contraintes_actives?.map((c) => (
                 <p key={c}>{c}</p>
               ))}
-              <button onClick={() => onClicLigne?.(id)}>
-                Consulter cet ouvrage
-              </button>
+              {onClicLigne && (
+                <button onClick={() => onClicLigne(id)}>
+                  Consulter cet ouvrage
+                </button>
+              )}
             </Popup>
           </Polyline>
         );
@@ -238,14 +225,17 @@ export default function CarteReseau({
               fillOpacity: 1,
             }}
           >
-            <Tooltip
-              key={String(afficherNoms)}
-              permanent={afficherNoms}
-              direction="top"
-            >
-              {f.properties.nom} ({f.properties.tension_kv} kV)
-              {isole ? " : ISOLÉ" : risque ? " : RISQUE N-1" : ""}
-            </Tooltip>
+            <Popup maxWidth={320}>
+              <strong>{f.properties.nom}</strong>
+              <p>{f.properties.tension_kv} kV</p>
+              {isole && <p>Poste isolé</p>}
+              {!isole && risque && <p>Poste menacé : risque N-1</p>}
+              {onClicPoste && (
+                <button onClick={() => onClicPoste(f.properties.id)}>
+                  Consulter ce poste
+                </button>
+              )}
+            </Popup>
           </CircleMarker>
         );
       })}
@@ -265,17 +255,16 @@ export default function CarteReseau({
             }}
             eventHandlers={{ click: () => onClicEquipement?.(e.id) }}
           >
-            <Tooltip>
-              {e.nom} · {e.type} · {LIBELLES[e.etat]}
-            </Tooltip>
-            <Popup>
+            <Popup maxWidth={320}>
               <strong>{e.nom}</strong>
               <p>
                 {e.type} · {e.poste} · {LIBELLES[e.etat]}
               </p>
-              <button onClick={() => onClicEquipement?.(e.id)}>
-                Consulter cet équipement
-              </button>
+              {onClicEquipement && (
+                <button onClick={() => onClicEquipement(e.id)}>
+                  Consulter cet équipement
+                </button>
+              )}
             </Popup>
           </CircleMarker>
         );

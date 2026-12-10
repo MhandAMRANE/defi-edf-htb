@@ -6,7 +6,7 @@ sont fictives. Garder les documents d'origine hors du dépôt.
 
 | Temps | Action | Résultat à montrer |
 | --- | --- | --- |
-| 0:00–0:45 | Choisir le 4 janvier 2027, 10 h. Activer les noms et les équipements. | Deux circuits A/B séparés ; A déjà consigné ; équipements fictifs et alerte N-1. |
+| 0:00–0:45 | Choisir le 4 janvier 2027, 10 h. Activer les équipements et cliquer sur un ouvrage pour lire ses informations. | Carte sans étiquettes superposées, une fenêtre au clic ; deux circuits A/B séparés ; A déjà consigné ; équipements fictifs et alerte N-1. |
 | 0:45–1:30 | Cliquer sur A et lire les contraintes et sous-schémas. Sélectionner un poste. | Informations, contraintes actives, connexions et chemin restant via B. |
 | 1:30–2:30 | Dans les alertes, simuler la perte de B. | Poste02 à Poste05 isolés ; carte rouge ; bilan de reprise. Montrer 20 MW de consommation, 15 MW de reprise, 5 MW de déficit en hiver. |
 | 2:30–3:15 | Réinitialiser. Consigner DJTR03, puis essayer JB02 et plusieurs lignes. | Perte de desserte locale du transformateur, puis effet des barres ; aucune écriture en base. Retirer les consignations. |
