@@ -313,7 +313,7 @@ export default function VueReseau({ reseau }: { reseau: Feature[] }) {
                 >
                   Consigner cette ligne
                 </button>{" "}
-                <Link to={`/ligne/${ligne.id}`}>
+                <Link to={`/outils/ligne/${ligne.id}`}>
                   Historique et disponibilité
                 </Link>
                 {s &&
@@ -550,6 +550,10 @@ export default function VueReseau({ reseau }: { reseau: Feature[] }) {
                 </button>
               ))}
             </div>
+            <p>
+              <a href={`${API}/export/etat?${new URLSearchParams({ instant })}`}>État de référence (CSV)</a>
+            </p>
+            <p className="sous">Le CSV reprend les données importées, sans les consignations fictives.</p>
             <p className="sous">
               Le rapport inclut les contraintes, transits, alertes et
               sous-schémas. Ouvrez-le pour l'imprimer en PDF.

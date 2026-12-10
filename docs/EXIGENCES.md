@@ -8,7 +8,7 @@ Le terme « réalisé » désigne la fonctionnalité du prototype avec les donn�
 
 Carte Leaflet, postes WGS84, segments, circuits A/B, étiquettes, couches, équipements, annotations et sélection.
 
-Implémentation : `frontend/src/composants/CarteReseau.tsx ; frontend/src/pages/VueReseau.tsx`.
+Implémentation : `frontend/src/composants/CarteReseau.tsx ; frontend/src/pages/EspaceReseau.tsx ; frontend/src/composants/Details.tsx`.
 
 | N° | Exigence | Couverture et réserves |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ Implémentation : `frontend/src/composants/CarteReseau.tsx ; frontend/src/pages/
 
 Sélecteur date/heure, périodes couvertes, navigation et comparaison ; lignes ouvertes et N-1 sur la situation simultanée.
 
-Implémentation : `backend/main.py ; backend/situation.py ; frontend/src/composants/CurseurTemps.tsx`.
+Implémentation : `backend/main.py ; backend/situation.py ; frontend/src/composants/Frise.tsx`.
 
 | N° | Exigence | Couverture et réserves |
 | --- | --- | --- |
@@ -78,7 +78,7 @@ Implémentation : `backend/situation.py ; tests/test_analyse.py ; tests/test_sit
 
 Contraintes associées aux lignes, activation dynamique, popups, sous-schémas et descriptions des alertes.
 
-Implémentation : `backend/situation.py ; backend/rapports.py ; frontend/src/pages/VueReseau.tsx`.
+Implémentation : `backend/situation.py ; backend/rapports.py ; frontend/src/pages/EspaceReseau.tsx ; frontend/src/composants/Details.tsx`.
 
 | N° | Exigence | Couverture et réserves |
 | --- | --- | --- |
@@ -111,7 +111,7 @@ Implémentation : `backend/situation.py ; tests/test_situation.py`.
 
 Transits historiques à l’heure sélectionnée sans extrapolation ; comparaison des états et surlignage des différences.
 
-Implémentation : `backend/situation.py ; backend/main.py ; frontend/src/pages/Comparer.tsx`.
+Implémentation : `backend/situation.py ; backend/main.py ; frontend/src/pages/EspaceReseau.tsx`.
 
 | N° | Exigence | Couverture et réserves |
 | --- | --- | --- |
@@ -131,13 +131,13 @@ Implémentation : `backend/rapports.py ; POST /export/rapport ; tests/test_api.p
 | --- | --- | --- |
 | 55 | Exporter le schéma dans un format graphique vectoriel. | Réalisé dans le prototype. |
 | 56 | Exporter le schéma dans un format graphique non vectoriel. | Réalisé dans le prototype. |
-| 57 | Générer un document contenant le schéma du réseau pour une date donnée. | Réalisé en HTML autonome, imprimable en PDF ; Word/PPTX non générés. |
+| 57 | Générer un document contenant le schéma du réseau pour une date donnée. | Réalisé en HTML autonome, imprimable en PDF ; Word disponible via la nouvelle interface ; PPTX non généré. |
 | 58 | Inclure les contraintes affichées dans ce document. | Réalisé dans le prototype. |
 | 59 | Inclure les sous-schémas associés. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration fictive. |
-| 60 | Générer un rapport historique contenant l’état du réseau, les lignes ouvertes et les transits. | Réalisé en HTML autonome, imprimable en PDF ; Word/PPTX non générés. |
-| 61 | Générer un rapport pour une situation future de travaux. | Réalisé en HTML autonome, imprimable en PDF ; Word/PPTX non générés. |
-| 62 | Générer un rapport pour une simulation de consignation. | Réalisé en HTML autonome, imprimable en PDF ; Word/PPTX non générés. |
-| 63 | Inclure les alertes et leur description dans les rapports futurs ou simulés. | Réalisé en HTML autonome, imprimable en PDF ; Word/PPTX non générés. |
+| 60 | Générer un rapport historique contenant l’état du réseau, les lignes ouvertes et les transits. | Réalisé en HTML autonome, imprimable en PDF ; Word disponible via la nouvelle interface ; PPTX non généré. |
+| 61 | Générer un rapport pour une situation future de travaux. | Réalisé en HTML autonome, imprimable en PDF ; Word disponible via la nouvelle interface ; PPTX non généré. |
+| 62 | Générer un rapport pour une simulation de consignation. | Réalisé en HTML autonome, imprimable en PDF ; Word disponible via la nouvelle interface ; PPTX non généré. |
+| 63 | Inclure les alertes et leur description dans les rapports futurs ou simulés. | Réalisé en HTML autonome, imprimable en PDF ; Word disponible via la nouvelle interface ; PPTX non généré. |
 
 ## Points 64 à 74
 

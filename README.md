@@ -5,6 +5,37 @@ consigner plusieurs ouvrages, analyser les contingences N-1 et exporter un rappo
 Les données de démonstration sont fictives. Les résultats ne doivent pas guider
 une manœuvre réelle.
 
+## Interface intégrée depuis `origin/dev`
+
+La vue **Réseau** reprend le nouvel habillage EDF : carte à une date donnée,
+comparaison A/B dans la même page, frise des risques, détails des lignes et postes,
+consommations et schémas internes. Cliquer sur un ouvrage ouvre une fenêtre ;
+les noms ne sont pas superposés en permanence sur la carte.
+
+Les dates et simulations A/B sont partageables dans l'URL. Les commandes
+**Consigner** et **Simuler la perte** restent virtuelles. Les transits historiques
+peuvent régler l'épaisseur des lignes. Rapports HTML/Word et exports SVG/PNG sont
+accessibles depuis chaque panneau.
+
+Les schémas internes générés sont des hypothèses affichées comme telles : ils ne
+complètent pas les données techniques absentes du classeur. Les paramètres de ces
+schémas se trouvent dans `config/parametres.json`, tandis que les sources et saisons
+utilisent `HTB_CONFIG`. Sans sources validées, les résultats décrivent la connectivité.
+
+L'onglet **Outils initiaux** conserve les écrans précédents : simulation datée
+avec début/fin et équipements configurés, lecture automatique du temps,
+comparaison détaillée, recherche de lignes, disponibilité mensuelle, historique
+complet et recherche de créneaux de travaux. Il donne aussi accès aux rapports
+initiaux et au CSV de l'état de référence. Ces outils utilisent le même réseau EDF
+importé et gardent les informations de carte uniquement au clic.
+
+La nouvelle vue utilise `GET /visualisation`, `/detail/poste`, `/detail/ligne`,
+`/frise`, `/ouvrages`, `/parametres`, `/rapport` et `/export/carte`.
+Les contrats historiques `/situation`, `POST /simulation` et `/export/rapport`
+restent disponibles, notamment pour les consignations datées et les équipements
+explicitement configurés. Chaque famille de rapports reprend son propre scénario.
+Voir [le plan d'intégration](docs/INTEGRATION_DEV.md).
+
 ## Installation locale
 
 Prérequis : Python 3.12+, Node.js 24+, Docker avec Compose. Depuis la racine :

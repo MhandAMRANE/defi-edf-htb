@@ -213,3 +213,73 @@ def test_un_classeur_sans_indisponibilite_peut_etre_importe(client):
         finally:
             transaction.rollback()
     engine.dispose()
+
+
+def test_la_nouvelle_interface_utilise_le_reseau_importe(client):
+    r = client.get(
+        "/visualisation",
+        params={"instant": "2027-01-04T10:00", "fictifs": "L:Poste01-Poste02_B"},
+    )
+    assert r.status_code == 200, r.text
+    s = r.json()
+    assert len(s["postes"]) == 5
+    assert len(s["lignes"]) == 6
+    assert s["donnees"]["couvert"]
+    assert s["kpis"]["postes_sans_alimentation"] == 4
+    assert s["avertissements"]
+    assert (
+        client.get("/situation", params={"instant": "2027-01-04T10:00"}).json()[
+            "analyse"
+        ]["postes_isoles"]
+        == []
+    )
+
+
+def test_la_nouvelle_interface_ne_deduit_pas_un_etat_hors_couverture(client):
+    r = client.get("/visualisation", params={"instant": "2026-01-04T10:00"})
+    assert r.status_code == 200, r.text
+    s = r.json()
+    assert s["donnees"]["couvert"] is False
+    assert all(l["etat"] == "inconnu" for l in s["lignes"])
+    assert s["risques"] == []
+    assert s["kpis"]["postes_sans_alimentation"] is None
+
+
+def test_details_et_frise_de_la_nouvelle_interface(client):
+    for chemin, nom in [
+        ("/detail/poste", "Poste03"),
+        ("/detail/ligne", "Poste01-Poste02_A"),
+    ]:
+        r = client.get(chemin, params={"nom": nom, "instant": "2027-01-04T10:00"})
+        assert r.status_code == 200, r.text
+        assert r.json()["nom"] == nom
+    r = client.get(
+        "/frise", params={"debut": "2027-01-04T00:00", "fin": "2027-01-05T00:00"}
+    )
+    assert r.status_code == 200, r.text
+    assert len(r.json()) >= 2
+    assert (
+        client.get(
+            "/visualisation",
+            params={"instant": "2027-01-04T10:00", "fictifs": "L:absente"},
+        ).status_code
+        == 400
+    )
+
+
+def test_exports_de_la_nouvelle_interface(client):
+    import io
+    from docx import Document
+
+    scenario = {"instant": "2027-01-04T10:00", "pertes": "L:Poste01-Poste02_B"}
+    for format_, signature in [("svg", b"<?xml"), ("png", b"\x89PNG")]:
+        r = client.get("/export/carte", params={**scenario, "format": format_})
+        assert r.status_code == 200, r.text[:300]
+        assert r.content.startswith(signature)
+    html = client.get("/rapport", params={**scenario, "format": "html"})
+    assert html.status_code == 200, html.text
+    assert "Poste05" in html.text
+    docx = client.get("/rapport", params={**scenario, "format": "docx"})
+    assert docx.status_code == 200, docx.text[:100]
+    document = Document(io.BytesIO(docx.content))
+    assert document.tables and document.inline_shapes

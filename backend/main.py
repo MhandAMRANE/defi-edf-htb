@@ -19,11 +19,13 @@ from fastapi.responses import (
     StreamingResponse,
     Response,
     FileResponse,
+    HTMLResponse,
 )
 from pydantic import BaseModel, Field, model_validator, AfterValidator
 from sqlalchemy import text
 
-from backend import analyse, stats, travaux, situation, rapports
+from backend import analyse, stats, travaux, situation, rapports, visualisation, rapport
+from backend.modele import CONSIGNABLES
 from commun.db import get_engine
 
 
@@ -313,7 +315,11 @@ async def importer_travaux(
         raise HTTPException(413, "Fichier limité à 20 Mo")
     try:
         with engine.begin() as conn:  # tout ou rien
-            return travaux.importer(conn, contenu, fichier.filename, remplacer_planning)
+            resultat = travaux.importer(
+                conn, contenu, fichier.filename, remplacer_planning
+            )
+        visualisation.invalider()
+        return resultat
     except ValueError as e:
         raise HTTPException(400, str(e))
 
@@ -457,6 +463,136 @@ def sante():
     with engine.connect() as conn:
         conn.execute(text("SELECT 1"))
     return {"statut": "ok"}
+
+
+# =============================================================== situation du réseau (écran principal)
+# Une situation = l'état connu à une date (historique ou prévisionnel)
+#               + des consignations fictives (fictifs) + des pertes simulées (pertes).
+# fictifs et pertes : identifiants d'ouvrages séparés par des virgules, ex. "L:Poste10-Poste24,JDB:Poste20:1".
+def _simulation(
+    conn, fictifs: str | None, pertes: str | None
+) -> tuple[list[str], list[str]]:
+    try:
+        topo = visualisation.topologie(conn)
+        return visualisation.lire_ids(topo, fictifs), visualisation.lire_ids(
+            topo, pertes
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/visualisation", tags=["Situation du réseau"])
+def situation_reseau(
+    instant: Instant, fictifs: str | None = None, pertes: str | None = None
+):
+    """Tout ce qu'il faut pour afficher le réseau à un instant : état de chaque ligne et de chaque poste,
+    ouvrages indisponibles (avec leurs contraintes), risques N-1, capacités de secours, indicateurs et résumé.
+    Exemple : /visualisation?instant=2027-05-10T10:00&fictifs=L:Poste10-Poste24"""
+    with engine.connect() as conn:
+        f, p = _simulation(conn, fictifs, pertes)
+        return visualisation.situation(conn, instant, f, p)
+
+
+@app.get("/detail/poste", tags=["Situation du réseau"])
+def detail_poste(
+    nom: str, instant: Instant, fictifs: str | None = None, pertes: str | None = None
+):
+    """Le détail d'un poste : schéma interne (jeux de barres, disjoncteurs, transformateurs), chemins
+    d'alimentation, consommation de l'année et limites de reprise, ouvrages dont la perte le couperait."""
+    with engine.connect() as conn:
+        f, p = _simulation(conn, fictifs, pertes)
+        try:
+            return visualisation.detail_poste(conn, nom, instant, f, p)
+        except KeyError:
+            raise HTTPException(404, f"Poste {nom} introuvable")
+
+
+@app.get("/detail/ligne", tags=["Situation du réseau"])
+def detail_ligne(
+    nom: str, instant: Instant, fictifs: str | None = None, pertes: str | None = None
+):
+    """Le détail d'une ligne : état, transit (historique), contraintes, consignations précédente / en cours /
+    suivante, et les postes qui seraient coupés si elle tombait."""
+    with engine.connect() as conn:
+        f, p = _simulation(conn, fictifs, pertes)
+        try:
+            return visualisation.detail_ligne(conn, nom, instant, f, p)
+        except KeyError:
+            raise HTTPException(404, f"Ligne {nom} introuvable")
+
+
+@app.get("/frise", tags=["Situation du réseau"])
+def frise(
+    debut: Instant, fin: Instant, fictifs: str | None = None, pertes: str | None = None
+):
+    """Le niveau de risque (vert / orange / rouge) sur une période, par segments : colore la barre du temps."""
+    if fin <= debut:
+        raise HTTPException(400, "La fin doit être après le début")
+    with engine.connect() as conn:
+        f, p = _simulation(conn, fictifs, pertes)
+        return visualisation.frise(conn, debut, fin, f, p)
+
+
+@app.get("/ouvrages", tags=["Situation du réseau"])
+def ouvrages():
+    """Tous les ouvrages consignables (lignes, disjoncteurs de ligne et de transformateur, jeux de barres, couplages)."""
+    with engine.connect() as conn:
+        topo = visualisation.topologie(conn)
+    return [o.__dict__ for o in topo.ouvrages.values() if o.type in CONSIGNABLES]
+
+
+@app.get("/parametres", tags=["Situation du réseau"])
+def parametres():
+    """Les hypothèses de modélisation en vigueur (config/parametres.json)."""
+    with engine.connect() as conn:
+        return visualisation.topologie(conn).params
+
+
+# =============================================================== rapports et exports
+@app.get("/rapport", tags=["Export"])
+def rapport_situation(
+    instant: Instant,
+    fictifs: str | None = None,
+    pertes: str | None = None,
+    format: str = "html",
+):
+    """Rapport complet d'une situation : carte, état, alertes et leur description.
+    format = html (imprimable en PDF depuis le navigateur) ou docx (Word)."""
+    with engine.connect() as conn:
+        f, p = _simulation(conn, fictifs, pertes)
+        situ = visualisation.situation(conn, instant, f, p)
+    nom = f"rapport_reseau_{instant:%Y%m%d_%H%M}"
+    if format == "docx":
+        return Response(
+            rapport.en_word(situ),
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": f'attachment; filename="{nom}.docx"'},
+        )
+    if format == "html":
+        return HTMLResponse(rapport.en_html(situ))
+    raise HTTPException(400, "format doit valoir html ou docx")
+
+
+@app.get("/export/carte", tags=["Export"])
+def export_carte(
+    instant: Instant,
+    fictifs: str | None = None,
+    pertes: str | None = None,
+    format: str = "svg",
+):
+    """La carte du réseau dans l'état de la situation, en image vectorielle (svg) ou matricielle (png)."""
+    if format not in ("svg", "png"):
+        raise HTTPException(400, "format doit valoir svg ou png")
+    with engine.connect() as conn:
+        f, p = _simulation(conn, fictifs, pertes)
+        situ = visualisation.situation(conn, instant, f, p)
+    return Response(
+        rapport.carte(situ, format),
+        media_type="image/svg+xml" if format == "svg" else "image/png",
+        headers={
+            "Content-Disposition": f'attachment; filename="carte_reseau_{instant:%Y%m%d_%H%M}.{format}"'
+        },
+    )
 
 
 # Après npm run build, un seul serveur suffit pour l'application locale/Linux.

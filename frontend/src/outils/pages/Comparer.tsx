@@ -220,7 +220,7 @@ export default function Comparer({ reseau }: { reseau: Feature[] }) {
             {comp.changements.map((c) => (
               <tr key={c.ligne_id}>
                 <td>
-                  <Link to={`/ligne/${c.ligne_id}`}>{c.nom}</Link>
+                  <Link to={`/outils/ligne/${c.ligne_id}`}>{c.nom}</Link>
                 </td>
                 <td>
                   <span

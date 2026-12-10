@@ -1,133 +1,180 @@
 import { useEffect, useState } from "react";
 
-// Tout ce que les 4 écrans partagent : l'adresse de l'API, la forme des données, les couleurs.
+// Ce que tous les écrans partagent : l'adresse de l'API, la forme des données, les couleurs, les dates.
 
-export const API = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+export const API = (import.meta.env.VITE_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 
 // ---------- Appels à l'API ----------
-// get("/etat", { instant }) -> appelle http://localhost:8000/etat?instant=...
-export async function get<T>(
-  chemin: string,
-  params: Record<string, string | number> = {},
-): Promise<T> {
-  const query = new URLSearchParams(
-    Object.entries(params).map(([k, v]) => [k, String(v)]),
-  );
-  const reponse = await fetch(
-    `${API}${chemin}${query.size ? "?" + query : ""}`,
-  );
+// get("/visualisation", { instant }) -> appelle l'API avec le scénario choisi.
+export async function get<T>(chemin: string, params: Record<string, string | number> = {}, signal?: AbortSignal): Promise<T> {
+  const query = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
+  let reponse: Response;
+  try {
+    reponse = await fetch(`${API}${chemin}${query.size ? "?" + query : ""}`, { signal });
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    throw new Error("L’API est injoignable. Vérifiez que le serveur est démarré, puis réessayez.");
+  }
   if (!reponse.ok) throw new Error(await erreurAPI(reponse));
   return reponse.json();
 }
 
-// ---------- La forme des données renvoyées par l'API ----------
-export type Feature = {
-  geometry: { type: "Point" | "LineString"; coordinates: any };
-  properties: {
-    id: number;
-    nom: string;
-    objet: "poste" | "ligne";
-    tension_kv: number;
+export async function erreurAPI(reponse: Response): Promise<string> {
+  const corps = await reponse.json().catch(() => null);
+  if (typeof corps?.detail === "string") return corps.detail;
+  if (Array.isArray(corps?.detail)) {
+    return corps.detail.map((e: { msg?: string }) => e.msg ?? "Valeur invalide").join(" · ");
+  }
+  return `Requête refusée (${reponse.status}). Vérifiez les données saisies.`;
+}
+
+// Une réponse n'est rendue que pour les paramètres qui l'ont produite.
+// Cela masque immédiatement l'ancien scénario et annule les requêtes devenues inutiles.
+export function useChargement<T>(chemin: string, params: Record<string, string | number> | null) {
+  const cle = params === null ? "" : JSON.stringify([chemin, params]);
+  const [resultat, setResultat] = useState<{ cle: string; signal: AbortSignal; donnees: T | null; erreur: string } | null>(null);
+  useEffect(() => {
+    if (!cle) return;
+    const [route, valeurs] = JSON.parse(cle) as [string, Record<string, string | number>];
+    const controleur = new AbortController();
+    get<T>(route, valeurs, controleur.signal)
+      .then((donnees) => { if (!controleur.signal.aborted) setResultat({ cle, signal: controleur.signal, donnees, erreur: "" }); })
+      .catch((e) => { if (!controleur.signal.aborted) setResultat({ cle, signal: controleur.signal, donnees: null, erreur: e instanceof Error ? e.message : String(e) }); });
+    return () => controleur.abort();
+  }, [cle]);
+  const actuel = cle && resultat?.cle === cle && !resultat.signal.aborted ? resultat : null;
+  return { donnees: actuel?.donnees ?? null, erreur: actuel?.erreur ?? "", chargement: Boolean(cle && !actuel?.donnees && !actuel?.erreur) };
+}
+
+// ---------- Un scénario : une date + des consignations fictives + des pertes simulées ----------
+export type Scenario = { instant: string; fictifs: string[]; pertes: string[] };
+
+// Les paramètres d'API d'un scénario (les listes vides ne sont pas envoyées)
+export function parametres(s: Scenario): Record<string, string> {
+  const p: Record<string, string> = { instant: s.instant };
+  if (s.fictifs.length) p.fictifs = s.fictifs.join(",");
+  if (s.pertes.length) p.pertes = s.pertes.join(",");
+  return p;
+}
+
+// Adresse complète d'un export (rapport, carte) pour un scénario
+export function lienExport(chemin: string, s: Scenario, extra: Record<string, string> = {}): string {
+  return `${API}${chemin}?${new URLSearchParams({ ...parametres(s), ...extra })}`;
+}
+
+// ---------- La forme des données renvoyées par /visualisation ----------
+export type EtatOuvrage = "en_service" | "consigne" | "consigne_fictif" | "perte" | "ouverte" | "inconnu" | "degrade";
+export type Secours = {
+  poste: string; conso_mw: number | null; reprise_mw: number | null; deficit_mw: number | null;
+  statut: "total" | "partiel" | "aucun" | "inconnu" | "sans_charge"; texte: string;
+};
+export type LigneSituation = {
+  id: number; ouvrage: string; nom: string; depart: string; arrivee: string; etat: EtatOuvrage;
+  ouverte_par: string | null; transit_mw: number | null; critique: boolean; postes_menaces: string[];
+  fragile_par_construction: boolean;
+  annotation: string | null;
+};
+export type PosteSituation = {
+  nom: string; lat: number; lon: number; statut: "alimente" | "sans_alimentation" | "inconnu"; menace: boolean;
+  fragile_par_construction: boolean; equipements_indisponibles: string[]; secours: Secours;
+};
+export type Indisponible = {
+  id: string; type: string; libelle: string; poste: string | null; ligne: string | null; etat: EtatOuvrage;
+  origine: string; motif: string | null; fin: string | null; contraintes: string[];
+};
+export type Risque = {
+  ouvrage: string; libelle: string; court: string; type: string; postes: Secours[];
+  nb_postes: number; conso_mw: number | null; deficit_mw: number | null;
+};
+export type Niveau = "vert" | "orange" | "rouge";
+export type Situation = {
+  instant: string; semaine: number; saison: "hiver" | "ete";
+  donnees: { source: string | null; libelle: string; couvert: boolean };
+  avertissements: string[];
+  fictifs: string[]; pertes: string[];
+  kpis: { ouvrages_indisponibles: number; postes_sans_alimentation: number | null; postes_menaces: number | null; deficit_max_mw: number | null; ouvrages_critiques: number | null };
+  message: { niveau: Niveau; situation: string; probleme: string; action: string };
+  indisponibles: Indisponible[]; lignes: LigneSituation[]; postes: PosteSituation[]; coupes: Secours[]; risques: Risque[];
+};
+
+export type Segment = { debut: string; fin: string; niveau: Niveau; couvert?: boolean; indisponibles: number; postes_sans_alimentation: number | null; postes_menaces: number | null };
+
+export type Etape = { poste?: string; ouvrage?: string; ligne?: string };
+export type DetailPoste = {
+  nom: string; couvert: boolean; alimente: boolean | null; semaine: number; saison: string; reprise: Secours;
+  avertissements: string[];
+  consommation_annuelle: { semaine: number; mw: number }[]; limites_reprise: { hiver: number | null; ete: number | null } | null;
+  chemins: { nombre: number | null; chemins: Etape[][] };
+  menaces: { ouvrage: string; libelle: string; court: string; nouveau: boolean }[];
+  schema: {
+    jeux_de_barres: { id: string; libelle: string; etat: EtatOuvrage; sous_tension: boolean | null }[];
+    couplage: { id: string; etat: EtatOuvrage } | null;
+    departs: { ligne: string; vers: string; jeu_de_barres: string; disjoncteur: { id: string; etat: EtatOuvrage }; etat_ligne: EtatOuvrage }[];
+    transformateurs: { id: string; puissance_mva: number; jeu_de_barres: string; disjoncteur: { id: string; etat: EtatOuvrage }; en_service: boolean | null }[];
   };
+  hypothese: string;
 };
-export type EtatLigne = {
-  ligne_id: number;
-  nom: string;
-  etat: string;
-  source: string | null;
-  motif: string | null;
-  fin: string | null;
-  connectee?: boolean;
-  contraintes_actives?: string[];
-  annotation?: string;
-  transit_mw?: number | null;
-};
-export type Etat = {
-  instant: string;
-  periode: string;
-  nb_lignes: number;
-  nb_lignes_coupees: number;
-  lignes: EtatLigne[];
-};
-export type Analyse = {
-  score: number;
-  niveau: "vert" | "orange" | "rouge";
-  message: string;
-  postes_isoles: string[];
-  postes_a_risque: string[];
-  lignes_critiques: {
-    ligne_id: number;
-    nom: string;
-    postes_qui_seraient_coupes: string[];
-  }[];
-};
-export type Ligne = {
-  id: number;
-  code: string;
-  nom: string;
-  tension_kv: number;
-  poste_depart: string;
-  poste_arrivee: string;
-};
-export type Evenement = {
-  etat: string;
-  debut: string;
-  fin: string | null;
-  source: string;
-  motif: string | null;
+export type Periode_ = { debut: string; fin: string | null; source: string; motif: string | null };
+export type DetailLigne = {
+  nom: string; ouvrage: string; depart: string; arrivee: string; couvert: boolean; etat: EtatOuvrage; ouverte_par: string | null;
+  avertissements: string[]; annotation: string | null;
+  longueur_km: number; transit_mw: number | null; courbe_transit: { instant: string; mw: number }[]; contraintes: string[];
+  si_perte: { postes: Secours[]; nouveau: boolean | null };
+  consignations: { precedente: Periode_ | null; en_cours: Periode_ | null; suivante: Periode_ | null; nombre_total: number };
 };
 
-// ---------- Couleurs et libellés des états ----------
-export const COULEURS: Record<string, string> = {
-  inconnu: "#8492a5",
-  degrade: "#9254ad",
-  en_service: "#1D9E75",
-  travaux: "#EF9F27",
-  panne: "#E24B4A",
-  hors_service: "#888780",
-};
-export const LIBELLES: Record<string, string> = {
-  inconnu: "Inconnu",
-  degrade: "Dégradée",
-  en_service: "En service",
-  travaux: "Consignée",
-  panne: "Panne",
-  hors_service: "Hors service",
-};
+// Ce qui est sélectionné (clic sur la carte ou dans une liste)
+export type Selection = { type: "poste" | "ligne"; nom: string } | null;
 
-// ---------- Les dates couvertes par les données (ex. EDF : historique 2025, prévisionnel 2027) ----------
+// Charge la situation d'un scénario (et la recharge quand il change)
+export function useSituation(s: Scenario | null): { situation: Situation | null; erreur: string } {
+  const { donnees: situation, erreur } = useChargement<Situation>("/visualisation", s ? parametres(s) : null);
+  return { situation, erreur };
+}
+
+// ---------- Codage visuel (règle : gris pour le normal, la couleur est réservée à ce qui demande l'attention) ----------
+export const C = {
+  encre: "#2B2B2A", texte: "#5F5E5A", gris: "#A3A39E", grisClair: "#E4E4E0",
+  bleu: "#1F5FBF", orange: "#D9822B", rouge: "#C62828",
+};
+export const LIBELLE_ETAT: Record<EtatOuvrage, string> = {
+  en_service: "En service", consigne: "Consigné (travaux)", consigne_fictif: "Consignation fictive",
+  perte: "Perte simulée", ouverte: "Ouverte (disjoncteur ou jeu de barres)",
+  inconnu: "État inconnu (hors couverture)",
+  degrade: "Dégradée (annotation)",
+};
+export const COULEUR_NIVEAU: Record<Niveau, string> = { vert: C.gris, orange: C.orange, rouge: C.rouge };
+
+// ---------- Les dates couvertes par les données (EDF : historique 2025, prévisionnel 2027) ----------
 type Bornes = { debut: string; fin: string };
-export type Periode = {
-  debut: string;
-  fin: string;
-  historique?: Bornes;
-  prevision?: Bornes;
-};
+export type Periode = { debut: string | null; fin: string | null; historique?: Bornes; prevision?: Bornes };
 
-// On ne la demande qu'une fois à l'API, puis on la garde en mémoire pour tous les écrans
 let periodeEnCache: Promise<Periode> | null = null;
 export function usePeriode(): Periode | null {
-  const [periode, setPeriode] = useState<Periode | null>(null);
+  return usePeriodeEtat().periode;
+}
+
+export function usePeriodeEtat() {
+  const [etat, setEtat] = useState<{ periode: Periode | null; erreur: string }>({ periode: null, erreur: "" });
   useEffect(() => {
+    let demande = 0;
     let actif = true;
     function charger() {
-      periodeEnCache ??= get<Periode>("/periode");
-      periodeEnCache
-        .then((p) => {
-          if (actif) setPeriode(p);
-        })
-        .catch(() => {
-          periodeEnCache = null;
-        });
+      const numero = ++demande;
+      setEtat({ periode: null, erreur: "" });
+      const requete = periodeEnCache ??= get<Periode>("/periode");
+      requete.then((periode) => {
+        if (actif && numero === demande) setEtat({ periode, erreur: "" });
+      }).catch((e) => {
+        if (periodeEnCache === requete) periodeEnCache = null;
+        if (actif && numero === demande) setEtat({ periode: null, erreur: e instanceof Error ? e.message : String(e) });
+      });
     }
     charger();
     window.addEventListener("htb-periode", charger);
-    return () => {
-      actif = false;
-      window.removeEventListener("htb-periode", charger);
-    };
+    return () => { actif = false; window.removeEventListener("htb-periode", charger); };
   }, []);
-  return periode;
+  return etat;
 }
 
 export function invaliderPeriode() {
@@ -135,7 +182,7 @@ export function invaliderPeriode() {
   window.dispatchEvent(new Event("htb-periode"));
 }
 
-// Un instant "parlant" par défaut : le début du prévisionnel s'il existe, sinon celui de l'historique
+// Un instant « parlant » par défaut : le premier chantier du prévisionnel
 export function instantParDefaut(p: Periode): string {
   const d = p.prevision?.debut ?? p.historique?.debut ?? p.debut;
   return d ? versTexte(new Date(d)).slice(0, 11) + "10:00" : maintenant();
@@ -147,106 +194,20 @@ export function versTexte(d: Date): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
-
-// L'heure actuelle arrondie à l'heure pile
 export function maintenant(): string {
   const d = new Date();
   d.setMinutes(0, 0, 0);
   return versTexte(d);
 }
-
-// Ajoute des heures à un instant texte
 export function decaler(instant: string, heures: number): string {
-  // on compte en millisecondes, ce qui marche aussi pour des fractions d'heure (1/60 = 1 minute)
   return versTexte(new Date(new Date(instant).getTime() + heures * 3_600_000));
 }
-
-// "2026-12-20T07:00:00" -> "20/12/2026 07:00" (lisible pour un humain)
+// "2027-03-01T08:00:00" -> "01/03/2027 08:00"
 export function lisible(instant: string | null): string {
   if (!instant) return "—";
-  return new Date(instant).toLocaleString("fr-FR", {
-    dateStyle: "short",
-    timeStyle: "short",
-  });
+  return new Date(instant).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
 }
-
-export type Equipement = {
-  id: string;
-  nom: string;
-  type: string;
-  poste: string;
-  etat: string;
-  motif?: string;
-  simule?: boolean;
-};
-export type Consignation = {
-  type: "ligne" | "equipement";
-  id: string;
-  debut?: string;
-  fin?: string;
-  motif?: string;
-};
-export type Contingence = {
-  ouvrage: { type: "ligne" | "equipement"; id: string; nom: string };
-  postes_perdus: string[];
-  description: string;
-};
-export type Situation = {
-  instant: string;
-  simulation: boolean;
-  couvert: boolean;
-  avertissements: string[];
-  limites: string[];
-  semaine: number;
-  saison: string;
-  postes: {
-    id: number;
-    nom: string;
-    latitude: number;
-    longitude: number;
-    tension_kv: number;
-  }[];
-  lignes: (EtatLigne & {
-    id: number;
-    poste_depart_id: number;
-    poste_arrivee_id: number;
-    connectee: boolean;
-    contraintes: string[];
-    contraintes_actives: string[];
-    annotation?: string;
-    transit_mw: number | null;
-  })[];
-  equipements: Equipement[];
-  analyse: Analyse & { contingences: Contingence[]; conclusion: string };
-  chemins: {
-    poste: string;
-    alimente: boolean;
-    postes: string[];
-    lignes: number[];
-  }[];
-  secours: {
-    poste: string;
-    consommation_mw: number | null;
-    capacite_mw: number | null;
-    deficit_mw: number | null;
-    statut: string;
-    scenario: string;
-  }[];
-};
-
-export async function post<T>(chemin: string, donnees: unknown): Promise<T> {
-  const r = await fetch(`${API}${chemin}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(donnees),
-  });
-  if (!r.ok) throw new Error(await erreurAPI(r));
-  return r.json();
-}
-
-export async function erreurAPI(r: Response): Promise<string> {
-  const e = await r.json().catch(() => null);
-  return typeof e?.detail === "string"
-    ? e.detail
-    : `Requête refusée (${r.status}). Vérifiez les données saisies.`;
+// Nombre en MW lisible (1 décimale), « — » si absent
+export function mw(v: number | null | undefined): string {
+  return v === null || v === undefined ? "—" : `${v.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} MW`;
 }

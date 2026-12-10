@@ -11,13 +11,23 @@ flowchart LR
     P --> F[API FastAPI]
     C[Configuration JSON : sources, équipements, annotations, saisons] --> M[Moteur de situations et multigraphe]
     F --> M
+    F --> V[Modèle de postes détaillés et moteur N-1]
+    C --> V
+    V --> R
+    V --> W[Rapports HTML et Word, cartes SVG et PNG]
     M --> R[React et Leaflet : carte et simulations]
     M --> E[Rapport HTML et schéma SVG]
     E --> N[Conversion PNG dans le navigateur]
 ```
 
-`backend/situation.py` est le moteur commun aux situations, simulations, analyses
-et rapports. `backend/analyse.py` conserve les services de périodes et de chemins.
+La nouvelle interface utilise `backend/visualisation.py`, le modèle de postes
+`backend/modele.py`, les calculs `backend/moteur.py` et les exports
+`backend/rapport.py`. Elle reprend le contrat de la version distante. Les schémas
+internes sont générés et signalés comme hypothèses ; les sources et saisons
+restent cohérentes avec `HTB_CONFIG`.
+
+`backend/situation.py` conserve le moteur historique des situations datées,
+simulations JSON, analyses et rapports de compatibilité. `backend/analyse.py` conserve les services de périodes et de chemins.
 `backend/travaux.py` gère les imports et leur journal ; `backend/stats.py` calcule
 la disponibilité. `commun/` contient connexion et configuration. `ingestion/`
 prépare le classeur ; `scripts/` initialise la base et la démonstration.
@@ -118,6 +128,10 @@ supporté par la construction SQLAlchemy de l'URL à partir des variables sépar
 | --- | --- |
 | GET /reseau | Postes/lignes GeoJSON |
 | GET /periode | Couverture historique et future |
+| GET /visualisation?instant=... | Nouvelle interface A/B, scénarios `fictifs` et `pertes` |
+| GET /detail/poste et /detail/ligne | Détails, schémas hypothétiques et historiques |
+| GET /frise | Segments temporels de disponibilité et risque |
+| GET /rapport et /export/carte | Rapports HTML/DOCX et carte SVG/PNG de la nouvelle interface |
 | GET /situation?instant=... | État, équipements, contraintes, N-1, secours, chemins, transits |
 | POST /simulation | Même résultat avec consignations éphémères |
 | GET /comparaison?t1=...&t2=... | Différences de lignes et d'équipements |
@@ -142,7 +156,7 @@ Avec dates, elle s'applique uniquement dans cet intervalle. Les identifiants et
 intervalles invalides sont refusés. Les exports reprennent exactement le même
 corps. Le PNG est produit depuis le SVG sur un canvas local sans tuiles distantes.
 Le rapport est autonome, imprimable en PDF, avec état, contraintes, alertes,
-chemins, secours, équipements et sous-schémas. Il n'y a pas de génération DOCX/PPTX.
+chemins, secours, équipements et sous-schémas. Le contrat historique ne génère pas de DOCX/PPTX ; la nouvelle interface propose un export Word via `/rapport?format=docx`.
 
 ## Exploitation et vérification
 

@@ -24,7 +24,7 @@
 - Les contraintes sont des textes fictifs associés aux lignes. Le moteur active
   leur affichage selon l'état, sans interpréter leur sens ni en déduire une règle métier.
 - Les rapports sont HTML, avec SVG intégré et impression PDF par le navigateur.
-  Pas de générateur natif Word ou PowerPoint, formats non obligatoires simultanément.
+  La nouvelle interface ajoute Word via `/rapport?format=docx` ; pas de générateur PowerPoint.
 - Les simulations multiples restent en mémoire de la page et ne sont pas partagées
   par son URL. Les dates de référence et les comparaisons sont partageables.
 - Application locale de confiance sans comptes ni rôles ; pas de déploiement public
@@ -32,3 +32,12 @@
 - L'alias du classeur préexistant est conservé dans la configuration locale exclue
   de Git ; il doit être validé et renseigné sur une nouvelle installation. Le jeu de démonstration livré n'utilise aucun nom réel de poste
   ni aucune contrainte d'exploitation réelle. Les données EDF restent hors dépôt.
+
+## Compatibilité des deux modèles
+
+La nouvelle interface A/B emploie les schémas internes générés et le contrat
+`/visualisation`. Les équipements explicitement décrits dans `HTB_CONFIG` restent
+pris en charge par `POST /simulation` : leur granularité ne peut pas être projetée
+sans correspondance validée sur les jeux de barres générés. Un avertissement le
+signale si de tels équipements sont configurés. Les sources, saisons et annotations
+sont partagées entre les deux contrats.

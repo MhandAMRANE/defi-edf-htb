@@ -116,7 +116,7 @@ export default function DetailLigne({ reseau }: { reseau: Feature[] }) {
         />
         <select
           value={ligneId ?? ""}
-          onChange={(e) => navigate(`/ligne/${e.target.value}`)}
+          onChange={(e) => navigate(`/outils/ligne/${e.target.value}`)}
         >
           <option value="" disabled>
             Choisir une ligne ({lignes.length})
