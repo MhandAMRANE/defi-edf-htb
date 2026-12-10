@@ -155,7 +155,7 @@ nouvelle donnée électrique inventée, aucun retour du prototype statique.
 3. [x] Comparer les sources historiques et rétablir les dernières informations
    des fiches (coordonnées, tension, postes reliés). Tracer les correspondances
    dans docs/PARITE_FONCTIONNELLE.md. Preuve : tests API concernés et build.
-4. [ ] Rebuild des applications, vérifications finales, commit/push dev et SHA
+4. [x] Rebuild des applications, vérifications finales, commit/push dev et SHA
    distant. Preuve : tests frontend/backend applicables, git diff --check et
    git ls-remote. La demande existante autorise le push.
 
@@ -174,3 +174,7 @@ Le sous-schéma garde 230 × 236 pixels après deux zooms successifs. Sa croix
 « Fermer le schéma » a été actionnée et le calque a disparu immédiatement.
 
 Le contrôle des sources anciennes est détaillé dans PARITE_FONCTIONNELLE.md.
+
+La livraison fonctionnelle est poussée sur dev au commit d01ce4d ; son SHA
+distant a été comparé au SHA local. Les instances 8020 (réseau de référence) et
+8026 (jeu pédagogique) ont été reconstruites avec la même application.
