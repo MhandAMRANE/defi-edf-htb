@@ -117,9 +117,22 @@ Poste01-Poste02_A;2027-01-05 08:00;2027-01-05 18:00;Intervention fictive
 Les dates de cet import sont en fin exclusive, contrairement aux bornes horaires
 inclusives des événements du classeur EDF (converties à l'import).
 
+## Enrichir le réseau (météo réelle, caractéristiques créées)
+
+Après l'import du classeur :
+
+```bash
+python -m scripts.meteo_corse --telecharger   # météo Météo-France de Corse (≈ 35 Mo dans data/)
+python -m scripts.enrichir_reseau             # type de pose, grandeurs électriques, HTA, fragilité climatique
+```
+
+Les résultats restent en base et dans `data/` (hors Git). Ce qui est réel et ce qui
+est créé : [données enrichies](docs/DONNEES_ENRICHIES.md).
+
 ## Documentation et vérification
 
 - [Données de démonstration et sources](docs/DONNEES_DEMO.md)
+- [Données enrichies : réelles ou créées](docs/DONNEES_ENRICHIES.md)
 - [Les 89 exigences et leur réalisation](docs/EXIGENCES.md)
 - [Architecture, données, API et configuration](docs/TECHNIQUE.md)
 - [Limites explicites du prototype](docs/LIMITES.md)

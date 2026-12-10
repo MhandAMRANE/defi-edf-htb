@@ -1,0 +1,44 @@
+{
+  "_explication": "Hypothèses CRÉÉES pour compléter le classeur EDF (qui ne donne ni type de pose, ni tension, ni grandeurs électriques, ni réseau HTA). Valeurs d'ingénierie usuelles (ordres de grandeur) pour un réseau 90 kV / 20 kV ; elles ne viennent pas d'EDF. Appliquées par scripts/enrichir_reseau.py.",
+  "tension_htb_kv": 90,
+  "tension_hta_kv": 20,
+  "facteur_puissance": 0.95,
+  "type_pose": {
+    "_note": "Règle : une ligne dont les deux postes sont en zone urbaine, ou très courte (< 1 km, liaison entre postes voisins), est souterraine ; une seule extrémité urbaine : aéro-souterraine (câble à l'entrée de ville) ; sinon aérienne. Centres urbains : positions publiques des villes (pas de donnée EDF).",
+    "longueur_max_souterraine_courte_km": 1.0,
+    "part_souterraine_mixte": 0.3,
+    "zones_urbaines": [
+      {"nom": "Ajaccio", "lat": 41.9192, "lon": 8.7386, "rayon_km": 7},
+      {"nom": "Bastia", "lat": 42.6973, "lon": 9.4509, "rayon_km": 7},
+      {"nom": "Porto-Vecchio", "lat": 41.5911, "lon": 9.2795, "rayon_km": 3},
+      {"nom": "Calvi", "lat": 42.5679, "lon": 8.7570, "rayon_km": 3}
+    ],
+    "sinuosite": {"aerien": 1.15, "souterrain": 1.3}
+  },
+  "conducteurs": {
+    "_note": "Par km. R à 20 °C (ohm), X (ohm), B (microsiemens). Intensité admissible saisonnière (A) : l'hiver, l'air plus froid refroidit mieux les conducteurs aériens.",
+    "almelec_228": {"libelle": "Almélec 228 mm² (aérien)", "r": 0.146, "x": 0.40, "b": 2.85, "i_hiver": 650, "i_ete": 540},
+    "almelec_366": {"libelle": "Almélec 366 mm² (aérien)", "r": 0.091, "x": 0.39, "b": 2.95, "i_hiver": 850, "i_ete": 700},
+    "cable_alu_800": {"libelle": "Câble 90 kV alu 800 mm² isolé PR (souterrain)", "r": 0.037, "x": 0.13, "b": 55.0, "i_hiver": 720, "i_ete": 660}
+  },
+  "choix_conducteur_aerien": {
+    "_note": "Almélec 366 pour les axes doublés (circuits _A/_B) et les lignes des postes les plus chargés ; Almélec 228 ailleurs.",
+    "nb_postes_les_plus_charges": 6
+  },
+  "transformateurs": {
+    "_note": "Postes sources 90/20 kV : 2 transformateurs ; puissance unitaire la plus petite de la gamme qui permet de passer la pointe avec un seul transformateur (règle N-1), avec 20 % de surcharge temporaire admise. Postes sans consommation dans le classeur : supposés postes d'interconnexion (pas de transformateur HTB/HTA).",
+    "gamme_mva": [20, 36, 40, 70],
+    "nombre": 2,
+    "surcharge_temporaire": 1.2
+  },
+  "hta": {
+    "_note": "Réseau HTA 20 kV de secours : départs d'environ 4 MW ; chaque poste est secouru par ses voisins dotés de transformateurs (jusqu'à 3, à moins de 40 km). La limite de reprise RÉELLE du classeur EDF (été/hiver) est répartie entre ces voisins au prorata de la proximité. Délai : bouclage télécommandé si voisin à moins de 12 km, manœuvre sur place sinon.",
+    "mw_par_depart": 4.0,
+    "departs_min": 3,
+    "voisins_max": 3,
+    "distance_max_km": 40,
+    "distance_telecommande_km": 12,
+    "delai_telecommande_min": 15,
+    "delai_manuel_min": 90
+  }
+}

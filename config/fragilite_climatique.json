@@ -1,0 +1,13 @@
+{
+  "_explication": "Hypothèses CRÉÉES : nombre de défauts par 100 km de ligne selon la météo. Combinées à la météo RÉELLE (Météo-France, climatologie 2005-2024 de la station la plus proche) par scripts/enrichir_reseau.py. Ordres de grandeur à recaler sur l'historique des incidents EDF (non fourni : le classeur ne donne pas la cause des indisponibilités).",
+  "aerien": {
+    "_note": "Défauts par 100 km : un taux de fond par an, plus un supplément par jour de météo défavorable (rafales en km/h, orage = foudre, neige/verglas = surcharge des conducteurs).",
+    "fond_par_an": 0.6,
+    "par_jour": {"rafale_80_100": 0.005, "rafale_100_130": 0.02, "rafale_130": 0.08, "orage": 0.03, "neige": 0.03, "verglas": 0.03}
+  },
+  "souterrain": {
+    "_note": "Insensible au vent et à la foudre ; défauts surtout dus aux travaux de tiers, un peu plus fréquents par forte chaleur (sols secs, câbles plus chauds).",
+    "fond_par_an": 0.3,
+    "par_jour": {"chaleur_35": 0.01}
+  }
+}
