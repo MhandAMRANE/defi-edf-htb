@@ -143,6 +143,8 @@ export type Situation = {
   indisponibles: Indisponible[]; lignes: LigneSituation[]; postes: PosteSituation[]; coupes: Secours[]; risques: Risque[];
   equipements: { id: string; libelle: string; type: string; poste: string | null; etat: EtatOuvrage }[];
   annotations: Annotation[];
+  robustesse?: { score: number; niveau: Niveau; message: string; conclusion: string };
+  bilan_postes?: (Secours & { isole: boolean })[];
 };
 
 export type Segment = { debut: string; fin: string; niveau: Niveau; couvert?: boolean; indisponibles: number; postes_sans_alimentation: number | null; postes_menaces: number | null };
@@ -219,7 +221,7 @@ export const COULEUR_NIVEAU: Record<Niveau, string> = { vert: C.gris, orange: C.
 
 // ---------- Les dates couvertes par les données (EDF : historique 2025, prévisionnel 2027) ----------
 type Bornes = { debut: string; fin: string };
-export type Periode = { debut: string | null; fin: string | null; historique?: Bornes; prevision?: Bornes; jeu_fictif?: boolean };
+export type Periode = { debut: string | null; fin: string | null; historique?: Bornes; prevision?: Bornes; jeu_fictif?: boolean; instant_conseille?: string | null };
 
 let periodeEnCache: Promise<Periode> | null = null;
 export function usePeriode(): Periode | null {
@@ -256,6 +258,12 @@ export function invaliderPeriode() {
 
 // Un instant « parlant » par défaut : le premier chantier du prévisionnel
 export function instantParDefaut(p: Periode): string {
+  const conseille = p.instant_conseille;
+  if (conseille && p.prevision) {
+    const date = new Date(conseille);
+    if (Number.isFinite(date.getTime()) && versTexte(date) === conseille.slice(0, 16)
+      && date >= new Date(p.prevision.debut) && date < new Date(p.prevision.fin)) return versTexte(date);
+  }
   const d = p.prevision?.debut ?? p.historique?.debut ?? p.debut;
   return d ? versTexte(new Date(d)).slice(0, 11) + "10:00" : maintenant();
 }

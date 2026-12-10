@@ -300,6 +300,15 @@ def construire_situation(
     semaine, saison = moteur.semaine_et_saison(instant, topo.params)
     reprise = lambda p: moteur.reprise_poste(topo, p, semaine, saison)
 
+    # Le contrat historique inclut les fragilités structurelles, en complément
+    # des risques supplémentaires mis en évidence sur la carte.
+    from backend.situation import analyse_compat
+
+    robustesse = analyse_compat(topo, hors, donnees["couvert"])
+    isoles = set(robustesse["postes_isoles"])
+    postes_bilan = sorted(isoles | set(robustesse["postes_a_risque"]))
+    bilan_postes = [{**reprise(nom), "isole": nom in isoles} for nom in postes_bilan]
+
     # ---- ouvrages indisponibles (réels, fictifs, pertes simulées)
     indisponibles = []
     for i in sorted(hors):
@@ -456,6 +465,8 @@ def construire_situation(
         "fictifs": fictifs,
         "pertes": pertes,
         "kpis": kpis,
+        "robustesse": robustesse,
+        "bilan_postes": bilan_postes,
         "message": resume,
         "indisponibles": indisponibles,
         "lignes": lignes,

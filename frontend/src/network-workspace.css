@@ -164,7 +164,7 @@
 .network-analysis .details-titre { flex-wrap: wrap; gap: 12px; margin-bottom: 22px; }
 .network-analysis .details .minis { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
 .network-analysis .details h4 { font-size: 13px; margin-top: 26px; }
-.network-analysis .schema { width: 100%; max-width: 1050px; }
+.network-analysis svg.schema { width: auto; max-width: 100%; max-height: 380px; height: auto; display: block; margin-block: 18px; }
 .network-analysis .actions-ouvrage { flex-wrap: wrap; }
 .network-analysis .historique-ligne { overflow-x: auto; }
 .network-analysis .colonnes.deux { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }

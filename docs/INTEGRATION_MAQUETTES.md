@@ -107,3 +107,30 @@ Le formulaire et le journal utilisent le composant d’import de TRK.
 
 La reprise fonctionnelle et la suppression du prototype ont été poussées sur
 `dev` au commit `cff0bff`, avec correspondance du SHA distant vérifiée.
+
+
+## Ouverture directe du poste et rétablissement des bilans
+
+Le clic sur un poste affiche directement son schéma interne dans la carte.
+Les jeux de barres, disjoncteurs de ligne, disjoncteurs de transformateur et
+couplages modélisés sont sélectionnables. Les actions de consignation, perte
+et annulation sont partagées avec la fiche complète via `ActionsOuvrage`.
+La carte et l’équipement sélectionné sont conservés pendant les recalculs.
+Les cartes de secours utilisent le scénario avant ou après le plan approprié.
+
+La navigation utilise les mises à jour synchrones du routeur pour que le
+changement d’adresse soit immédiatement reflété dans l’écran et les appels API.
+Le parcours navigateur a vérifié la consignation de `DJT:Poste20:1`, le passage
+à quatre indisponibilités, puis l’annulation et le retour à trois, dans la même popup.
+Aucune erreur console relevée.
+
+La comparaison des versions antérieures à l’intégration TRK a aussi conduit à
+rétablir le score de robustesse et le tableau global consommation/reprise/déficit,
+y compris les fragilités structurelles. Les calculs historiques existants alimentent
+ces informations. L’ouverture sans date choisit le premier chantier prévisionnel
+couvert à partir des données importées.
+
+Validation de cette correction : **90 tests backend réussis, aucun skip** dans
+la base dédiée, **10 tests frontend réussis**, build TypeScript/Vite, lint et
+contrôle des différences propres. Les schémas internes restent ceux du modèle
+hypothétique documenté.

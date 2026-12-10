@@ -250,8 +250,16 @@ def periode():
         """SELECT source, min(debut) AS debut, max(fin) AS fin FROM couvertures GROUP BY source"""
     )
     par_source = {l["source"]: {"debut": l["debut"], "fin": l["fin"]} for l in lignes}
+    instant_conseille = lire(
+        """SELECT min(greatest(e.debut, c.debut)) AS instant
+           FROM etats_lignes e JOIN couvertures c ON c.source = e.source
+           WHERE e.source = 'prevision'
+             AND e.etat IN ('travaux', 'panne', 'hors_service')
+             AND e.debut < c.fin AND (e.fin IS NULL OR e.fin > c.debut)"""
+    )[0]["instant"]
     return {
         **par_source,
+        "instant_conseille": instant_conseille,
         "jeu_fictif": bool(configuration().get("jeu_fictif")),
         "debut": min((l["debut"] for l in lignes), default=None),
         "fin": max((l["fin"] for l in lignes), default=None),

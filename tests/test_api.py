@@ -29,6 +29,17 @@ def client():
     engine.dispose()
 
 
+def test_la_date_conseillee_ouvre_un_chantier_couvert_avec_ses_consommations(client):
+    periode = client.get("/periode").json()
+    assert periode["instant_conseille"] == "2027-01-04T08:00:00"
+    situation = client.get(
+        "/visualisation", params={"instant": periode["instant_conseille"]}
+    ).json()
+    assert situation["donnees"]["couvert"] is True
+    assert any(o["origine"] == "prevision" for o in situation["indisponibles"])
+    assert any(p["secours"]["conso_mw"] is not None for p in situation["postes"])
+
+
 def test_une_simulation_et_son_rapport_partagent_la_meme_configuration(client):
     scenario = {
         "instant": "2027-01-04T10:00",

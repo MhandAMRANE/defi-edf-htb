@@ -1,7 +1,8 @@
+import { useState } from "react";
 import CarteReseau, { Legende, type Vue } from "./CarteReseau";
 import Frise from "./Frise";
 import SimulationOuvrages from "./SimulationOuvrages";
-import { lienExport, mw, type FondCarte, type Scenario, type Selection, type Situation } from "../api";
+import { lienExport, type FondCarte, type Scenario, type Selection, type Situation } from "../api";
 
 type Props = {
   nom: "A" | "B" | null;
@@ -25,7 +26,7 @@ function Indicateur({ titre, valeur, autre, alerte, unite }: {
   const ecart = valeur !== null && autre != null ? Math.round((valeur - autre) * 10) / 10 : null;
   return <div className={valeur ? alerte : undefined}>
     <dt>{titre}</dt>
-    <dd><b>{unite ? mw(valeur) : valeur === null ? "—" : nombre.format(valeur)}</b></dd>
+    <dd><b>{valeur === null ? "—" : `${nombre.format(valeur)}${unite ? ` ${unite}` : ""}`}</b></dd>
     {ecart !== null && <dd className="network-scenario-delta">{ecart === 0 ? "Identique" : `${ecartSigne.format(ecart)}${unite ? ` ${unite}` : ""}`} vs autre date</dd>}
   </div>;
 }
@@ -34,6 +35,9 @@ function Indicateur({ titre, valeur, autre, alerte, unite }: {
 // La comparaison utilise exactement le même panneau et le même moteur de scénario.
 export default function PanneauCarte(p: Props) {
   const s = p.situation;
+  const [derniereSituation, setDerniereSituation] = useState(s);
+  if (s && s !== derniereSituation) setDerniereSituation(s);
+  const situationCarte = s ?? (p.erreur ? null : derniereSituation);
   const comparable = !!s?.donnees.couvert && !!p.autre?.donnees.couvert;
   const kpisAutres = comparable ? p.autre?.kpis : undefined;
   const simulations = p.scenario.fictifs.length + p.scenario.pertes.length + p.scenario.consignations.length;
@@ -48,15 +52,17 @@ export default function PanneauCarte(p: Props) {
         <Indicateur titre="Indisponibles" valeur={s.kpis.ouvrages_indisponibles} autre={kpisAutres?.ouvrages_indisponibles} />
         <Indicateur titre="Postes coupés" valeur={s.kpis.postes_sans_alimentation} autre={kpisAutres?.postes_sans_alimentation} alerte="network-danger" />
         <Indicateur titre="Exposés N-1" valeur={s.kpis.postes_menaces} autre={kpisAutres?.postes_menaces} alerte="network-warning" />
+        {s.robustesse && <Indicateur titre="Robustesse" valeur={s.robustesse.score} autre={p.autre?.robustesse?.score} unite="/100" />}
         <Indicateur titre="Pire déficit" valeur={s.kpis.deficit_max_mw} autre={kpisAutres?.deficit_max_mw} alerte="network-danger" unite="MW" />
       </dl>}
       {(p.nom || p.afficherSimulation) && <details className="network-panel-simulation"><summary>Simulation {p.nom}{simulations > 0 ? ` · ${simulations} modification(s)` : " · ajouter un ouvrage"}</summary><SimulationOuvrages scenario={p.scenario} onScenario={p.onScenario} /></details>}
       {p.nom && s && <details className="network-scenario-explanation"><summary>Lecture de la situation</summary><p>{s.message.probleme}</p><p>{s.message.action}</p></details>}
       {p.erreur && <div className="erreur" role="alert">{p.erreur}</div>}
       {!s && !p.erreur && <p className="network-loading" role="status">Chargement de la situation…</p>}
-      {s && <div className="network-map-surface">
-          <CarteReseau situation={s} autre={p.differences && comparable ? p.autre : null} selection={p.selection} onSelection={p.onSelection}
+      {situationCarte && <div className="network-map-surface" aria-busy={!s}>
+          <CarteReseau situation={situationCarte} scenario={p.scenario} onScenario={s ? p.onScenario : undefined} autre={p.differences && comparable ? p.autre : null} selection={p.selection} onSelection={p.onSelection}
             transits={p.transits} afficherEquipements={p.equipements} afficherFond={p.fond} afficherRisques={p.risques} vue={p.vue} onVue={p.onVue} recentrage={p.recentrage} hauteur="100%" onDossier={p.onDossier} onSecours={p.onSecours} />
+          {!s && <p className="network-map-refresh" role="status">Actualisation du réseau…</p>}
         </div>}
         {s && <div className="network-map-info">
           <p className={`network-map-status network-status-${s.message.niveau}`}><span aria-hidden="true" />{s.donnees.couvert ? s.message.situation : "Date hors couverture des données"}</p>

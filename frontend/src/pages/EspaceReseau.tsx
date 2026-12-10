@@ -135,7 +135,7 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
   return (
     <div ref={espace} className={`network-workspace ${compare ? "network-comparison" : ""} ${secoursOuvert ? "network-rescue-workspace" : ""}`}>
       <div className="network-toolbar">
-        <form className="network-search" onSubmit={(e) => { e.preventDefault(); if (resultat) { choisir(resultat.selection); setRecherche(""); } }}>
+        <form className="network-search" onSubmit={(e) => { e.preventDefault(); if (resultat) { choisir(resultat.selection); setRecherche(""); requestAnimationFrame(() => montrerDossier("ouvrage")); } }}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg>
           <input id="recherche-ouvrage" aria-label="Rechercher un ouvrage" list="ouvrages-recherche" placeholder="Rechercher un poste, une ligne, un équipement…" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
           <datalist id="ouvrages-recherche">{candidats.map((c) => <option key={`${c.selection.type}:${c.selection.nom}`} value={c.label} />)}</datalist>
@@ -183,6 +183,7 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
                 <div><dt>Indisponibles</dt><dd>{s.kpis.ouvrages_indisponibles}</dd></div>
                 <div><dt>Postes coupés</dt><dd className={s.kpis.postes_sans_alimentation ? "network-danger" : ""}>{s.kpis.postes_sans_alimentation ?? "—"}</dd></div>
                 <div><dt>Exposés N-1</dt><dd className={s.kpis.postes_menaces ? "network-warning" : ""}>{s.kpis.postes_menaces ?? "—"}</dd></div>
+                {s.robustesse && <div><dt>Robustesse</dt><dd>{s.robustesse.score} / 100</dd></div>}
                 <div><dt>Pire déficit</dt><dd>{mw(s.kpis.deficit_max_mw)}</dd></div>
               </dl>
               <p className="network-action-note">{s.message.action}</p>

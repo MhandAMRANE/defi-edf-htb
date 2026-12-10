@@ -10,12 +10,13 @@
 // Les noms et les informations du réseau s'affichent uniquement au clic.
 //   équipement interne consigné : contour bleu épais
 // En comparaison, ce qui est identique sur l'autre carte est estompé (figure / fond) : seules les différences ressortent.
-import { Fragment, useEffect, useRef, useState } from "react";
-import { divIcon } from "leaflet";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { divIcon, type Map as CarteLeaflet, type CircleMarker as MarqueurLeaflet } from "leaflet";
 import { CircleMarker, MapContainer, Marker, Polyline, Popup, ScaleControl, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { C, LIBELLE_ETAT, duree, mw, type FondCarte, type Annotation, type LigneSituation, type PosteSituation, type Selection, type Situation, type SolutionSecours } from "../api";
+import { C, LIBELLE_ETAT, duree, mw, type FondCarte, type Annotation, type LigneSituation, type PosteSituation, type Selection, type Situation, type SolutionSecours, type Scenario } from "../api";
 import FondCorse from "./FondCorse";
+import PosteSurCarte from "./PosteSurCarte";
 import "../map-tools.css";
 
 export type Vue = { centre: [number, number]; zoom: number };
@@ -27,6 +28,8 @@ export type Vue = { centre: [number, number]; zoom: number };
 function GestionVue({ cadre, vue, onVue, recentrage }: { cadre: [number, number][]; vue?: Vue; onVue?: (v: Vue) => void; recentrage?: number }) {
   const carte = useMap();
   const auto = useRef(false);
+  const vueActuelle = useRef(vue);
+  useEffect(() => { vueActuelle.current = vue; }, [vue]);
   const programme = (action: () => void) => { auto.current = true; action(); auto.current = false; };
   useMapEvents({
     moveend: () => {
@@ -38,7 +41,10 @@ function GestionVue({ cadre, vue, onVue, recentrage }: { cadre: [number, number]
   useEffect(() => {
     const obs = new ResizeObserver(() => programme(() => {
       carte.invalidateSize({ pan: false });
-      carte.fitBounds(cadre, { padding: [40, 40], maxZoom: 10.5, animate: false });
+      carte.getContainer().style.setProperty("--hauteur-carte", `${carte.getContainer().clientHeight}px`);
+      const position = vueActuelle.current;
+      if (position) carte.setView(position.centre, position.zoom, { animate: false });
+      else carte.fitBounds(cadre, { padding: [40, 40], maxZoom: 10.5, animate: false });
       // le calque des lignes et postes doit être recalé sur le fond après ce changement de taille
       requestAnimationFrame(() => programme(() => carte.fire("viewreset").fire("moveend")));
     }));
@@ -61,14 +67,29 @@ function GestionVue({ cadre, vue, onVue, recentrage }: { cadre: [number, number]
   return null;
 }
 
-// Les deux circuits d'une ligne double (_A / _B) sont légèrement écartés pour ne pas se superposer
-function positions(l: LigneSituation, postes: Record<string, PosteSituation>): [number, number][] {
-  const a = postes[l.depart], b = postes[l.arrivee];
-  const sens = l.nom.endsWith("_A") ? 1 : l.nom.endsWith("_B") ? -1 : 0;
-  const long = Math.hypot(b.lat - a.lat, b.lon - a.lon) || 1;
-  const e = 0.005 * sens;
-  const [dLat, dLon] = [(-(b.lon - a.lon) / long) * e, ((b.lat - a.lat) / long) * e];
-  return [[a.lat + dLat, a.lon + dLon], [b.lat + dLat, b.lon + dLon]];
+type PositionsLigne = (ligne: LigneSituation, postes: Record<string, PosteSituation>) => [number, number][];
+
+// Les circuits parallèles restent séparés de dix pixels, à toutes les échelles.
+// Leur zone de clic de huit pixels laisse chaque circuit accessible séparément.
+function positions(ligne: LigneSituation, postes: Record<string, PosteSituation>, carte: CarteLeaflet, zoom: number): [number, number][] {
+  const a = postes[ligne.depart], b = postes[ligne.arrivee];
+  const sens = ligne.nom.endsWith("_A") ? 1 : ligne.nom.endsWith("_B") ? -1 : 0;
+  const debut = carte.project([a.lat, a.lon], zoom), fin = carte.project([b.lat, b.lon], zoom);
+  const longueur = debut.distanceTo(fin) || 1;
+  const dx = -(fin.y - debut.y) / longueur * 5 * sens;
+  const dy = (fin.x - debut.x) / longueur * 5 * sens;
+  return [debut, fin].map(point => {
+    const position = carte.unproject([point.x + dx, point.y + dy], zoom);
+    return [position.lat, position.lng];
+  });
+}
+
+// La projection se recalcule après un zoom, à l'intérieur du contexte Leaflet.
+function GeometrieCircuits({ children }: { children: (positionsLigne: PositionsLigne) => ReactNode }) {
+  const carte = useMap();
+  const [zoom, setZoom] = useState(carte.getZoom());
+  useMapEvents({ zoomend: () => setZoom(carte.getZoom()) });
+  return children((ligne, postes) => positions(ligne, postes, carte, zoom));
 }
 
 function styleLigne(l: LigneSituation, transits: boolean, risques: boolean) {
@@ -147,6 +168,8 @@ const signaturePoste = (p: PosteSituation) => `${p.statut}|${p.menace}|${p.equip
 
 type Props = {
   situation: Situation;
+  scenario?: Scenario;
+  onScenario?: (scenario: Scenario) => void;
   autre?: Situation | null;           // l'autre situation (comparaison) : ce qui est identique est estompé
   selection: Selection;
   onSelection: (s: Selection) => void;
@@ -161,8 +184,19 @@ type Props = {
   onSecours?: (poste: string) => void; // bouton « chercher un secours » dans la fenêtre d'un poste coupé
 };
 
-export default function CarteReseau({ situation, autre, selection, onSelection, transits = false, afficherEquipements = false, afficherFond = "contour", afficherRisques = true, vue, onVue, recentrage, hauteur, plan, discret = false, onDossier, onSecours }: Props) {
+export default function CarteReseau({ situation, scenario, onScenario, autre, selection, onSelection, transits = false, afficherEquipements = false, afficherFond = "contour", afficherRisques = true, vue, onVue, recentrage, hauteur, plan, discret = false, onDossier, onSecours }: Props) {
   const [pleinEcran, setPleinEcran] = useState(false);
+  const [equipementChoisi, setEquipementChoisi] = useState<{ poste: string; id: string } | null>(null);
+  const marqueurs = useRef(new Map<string, MarqueurLeaflet>());
+  const posteSelectionne = selection?.type === "poste" ? selection.nom : null;
+  useEffect(() => {
+    if (!posteSelectionne) return;
+    const frame = requestAnimationFrame(() => {
+      const marqueur = marqueurs.current.get(posteSelectionne);
+      if (marqueur && !marqueur.isPopupOpen()) marqueur.openPopup();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [situation, posteSelectionne]);
   useEffect(() => {
     if (!pleinEcran) return;
     function quitter(event: KeyboardEvent) {
@@ -204,10 +238,10 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
       <ScaleControl position="bottomleft" imperial={false} />
       <GestionVue cadre={cadre} vue={vue} onVue={onVue} recentrage={recentrage} />
 
-      {lignes.map((l) => {
+      <GeometrieCircuits>{positionsLigne => lignes.map((l) => {
         const etape = plan?.origine?.chemin.find((c) => c.ligne === l.nom);
         // sur le chemin de secours, la ligne est dessinée dans le sens du courant (les tirets avancent avec lui)
-        const pos = etape && etape.de === l.arrivee ? positions(l, postes).reverse() : positions(l, postes);
+        const pos = etape && etape.de === l.arrivee ? positionsLigne(l, postes).reverse() : positionsLigne(l, postes);
         const fond = estompee(l);
         const secours = plan && !discret ? styleLigneSecours(l, plan) : null;
         const info = plan?.lignes[l.nom];
@@ -222,7 +256,7 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
             {etape && <Marker position={[(pos[0][0] + pos[1][0]) / 2, (pos[0][1] + pos[1][1]) / 2]} icon={fleche(pos[0], pos[1], discret)} interactive={false} />}
             {action && <Marker position={[pos[0][0] * 0.3 + pos[1][0] * 0.7, pos[0][1] * 0.3 + pos[1][1] * 0.7]} icon={badge(`⏱ ${duree(action.fin_h)}`)} interactive={false} />}
             {/* La zone de clic porte la fenêtre : elle est au-dessus du trait visible. */}
-            <Polyline positions={pos} pathOptions={{ opacity: 0, weight: 14 }}
+            <Polyline positions={pos} pathOptions={{ opacity: 0, weight: 8 }}
               eventHandlers={{ click: () => onSelection({ type: "ligne", nom: l.nom }) }}>
               <Popup maxWidth={320}>
                 <strong>{l.nom}</strong> — {action ? `à restituer (${duree(action.duree_h)} de travail, équipe ${action.equipe})` : LIBELLE_ETAT[l.etat]}
@@ -242,12 +276,12 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
               <Marker position={[(pos[0][0] + pos[1][0]) / 2, (pos[0][1] + pos[1][1]) / 2]} icon={BULLE} opacity={fond ? 0.3 : 1}
                 title={`${l.nom} : ${l.annotations.length} annotation(s)`} keyboard
                 eventHandlers={{ click: () => onSelection({ type: "ligne", nom: l.nom }) }}>
-                <Popup maxWidth={320}><strong>{l.nom}</strong><ListeNotes notes={l.annotations} /></Popup>
+                <Popup maxWidth={320}><strong>{l.nom}</strong><ListeNotes notes={l.annotations} />{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de la ligne</button>}</Popup>
               </Marker>
             )}
           </Fragment>
         );
-      })}
+      })}</GeometrieCircuits>
 
       {!discret && plan?.hta.flatMap((h) => h.liens.filter((l) => l.secours && postes[l.secours] && postes[h.poste]).map((l) => (
         <Polyline key={`hta:${h.poste}:${l.secours}`} positions={[[postes[l.secours!].lat, postes[l.secours!].lon], [postes[h.poste].lat, postes[h.poste].lon]]}
@@ -274,9 +308,10 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
               <CircleMarker center={[p.lat, p.lon]} radius={s.rayon + 6} interactive={false} pathOptions={{ color: C.encre, weight: 2, fill: false }} />
             )}
             <CircleMarker center={[p.lat, p.lon]} radius={s.rayon}
+              ref={marqueur => { if (marqueur) marqueurs.current.set(p.nom, marqueur); else marqueurs.current.delete(p.nom); }}
               pathOptions={{ color: s.color, weight: s.weight, fillColor: s.fillColor, fillOpacity: sp ? sp.opacite : 1, opacity: sp ? sp.opacite : fond ? 0.25 : 1 }}
               eventHandlers={{ click: () => onSelection({ type: "poste", nom: p.nom }) }}>
-              <Popup maxWidth={320}>
+              <Popup maxWidth={620} className="popup-poste">
                 <strong>{p.nom}</strong>
                 <p>{p.statut === "inconnu" ? "Alimentation inconnue : date hors couverture des données." : p.statut === "sans_alimentation" ? "Poste sans alimentation" : p.menace ? "Poste alimenté, menacé (N-1)" : "Poste alimenté"}</p>
                 {role && <p><strong>Avec ce plan : {{ reconnecte: "réalimenté par le 90 kV", securise: "sécurité N-1 rétablie", coupe: "reste coupé", menace: "reste vulnérable (N-1)" }[role]}</strong></p>}
@@ -287,6 +322,8 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
                 {p.equipements_indisponibles.length > 0 && <p>Équipements indisponibles : {p.equipements_indisponibles.join(", ")}</p>}
                 <p>Consommation : {mw(p.secours.conso_mw)} · secours : {mw(p.secours.reprise_mw)}</p>
                 {p.annotations?.length > 0 && <ListeNotes notes={p.annotations} />}
+                {scenario && <PosteSurCarte nom={p.nom} scenario={scenario} situation={situation} onScenario={onScenario}
+                  choisi={equipementChoisi?.poste === p.nom ? equipementChoisi.id : null} onOuvrage={id => setEquipementChoisi({ poste: p.nom, id })} />}
                 {ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche du poste</button>}
               </Popup>
             </CircleMarker>
@@ -294,7 +331,7 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
               <Marker position={[p.lat, p.lon]} icon={BULLE_POSTE} opacity={fond ? 0.3 : 1}
                 title={`${p.nom} : ${p.annotations.length} annotation(s)`} keyboard
                 eventHandlers={{ click: () => onSelection({ type: "poste", nom: p.nom }) }}>
-                <Popup maxWidth={320}><strong>{p.nom}</strong><ListeNotes notes={p.annotations} /></Popup>
+                <Popup maxWidth={320}><strong>{p.nom}</strong><ListeNotes notes={p.annotations} />{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche du poste</button>}</Popup>
               </Marker>
             )}
           </Fragment>

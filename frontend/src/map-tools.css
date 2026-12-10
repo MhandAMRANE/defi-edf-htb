@@ -11,3 +11,22 @@
 .carte-cadre.fond-blanc .carte, .carte-cadre.fond-contour .carte { background: #fff; }
 .carte .leaflet-popup-content strong { color: #17283d; }
 .carte .leaflet-popup-content button { width: 100%; text-align: center; }
+
+.popup-poste .leaflet-popup-content { width: min(560px, calc(100vw - 100px)) !important; height: min(520px, calc(var(--hauteur-carte, 480px) - 70px)); max-height: calc(100dvh - 100px); }
+.poste-sur-carte { border-top: 1px solid #dce1e8; margin-top: 12px; padding-top: 12px; }
+.poste-sur-carte h3 { font-size: 15px; margin: 0 0 8px; color: #17283d; }
+.poste-sur-carte .schema-instruction { font-size: 11px; color: #637083; margin: 6px 0; }
+.poste-sur-carte-schema { overflow-x: auto; padding: 14px 0 4px; }
+.poste-sur-carte-schema svg.schema { width: auto; max-width: 100%; max-height: 220px; height: auto; display: block; margin: 0 auto; }
+.poste-sur-carte-action { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px; border-left: 3px solid #001a70; background: #f3f6fb; }
+.poste-sur-carte .actions-ouvrage { display: flex; flex-wrap: wrap; gap: 8px; }
+.poste-sur-carte .actions-ouvrage button { width: auto; font-size: 12px; }
+
+.network-map-surface[aria-busy="true"] { pointer-events: none; }
+.network-map-refresh { position: absolute; z-index: 1100; inset: 12px auto auto 50%; transform: translateX(-50%); padding: 8px 14px; margin: 0; border: 1px solid #dce1e8; border-radius: 4px; background: #fff; color: #233143; font-size: 12px; box-shadow: 0 2px 6px #17233320; }
+
+.popup-poste .leaflet-popup-content > p { margin: 5px 0; font-size: 12px; }
+.popup-poste .poste-sur-carte { margin-top: 8px; padding-top: 8px; }
+.popup-poste .leaflet-popup-content { overscroll-behavior: contain; }
+
+.poste-sur-carte-action { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 -2px 6px #17233312; }
