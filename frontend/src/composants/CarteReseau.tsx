@@ -18,6 +18,7 @@ import { C, LIBELLE_ETAT, duree, mw, type FondCarte, type Annotation, type Ligne
 import FondCorse from "./FondCorse";
 import FondOpenStreetMap from "./FondOpenStreetMap";
 import PosteSurCarte from "./PosteSurCarte";
+import { libellePoste } from "./libelles-postes";
 import DeploiementPoste, { type EmprisePoste } from "./DeploiementPoste";
 import { dispositionPoste, ENTETE_POSTE, raccordPoste, pointSurParcours } from "./geometrie-poste";
 import LimitesCorse from "./LimitesCorse";
@@ -381,7 +382,7 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
                   eventHandlers={{ ...clavierOuvrage(`Consulter la ligne ${l.nom}`), click: () => onSelection({ type: "ligne", nom: l.nom }) }}>
                   <Popup maxWidth={320}>
                     <strong>{l.nom}</strong> — {action ? `à restituer (${duree(action.duree_h)} de travail, équipe ${action.equipe})` : LIBELLE_ETAT[l.etat]}
-                    <p>{l.depart} → {l.arrivee}</p>
+                    <p>{libellePoste(postes[l.depart])} → {libellePoste(postes[l.arrivee])}</p>
                     {etape && <p><strong>Chemin de secours : {etape.mw.toLocaleString("fr-FR")} MW de {etape.de} vers {etape.vers}</strong></p>}
                     {info && <p>Avec ce plan : {Math.abs(info.p_mw).toLocaleString("fr-FR")} MW, charge {info.charge_pct.toLocaleString("fr-FR")} % de {info.s_max_mva} MVA{info.delta_mw ? ` (${info.delta_mw > 0 ? "+" : ""}${info.delta_mw.toLocaleString("fr-FR")} MW)` : ""}</p>}
                     {l.transit_mw !== null && <p>Transit : {mw(l.transit_mw)}</p>}
@@ -403,7 +404,7 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
               </Fragment>
             );
           })}
-          {schemaPoste && emprise && <DeploiementPoste detail={schemaPoste} emprise={emprise} choisi={choisiInterne}
+          {posteDeplie && schemaPoste && emprise && <DeploiementPoste libelle={libellePoste(posteDeplie)} detail={schemaPoste} emprise={emprise} choisi={choisiInterne}
             onOuvrage={id => setEquipementChoisi({ poste: schemaPoste.nom, id })} onFermer={() => reduirePoste(schemaPoste.nom)} />}
         </>;
       }}</GeometrieCircuits>
@@ -416,6 +417,8 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
       )))}
 
       {situation.postes.map((p) => {
+        const libelle = libellePoste(p);
+        const clavier = clavierOuvrage(`Déployer le poste ${libelle}`);
         const sp = plan && !discret ? stylePosteSecours(p, plan) : null;
         const s = sp ?? stylePoste(p, afficherRisques);
         const fond = sp ? sp.opacite < 1 : estompe(p);
@@ -433,9 +436,9 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
             )}
             {posteDeplie?.nom !== p.nom || !schemaPoste ? <CircleMarker center={[p.lat, p.lon]} radius={s.rayon}
               pathOptions={{ color: s.color, weight: s.weight, fillColor: s.fillColor, fillOpacity: sp ? sp.opacite : 1, opacity: sp ? sp.opacite : fond ? 0.25 : 1 }}
-              eventHandlers={{ ...clavierOuvrage(`Déployer le poste ${p.nom}`),
+              eventHandlers={{ ...clavier,
                 add: event => {
-                  clavierOuvrage(`Déployer le poste ${p.nom}`).add?.(event);
+                  clavier.add?.(event);
                   if (posteAFocaliser.current !== p.nom) return;
                   const element = event.target.getElement() as SVGElement | undefined;
                   posteAFocaliser.current = null;
@@ -443,15 +446,15 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
                 },
                 keydown: event => {
                   if (event.originalEvent.key === "Enter" || event.originalEvent.key === " ") posteClavier.current = p.nom;
-                  clavierOuvrage(`Déployer le poste ${p.nom}`).keydown?.(event);
+                  clavier.keydown?.(event);
                 },
                 click: () => choisirPoste(p.nom) }}>
             </CircleMarker> : null}
             {p.annotations?.length > 0 && posteDeplie?.nom !== p.nom && (
               <Marker position={[p.lat, p.lon]} icon={BULLE_POSTE} opacity={fond ? 0.3 : 1}
-                title={`${p.nom} : ${p.annotations.length} annotation(s)`} keyboard
+                title={`${libelle} : ${p.annotations.length} annotation(s)`} keyboard
                 eventHandlers={{ click: () => choisirPoste(p.nom) }}>
-                <Popup maxWidth={320}><strong>{p.nom}</strong><ListeNotes notes={p.annotations} />{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche du poste</button>}</Popup>
+                <Popup maxWidth={320}><strong>{libelle}</strong><ListeNotes notes={p.annotations} />{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche du poste</button>}</Popup>
               </Marker>
             )}
           </Fragment>
@@ -464,7 +467,7 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
         const angle = (voisins.findIndex((v) => v.id === e.id) / Math.max(voisins.length, 1)) * 2 * Math.PI;
         const centre: [number, number] = [p.lat + Math.cos(angle) * 0.016, p.lon + Math.sin(angle) * 0.022];
         const couleur = e.etat === "panne" || e.etat === "perte" ? C.rouge : e.etat === "en_service" ? C.texte : e.etat === "inconnu" || e.etat === "hors_service" ? C.gris : e.etat === "degrade" ? C.sarcelle : C.bleu;
-        return <CircleMarker key={`equip:${e.id}`} center={centre} radius={choisi("equipement", e.id) ? 7 : 4.5} pathOptions={{ color: couleur, weight: choisi("equipement", e.id) ? 3 : 1.5, fillColor: couleur, fillOpacity: e.etat === "en_service" ? 0.3 : 0.85 }} eventHandlers={{ ...clavierOuvrage(`Consulter ${e.libelle}`), click: () => onSelection({ type: "equipement", nom: e.id }) }}><Popup maxWidth={320}><strong>{e.libelle}</strong><p>{e.type.replaceAll("_", " ")} · {e.poste}</p><p>{LIBELLE_ETAT[e.etat]}</p>{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de l’équipement</button>}</Popup></CircleMarker>;
+        return <CircleMarker key={`equip:${e.id}`} center={centre} radius={choisi("equipement", e.id) ? 7 : 4.5} pathOptions={{ color: couleur, weight: choisi("equipement", e.id) ? 3 : 1.5, fillColor: couleur, fillOpacity: e.etat === "en_service" ? 0.3 : 0.85 }} eventHandlers={{ ...clavierOuvrage(`Consulter ${e.libelle}`), click: () => onSelection({ type: "equipement", nom: e.id }) }}><Popup maxWidth={320}><strong>{e.libelle}</strong><p>{e.type.replaceAll("_", " ")} · {libellePoste(p)}</p><p>{LIBELLE_ETAT[e.etat]}</p>{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de l’équipement</button>}</Popup></CircleMarker>;
       })}
     </MapContainer>
     {posteDeplie && <PosteSurCarte detail={detailPoste} erreur={erreurPoste} poste={posteDeplie} scenario={scenarioEffectif} situation={situation}

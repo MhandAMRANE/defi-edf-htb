@@ -8,10 +8,10 @@ import SchemaPoste from "./SchemaPoste";
 
 export type EmprisePoste = { ancre: [number, number]; echelle: number };
 
-type Props = { detail: DetailPoste; emprise: EmprisePoste; choisi: string | null; onOuvrage: (id: string) => void; onFermer: () => void };
+type Props = { libelle: string; detail: DetailPoste; emprise: EmprisePoste; choisi: string | null; onOuvrage: (id: string) => void; onFermer: () => void };
 
 /** Un nœud du graphe à taille écran constante, ancré au poste géographique. */
-export default function DeploiementPoste({ detail, emprise, choisi, onOuvrage, onFermer }: Props) {
+export default function DeploiementPoste({ libelle, detail, emprise, choisi, onOuvrage, onFermer }: Props) {
   const { largeur, hauteur } = dispositionPoste(detail.schema);
   const conteneur = useMemo(() => document.createElement("div"), []);
   const icone = useMemo(() => divIcon({
@@ -21,12 +21,12 @@ export default function DeploiementPoste({ detail, emprise, choisi, onOuvrage, o
   }), [conteneur, largeur, hauteur, emprise.echelle, detail.schema.jeux_de_barres.length]);
   return <>
     <Marker position={emprise.ancre} icon={icone} zIndexOffset={1000} keyboard={false} />
-    {createPortal(<svg className="poste-deploye" viewBox={`0 0 ${largeur} ${hauteur + ENTETE_POSTE}`} width="100%" height="100%" aria-label={`Schéma du poste ${detail.nom}`}>
+    {createPortal(<svg className="poste-deploye" viewBox={`0 0 ${largeur} ${hauteur + ENTETE_POSTE}`} width="100%" height="100%" aria-label={`Schéma du poste ${libelle}`}>
       <g onDoubleClick={e => e.stopPropagation()}>
         <rect x={1} y={1} width={largeur - 2} height={hauteur + ENTETE_POSTE - 2} rx={2} fill="#fff" fillOpacity={0.97} stroke="#74839a" strokeWidth={1} strokeDasharray="5 5" />
-        <text x={12} y={17} className="poste-deploye-titre">{detail.nom}</text>
+        <text x={12} y={17} className="poste-deploye-titre">{libelle}</text>
         {detail.tension_kv != null && <text x={12} y={31} className="poste-deploye-tension">{detail.tension_kv} kV</text>}
-        <g className="poste-deploye-fermer" role="button" tabIndex={0} aria-label={`Fermer le schéma de ${detail.nom}`}
+        <g className="poste-deploye-fermer" role="button" tabIndex={0} aria-label={`Fermer le schéma de ${libelle}`}
           onClick={e => { e.stopPropagation(); onFermer(); }}
           onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onFermer(); } }}>
           <title>Fermer le schéma</title>

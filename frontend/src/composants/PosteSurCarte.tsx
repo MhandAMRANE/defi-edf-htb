@@ -1,10 +1,12 @@
 import { LIBELLE_ETAT, mw, type DetailPoste, type PosteSituation, type Scenario, type SolutionSecours, type Situation } from "../api";
 import ActionsOuvrage from "./ActionsOuvrage";
+import { libellePoste } from "./libelles-postes";
 
 type Props = { detail: DetailPoste | null; erreur: string; poste: PosteSituation; scenario: Scenario; situation: Situation; onScenario?: (scenario: Scenario) => void; choisi: string | null; onReduire: () => void; onDossier?: () => void; onSecours?: () => void; planPoste?: SolutionSecours["postes"][string] };
 
 /** Commandes du poste déployé. Le schéma lui-même reste dans le calque du réseau. */
 export default function PosteSurCarte({ detail, erreur, poste, scenario, situation, onScenario, choisi, onReduire, onDossier, onSecours, planPoste }: Props) {
+  const libelle = libellePoste(poste);
   const elements = detail ? [
     ...detail.schema.jeux_de_barres,
     ...detail.schema.departs.map(d => ({ ...d.disjoncteur, libelle: `Disjoncteur vers ${d.vers}${d.ligne.match(/_[AB]$/)?.[0].replace("_", " · circuit ") ?? ""}` })),
@@ -12,8 +14,8 @@ export default function PosteSurCarte({ detail, erreur, poste, scenario, situati
     ...(detail.schema.couplage ? [{ ...detail.schema.couplage, libelle: "Disjoncteur de couplage" }] : []),
   ] : [];
   const element = elements.find(e => e.id === choisi);
-  return <aside className="carte-inspecteur" aria-label={`Commandes de ${poste.nom}`}>
-    <div className="carte-inspecteur-titre"><strong>{poste.nom}</strong><button type="button" className="lien" onClick={onReduire}>Réduire le poste ×</button></div>
+  return <aside className="carte-inspecteur" aria-label={`Commandes de ${libelle}`}>
+    <div className="carte-inspecteur-titre"><strong>{libelle}</strong><button type="button" className="lien" onClick={onReduire}>Réduire le poste ×</button></div>
     <p>{poste.statut === "inconnu" ? "Alimentation inconnue" : poste.statut === "sans_alimentation" ? "Sans alimentation" : poste.menace ? "Alimenté · exposé N-1" : "Alimenté"} · {mw(poste.secours.conso_mw)} · secours {mw(poste.secours.reprise_mw)}</p>
     {planPoste && <p>Avec ce plan : {planPoste.role ? { reconnecte: "réalimenté par le 90 kV", securise: "sécurité N-1 rétablie", coupe: "reste coupé", menace: "reste vulnérable (N-1)" }[planPoste.role] : "état conservé"}{planPoste.u_kv != null && <> · tension calculée {planPoste.u_kv} kV</>}</p>}
     {erreur ? <p className="erreur" role="alert">{erreur}</p> : !detail ? <p role="status">Actualisation du schéma…</p> : element ? <div className="carte-inspecteur-action">

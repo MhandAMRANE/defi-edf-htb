@@ -8,6 +8,7 @@ export type OngletDossier = "synthese" | "ouvrage" | "simulation";
 type Props = {
   colonnes: Colonne[];
   selection: Selection;
+  titreSelection?: string;
   onSelection: (selection: Selection) => void;
   onglet: OngletDossier;
   onOnglet: (onglet: OngletDossier) => void;
@@ -22,7 +23,7 @@ export default function DossierReseau(p: Props) {
   const id = useId();
   const onglets: { id: OngletDossier; titre: string; disabled?: boolean }[] = [
     { id: "synthese", titre: "Synthèse et contraintes" },
-    { id: "ouvrage", titre: p.selection?.nom ?? "Ouvrage sélectionné", disabled: !p.selection },
+    { id: "ouvrage", titre: p.titreSelection ?? "Ouvrage sélectionné", disabled: !p.selection },
     { id: "simulation", titre: "Simulations" },
   ];
   const actif = p.onglet === "ouvrage" && !p.selection ? "synthese" : p.onglet;
@@ -54,7 +55,7 @@ export default function DossierReseau(p: Props) {
     </div>
     <div id={`${id}-ouvrage-panel`} role="tabpanel" aria-labelledby={`${id}-ouvrage-tab`} hidden={actif !== "ouvrage"}>
       {coupure && <button className="network-rescue-button" onClick={() => p.onSecours(p.selection!.nom)}>Chercher un plan de secours</button>}
-      {p.selection && <Details colonnes={p.colonnes} selection={p.selection} onSelection={p.onSelection} onCadrerLigne={p.onCadrerLigne} historiqueInitial={p.historiqueInitial} />}
+      {p.selection && <Details colonnes={p.colonnes} selection={p.selection} titreSelection={p.titreSelection} onSelection={p.onSelection} onCadrerLigne={p.onCadrerLigne} historiqueInitial={p.historiqueInitial} />}
     </div>
     <div id={`${id}-simulation-panel`} role="tabpanel" aria-labelledby={`${id}-simulation-tab`} hidden={actif !== "simulation"}>
       <div className={p.colonnes.length > 1 ? "network-simulations deux" : "network-simulations"}>

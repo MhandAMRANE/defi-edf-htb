@@ -17,13 +17,15 @@ import {
 const HistoriqueLigne = lazy(() => import("./HistoriqueLigne"));
 
 export type Colonne = { nom: "A" | "B" | null; scenario: Scenario; situation: Situation | null; erreur: string; onScenario: (s: Scenario) => void };
-type Props = { colonnes: Colonne[]; selection: Selection; onSelection: (s: Selection) => void; onCadrerLigne?: (nom: string) => void; historiqueInitial?: boolean };
+type Props = { colonnes: Colonne[]; selection: Selection; titreSelection?: string; onSelection: (s: Selection) => void; onCadrerLigne?: (nom: string) => void; historiqueInitial?: boolean };
 
-export default function Details({ colonnes, selection, onSelection, onCadrerLigne, historiqueInitial = false }: Props) {
+export default function Details({ colonnes, selection, titreSelection, onSelection, onCadrerLigne, historiqueInitial = false }: Props) {
   return (
     <section className="details">
       <div className="details-titre">
-        <h2>{selection ? `${selection.type === "poste" ? (/^poste/i.test(selection.nom) ? "" : "Poste") : selection.type === "ligne" ? "Ligne" : "Équipement"} ${selection.type === "equipement" ? colonnes[0].situation?.equipements?.find((e) => e.id === selection.nom)?.libelle ?? selection.nom : selection.nom}` : "Synthèse"}</h2>
+        <h2>{!selection ? "Synthèse" : selection.type === "poste" ? titreSelection ?? selection.nom
+          : selection.type === "ligne" ? `Ligne ${selection.nom}`
+          : `Équipement ${colonnes[0].situation?.equipements?.find(e => e.id === selection.nom)?.libelle ?? selection.nom}`}</h2>
         {selection && <button className="lien" onClick={() => onSelection(null)}>← Revenir à la synthèse</button>}
         {!selection && <span className="discret">Cliquez sur un poste ou une ligne de la carte pour voir son détail.</span>}
       </div>
