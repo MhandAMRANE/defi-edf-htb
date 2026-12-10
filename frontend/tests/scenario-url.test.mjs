@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { initialiserComparaison, lireScenarioUrl } from '../src/scenario-url.ts';
+import { initialiserComparaison, lireScenarioUrl, anneePrecedente, decalerHeures, annulerSimulationCourante } from '../src/scenario-url.ts';
 
 // Forme d'un lien sauvegardé par l'ancien espace Réseau : les deux scénarios,
 // les simulations datées et le plan de secours cohabitent dans la même URL.
@@ -83,4 +83,21 @@ test('la comparaison part à la même heure une semaine plus tard et reprend les
   assert.deepEqual(lireScenarioUrl(comparaison, 'b').scenario, { ...attenduA, instant: '2027-03-29T10:00' });
   assert.equal(initialiserComparaison(original, 1).get('b'), '2027-03-23T10:00');
   assert.equal(original.get('b'), null);
+});
+
+test('les raccourcis conservent l’heure civile aux deux changements d’heure et en année bissextile', () => {
+  assert.equal(decalerHeures('2026-03-28T08:00', 24), '2026-03-29T08:00');
+  assert.equal(decalerHeures('2026-10-24T08:00', 168), '2026-10-31T08:00');
+  assert.equal(anneePrecedente('2024-02-29T08:00'), '2023-02-28T08:00');
+  assert.equal(anneePrecedente('2024-03-01T08:00'), '2023-03-01T08:00');
+  assert.equal(initialiserComparaison(new URLSearchParams({a:'2024-03-01T08:00', b:''})).get('b'), '2024-03-08T08:00');
+});
+
+test('annuler une simulation conserve les autres périodes, ouvrages et restitutions', () => {
+  const periode = (jour, id = 'L:A') => ({ id, debut: `2027-01-0${jour}T10:00`, fin: `2027-01-0${jour + 1}T10:00` });
+  const passe = periode(1), actuelle = periode(2), future = periode(3), autre = periode(2, 'L:B');
+  const scenario = {instant: actuelle.debut, fictifs: ['L:A', 'L:B'], pertes:['L:A'], consignations:[passe, actuelle, future, autre], restitues:['L:C']};
+  const corrige = annulerSimulationCourante(scenario, 'L:A');
+  assert.deepEqual(corrige, {...scenario, fictifs:['L:B'], pertes:[], consignations:[passe, future, autre]});
+  assert.equal(scenario.consignations.length, 4);
 });

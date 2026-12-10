@@ -305,6 +305,8 @@ def construire_situation(
     from backend.situation import analyse_compat
 
     robustesse = analyse_compat(topo, hors, donnees["couvert"])
+    if not donnees["couvert"]:
+        robustesse = {**robustesse, "score": None}
     isoles = set(robustesse["postes_isoles"])
     postes_bilan = sorted(isoles | set(robustesse["postes_a_risque"]))
     bilan_postes = [{**reprise(nom), "isole": nom in isoles} for nom in postes_bilan]

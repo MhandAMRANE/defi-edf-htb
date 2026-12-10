@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import PanneauCarte from "../composants/PanneauCarte";
 import { usePreferences } from "../preferences";
-import { initialiserComparaison, lireScenarioUrl } from "../scenario-url";
+import { anneePrecedente, initialiserComparaison, lireScenarioUrl, instantLocal } from "../scenario-url";
 import "../network-workspace.css";
 import { type Colonne } from "../composants/Details";
 import DossierReseau, { type OngletDossier } from "../reseau/DossierReseau";
@@ -20,16 +20,18 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
   const { preferences, setPreferences } = usePreferences();
   const { fond, transits, equipements, risques } = preferences;
   const [url, setUrl] = useSearchParams();
+  const [deploiement, setDeploiement] = useState<{ selection: string | null; posteReduit: string | null }>({ selection: null, posteReduit: null });
   const [dossier, setDossier] = useState<{ selection: string | null; onglet: OngletDossier }>({ selection: url.get("sel"), onglet: url.get("sel") ? "ouvrage" : "synthese" });
   const { periode, erreur: erreurPeriode } = usePeriodeEtat();
   const [vue, setVue] = useState<Vue | undefined>(undefined);
+  const [cadrageLigne, setCadrageLigne] = useState<{ nom: string }>();
   const [recentrage, setRecentrage] = useState(0);
   const espace = useRef<HTMLDivElement>(null);
   const [differences, setDifferences] = useState(true);
   const [recherche, setRecherche] = useState("");
 
   // Première visite : on se place sur une date parlante du prévisionnel
-  const instantA = url.get("a") ?? url.get("instant")?.slice(0, 16);
+  const instantA = url.get("a") || url.get("instant")?.slice(0, 16);
   useEffect(() => {
     if (!instantA && periode) majUrl({ a: instantParDefaut(periode) });
   }, [instantA, periode]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -64,8 +66,22 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
   const secoursOuvert = !!posteSecours;
 
   const sel = url.get("sel");
+  const posteReduit = deploiement.selection === sel ? deploiement.posteReduit : null;
+  const partagerPosteReduit = (nom: string | null) => setDeploiement({ selection: sel, posteReduit: nom });
   const selection: Selection = sel && /^(poste|ligne|equipement):.+/.test(sel) ? { type: sel.split(":")[0] as "poste" | "ligne" | "equipement", nom: sel.split(":").slice(1).join(":") } : null;
-  const choisir = (s: Selection) => majUrl({ sel: s ? `${s.type}:${s.nom}` : null, historique: null });
+  function choisir(s: Selection) {
+    const cle = s ? `${s.type}:${s.nom}` : null;
+    setDossier({ selection: cle, onglet: s ? "ouvrage" : "synthese" });
+    majUrl({ sel: cle, historique: null });
+  }
+  function consulter(s: Selection) {
+    choisir(s);
+    requestAnimationFrame(() => montrerDossier());
+  }
+  function corriger(cote: "a" | "b", defaut: string | null) {
+    const instant = cote === "a" ? instantA : url.get("b");
+    majUrl(instant && instantLocal(instant) !== null ? { [`c${cote}`]: null } : { [cote]: defaut });
+  }
 
   const ongletDossier = dossier.selection === sel ? dossier.onglet : sel ? "ouvrage" : "synthese";
   const setOngletDossier = (onglet: OngletDossier) => setDossier({ selection: sel, onglet });
@@ -79,7 +95,7 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
   }
 
   const A = useSituation(ca.erreur ? null : scenarioA);
-  const B = useSituation(cb.erreur ? null : scenarioB);
+  const B = useSituation(cb.erreur || secoursOuvert ? null : scenarioB);
 
   useEffect(() => {
     let n = new URLSearchParams(url);
@@ -88,6 +104,11 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
     if (ligne) {
       n.set("sel", `ligne:${ligne.nom}`);
       n.delete("ligne_id");
+      requestAnimationFrame(() => {
+        const panneau = espace.current?.querySelector<HTMLElement>("[data-network-dossier]");
+        panneau?.focus({ preventScroll: true });
+        panneau?.scrollIntoView({ block: "start" });
+      });
     }
     if (!n.has("secours") && (n.has("comparer") || mode === "comparaison")) {
       n = initialiserComparaison(n, n.has("comparer") ? 1 : 7);
@@ -116,11 +137,11 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
   }
 
   if (!scenarioA) return ca.erreur || erreurPeriode ? (
-    <div className="erreur" role="alert">{ca.erreur || erreurPeriode} {ca.erreur ? <button onClick={() => majUrl({a: periode ? instantParDefaut(periode) : null, ca: null})}>Corriger le scénario A</button> : <button onClick={invaliderPeriode}>Réessayer</button>}</div>
+    <div className="erreur" role="alert">{ca.erreur || erreurPeriode} {ca.erreur ? <button onClick={() => corriger("a", periode ? instantParDefaut(periode) : null)}>Corriger le scénario A</button> : <button onClick={invaliderPeriode}>Réessayer</button>}</div>
   ) : <p className="discret" role="status">Chargement des données…</p>;
-  const compare = scenarioB !== null;
+  const compare = scenarioB !== null && !secoursOuvert;
   const colonnes: Colonne[] = [{ nom: compare ? "A" : null, scenario: scenarioA, situation: A.situation, erreur: ca.erreur || A.erreur, onScenario: ecrire("a") }];
-  if (scenarioB) colonnes.push({ nom: "B", scenario: scenarioB, situation: B.situation, erreur: cb.erreur || B.erreur, onScenario: ecrire("b") });
+  if (scenarioB && compare) colonnes.push({ nom: "B", scenario: scenarioB, situation: B.situation, erreur: cb.erreur || B.erreur, onScenario: ecrire("b") });
   const candidats: { label: string; selection: Exclude<Selection, null> }[] = [
     ...(A.situation?.postes ?? []).map((p) => ({ label: `Poste · ${p.nom}`, selection: { type: "poste" as const, nom: p.nom } })),
     ...(A.situation?.lignes ?? []).map((l) => ({ label: `Ligne · ${l.nom}`, selection: { type: "ligne" as const, nom: l.nom } })),
@@ -129,13 +150,20 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
   const resultat = candidats.find((c) => c.label === recherche || c.selection.nom === recherche);
 
   const s = A.situation;
-  const secours = (poste: string) => majUrl({ secours: poste, sc: null, b: null, fb: null, pb: null, cb: null, rb: null });
-  const champsCarte = { selection, onSelection: choisir, vue, onVue: setVue, recentrage, differences, transits, equipements, fond, risques };
+  const secours = (poste: string) => majUrl({ secours: poste, sc: null, st: null, se: null, sb: null, sd: null });
+  function cadrerLigne(nom: string) {
+    setCadrageLigne({ nom });
+    const carte = espace.current?.querySelector<HTMLElement>(".network-map-surface .leaflet-container");
+    carte?.focus({ preventScroll: true });
+    carte?.scrollIntoView({ block: "center" });
+  }
+  const champsCarte = { posteReduit, onPosteReduit: partagerPosteReduit, cadrageLigne, selection, onSelection: choisir, vue, onVue: setVue, recentrage, differences, transits, equipements, fond, risques };
 
   return (
     <div ref={espace} className={`network-workspace ${compare ? "network-comparison" : ""} ${secoursOuvert ? "network-rescue-workspace" : ""}`}>
+      <h1 className="platform-sr-only">{compare ? "Comparer deux situations du réseau HTB Corse" : "Carte du réseau HTB Corse"}</h1>
       <div className="network-toolbar">
-        <form className="network-search" onSubmit={(e) => { e.preventDefault(); if (resultat) { choisir(resultat.selection); setRecherche(""); requestAnimationFrame(() => montrerDossier("ouvrage")); } }}>
+        <form className="network-search" onSubmit={(e) => { e.preventDefault(); if (resultat) { consulter(resultat.selection); setRecherche(""); } }}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg>
           <input id="recherche-ouvrage" aria-label="Rechercher un ouvrage" list="ouvrages-recherche" placeholder="Rechercher un poste, une ligne, un équipement…" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
           <datalist id="ouvrages-recherche">{candidats.map((c) => <option key={`${c.selection.type}:${c.selection.nom}`} value={c.label} />)}</datalist>
@@ -159,10 +187,12 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
       </div>
 
       {selection && <button className="network-mobile-selection" onClick={() => montrerDossier("ouvrage")}>Sélection : {selection.nom}<span>Voir le dossier ↓</span></button>}
-      {cb.erreur && <div className="erreur" role="alert">Scénario B : {cb.erreur} <button onClick={() => majUrl({ b: decaler(scenarioA.instant, 24), cb: null })}>Corriger le scénario B</button></div>}
+      {url.has("ligne_id") && A.situation && !A.situation.lignes.some(l => String(l.id) === url.get("ligne_id")) &&
+        <p className="erreur" role="alert">La ligne de ce lien est absente du jeu chargé. <button onClick={() => { majUrl({ ligne_id: null, historique: null }); document.getElementById("recherche-ouvrage")?.focus(); }}>Rechercher un autre ouvrage</button></p>}
+      {cb.erreur && <div className="erreur" role="alert">Scénario B : {cb.erreur} <button onClick={() => corriger("b", decaler(scenarioA.instant, 24))}>Corriger le scénario B</button></div>}
       {scenarioB && !secoursOuvert && <div className="network-comparison-tools">
         <div><h2>Comparer deux situations</h2><p>Dates et simulations indépendantes · déplacements synchronisés</p></div>
-        <div className="network-comparison-shortcuts"><button onClick={permuter}>Permuter A / B</button><button onClick={() => ecrire("b")({ ...scenarioB, instant: decaler(scenarioA.instant, 24) })}>B = A + 1 jour</button><button onClick={() => ecrire("b")({ ...scenarioB, instant: decaler(scenarioA.instant, 168) })}>+ 1 semaine</button><button onClick={() => ecrire("b")({ ...scenarioB, instant: decaler(scenarioA.instant, -8760) })}>− 1 an</button></div>
+        <div className="network-comparison-shortcuts"><button onClick={permuter}>Permuter A / B</button><button onClick={() => ecrire("b")({ ...scenarioB, instant: decaler(scenarioA.instant, 24) })}>B = A + 1 jour</button><button onClick={() => ecrire("b")({ ...scenarioB, instant: decaler(scenarioA.instant, 168) })}>+ 1 semaine</button><button onClick={() => ecrire("b")({ ...scenarioB, instant: anneePrecedente(scenarioA.instant) })}>− 1 an</button></div>
       </div>}
 
       <div className={compare || secoursOuvert ? "network-dual-body" : "network-single-body"}>
@@ -183,7 +213,7 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
                 <div><dt>Indisponibles</dt><dd>{s.kpis.ouvrages_indisponibles}</dd></div>
                 <div><dt>Postes coupés</dt><dd className={s.kpis.postes_sans_alimentation ? "network-danger" : ""}>{s.kpis.postes_sans_alimentation ?? "—"}</dd></div>
                 <div><dt>Exposés N-1</dt><dd className={s.kpis.postes_menaces ? "network-warning" : ""}>{s.kpis.postes_menaces ?? "—"}</dd></div>
-                {s.robustesse && <div><dt>Robustesse</dt><dd>{s.robustesse.score} / 100</dd></div>}
+                {s.robustesse && <div><dt>Robustesse</dt><dd>{s.donnees.couvert && s.robustesse.score != null ? `${s.robustesse.score} / 100` : "—"}</dd></div>}
                 <div><dt>Pire déficit</dt><dd>{mw(s.kpis.deficit_max_mw)}</dd></div>
               </dl>
               <p className="network-action-note">{s.message.action}</p>
@@ -201,8 +231,8 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
         {!secoursOuvert && scenarioB && <PanneauCarte nom="B" scenario={scenarioB} onScenario={ecrire("b")} situation={B.situation} erreur={cb.erreur || B.erreur} autre={A.situation} {...champsCarte} onFermer={fermerComparaison} onDossier={() => montrerDossier("ouvrage")} />}
       </div>
       <DossierReseau colonnes={colonnes} selection={selection} onSelection={choisir} onglet={ongletDossier}
-        onOnglet={setOngletDossier} historiqueInitial={url.get("historique") === "1"} onSecours={secours} />
-      {A.situation && B.situation && !secoursOuvert && <div className="network-differences"><ComparaisonDetaillee a={A.situation} b={B.situation} onSelection={choisir} /></div>}
+        onCadrerLigne={cadrerLigne} onOnglet={setOngletDossier} historiqueInitial={url.get("historique") === "1"} onSecours={secours} />
+      {A.situation && B.situation && !secoursOuvert && <div className="network-differences"><ComparaisonDetaillee a={A.situation} b={B.situation} onSelection={consulter} /></div>}
     </div>
   );
 }

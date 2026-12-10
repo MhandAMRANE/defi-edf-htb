@@ -17,9 +17,9 @@ import {
 const HistoriqueLigne = lazy(() => import("./HistoriqueLigne"));
 
 export type Colonne = { nom: "A" | "B" | null; scenario: Scenario; situation: Situation | null; erreur: string; onScenario: (s: Scenario) => void };
-type Props = { colonnes: Colonne[]; selection: Selection; onSelection: (s: Selection) => void; historiqueInitial?: boolean };
+type Props = { colonnes: Colonne[]; selection: Selection; onSelection: (s: Selection) => void; onCadrerLigne?: (nom: string) => void; historiqueInitial?: boolean };
 
-export default function Details({ colonnes, selection, onSelection, historiqueInitial = false }: Props) {
+export default function Details({ colonnes, selection, onSelection, onCadrerLigne, historiqueInitial = false }: Props) {
   return (
     <section className="details">
       <div className="details-titre">
@@ -34,7 +34,7 @@ export default function Details({ colonnes, selection, onSelection, historiqueIn
             {!c.situation && (!selection || selection.type === "equipement") && (c.erreur ? <p className="erreur" role="alert">{c.erreur}</p> : <p className="discret" role="status">Chargement…</p>)}
             {!selection && c.situation && <Synthese key={c.scenario.instant} situation={c.situation} onSelection={onSelection} onScenario={c.onScenario} scenario={c.scenario} />}
             {selection?.type === "poste" && <FichePoste key={selection.nom} nom={selection.nom} colonne={c} />}
-            {selection?.type === "ligne" && <FicheLigne key={selection.nom} nom={selection.nom} colonne={c} onSelection={onSelection} historiqueInitial={historiqueInitial} />}
+            {selection?.type === "ligne" && <FicheLigne key={selection.nom} nom={selection.nom} colonne={c} onSelection={onSelection} onCadrerLigne={onCadrerLigne} historiqueInitial={historiqueInitial} />}
             {c.situation && selection?.type === "equipement" && <FicheEquipement id={selection.nom} colonne={c} onSelection={onSelection} />}
           </div>
         ))}
@@ -64,8 +64,7 @@ function Synthese({ situation: s, onSelection, onScenario, scenario }: {
   const [tout, setTout] = useState(false);
   const risques = tout ? s.risques : s.risques.slice(0, 7);          // 7 éléments maximum par vue
   const max = Math.max(...s.risques.map((r) => r.conso_mw ?? 0), 1);
-  const choisirOuvrage = (ligne: string | null, poste: string | null) =>
-    ligne ? onSelection({ type: "ligne", nom: ligne }) : poste && onSelection({ type: "poste", nom: poste });
+
 
   return (
     <div className="synthese">
@@ -73,8 +72,8 @@ function Synthese({ situation: s, onSelection, onScenario, scenario }: {
         <>
           <h4 style={{ color: C.rouge }}>Postes sans alimentation</h4>
           {s.coupes.map((c) => (
-            <div key={c.poste} className="ligne-liste cliquable" onClick={() => onSelection({ type: "poste", nom: c.poste })}>
-              <b>{c.poste}</b><BarreSecours s={c} />
+            <div key={c.poste} className="ligne-liste">
+              <button className="lien" onClick={() => onSelection({ type: "poste", nom: c.poste })}>{c.poste}</button><BarreSecours s={c} />
             </div>
           ))}
         </>
@@ -83,8 +82,10 @@ function Synthese({ situation: s, onSelection, onScenario, scenario }: {
       <h4>Ouvrages indisponibles ({s.indisponibles.length})</h4>
       {s.indisponibles.length === 0 && <p className="discret">{s.donnees.couvert ? "Aucun : tout le réseau est en service." : "Aucune indisponibilité explicite. L’état réel du réseau reste inconnu hors couverture."}</p>}
       {s.indisponibles.map((o) => (
-        <div key={o.id} className="ligne-liste cliquable" onClick={() => choisirOuvrage(o.ligne, o.poste)}>
-          <div><b>{o.libelle}</b> <span className={`etiquette-etat ${o.etat}`}>{LIBELLE_ETAT[o.etat]}</span></div>
+        <div key={o.id} className="ligne-liste">
+          <div><button className="lien" onClick={() => onSelection(o.type === "ligne" && o.ligne
+            ? { type: "ligne", nom: o.ligne }
+            : { type: "equipement", nom: o.id })}>{o.libelle}</button> <span className={`etiquette-etat ${o.etat}`}>{LIBELLE_ETAT[o.etat]}</span></div>
           <div className="discret">{o.origine === "simulation" ? "ajouté par vous" : `${o.origine}${o.fin ? ` · jusqu'au ${lisible(o.fin)}` : ""}`}</div>
           {o.contraintes.length > 0 && (
             <ul className="contraintes">{o.contraintes.map((t, i) => <li key={i}>{t}</li>)}</ul>
@@ -99,9 +100,9 @@ function Synthese({ situation: s, onSelection, onScenario, scenario }: {
       {risques.map((r) => {
         const cible: Selection = r.type === "ligne" ? { type: "ligne", nom: r.court } : { type: "equipement", nom: r.ouvrage };
         return (
-          <div key={r.ouvrage} className="risque cliquable" onClick={() => onSelection(cible)}
+          <div key={r.ouvrage} className="risque"
             title={r.postes.map((p) => `${p.poste} : ${p.texte}`).join("\n")}>
-            <span className="risque-nom">{r.court}</span>
+            <button className="lien risque-nom" onClick={() => onSelection(cible)}>{r.court}</button>
             {r.conso_mw !== null && r.deficit_mw !== null ? <span className="risque-barre">
               <i style={{ width: `${((r.conso_mw - r.deficit_mw) / max) * 100}%`, background: C.gris }} />
               <i style={{ width: `${(r.deficit_mw / max) * 100}%`, background: C.rouge }} />
@@ -109,8 +110,7 @@ function Synthese({ situation: s, onSelection, onScenario, scenario }: {
             <span className="risque-valeur">
               {r.nb_postes} poste{r.nb_postes > 1 ? "s" : ""} · {mw(r.conso_mw)}
               {r.deficit_mw !== null && r.deficit_mw > 0 && <b style={{ color: C.rouge }}> · déficit {mw(r.deficit_mw)}</b>}
-              {" "}<button className="lien" onClick={(event) => {
-                event.stopPropagation();
+              {" "}<button className="lien" onClick={() => {
                 onScenario({ ...scenario, pertes: [...new Set([...scenario.pertes, r.ouvrage])] });
               }}>Simuler cette perte supplémentaire</button>
             </span>
@@ -198,7 +198,7 @@ function FichePoste({ nom, colonne }: { nom: string; colonne: Colonne }) {
 }
 
 // ---------------------------------------------------------------- fiche ligne
-function FicheLigne({ nom, colonne, onSelection, historiqueInitial }: { nom: string; colonne: Colonne; onSelection: (s: Selection) => void; historiqueInitial: boolean }) {
+function FicheLigne({ nom, colonne, onSelection, onCadrerLigne, historiqueInitial }: { nom: string; colonne: Colonne; onSelection: (s: Selection) => void; onCadrerLigne?: (nom: string) => void; historiqueInitial: boolean }) {
   const [section, setSection] = useState<"situation" | "historique" | "chantier">(historiqueInitial ? "historique" : "situation");
   const identifiant = useId();
   const { donnees: d, erreur } = useDetail<DetailLigne>("/detail/ligne", nom, colonne);
@@ -216,6 +216,7 @@ function FicheLigne({ nom, colonne, onSelection, historiqueInitial }: { nom: str
         <button aria-pressed={section === "chantier"} aria-controls={identifiant} onClick={() => setSection("chantier")}>Préparer un chantier</button>
       </div>
       <p className="discret">Tension nominale {d.tension_kv === undefined ? "—" : `${d.tension_kv} kV`}{d.code && <> · Référence <code>{d.code}</code></>}</p>
+      {onCadrerLigne && <button className="lien" onClick={() => onCadrerLigne(nom)}>Cadrer la ligne sur la carte</button>}
       <div id={identifiant}>
       {section === "situation" ? <>
       {d.avertissements?.length > 0 && <div className="avertissements"><ul>{d.avertissements.map((avertissement, i) => <li key={i}>{avertissement}</li>)}</ul></div>}
@@ -248,8 +249,8 @@ function FicheLigne({ nom, colonne, onSelection, historiqueInitial }: { nom: str
       <h4>{d.etat === "en_service" || d.etat === "degrade" || !d.couvert ? "Conséquence si elle tombait (N-1)" : "Postes privés d'alimentation par son absence"}</h4>
       {!d.couvert ? <p className="discret">Conséquences non évaluées : date hors couverture des données.</p> : d.si_perte.postes.length === 0 ? <p className="discret">Aucun poste coupé : d'autres chemins existent.</p> : (
         d.si_perte.postes.map((p) => (
-          <div key={p.poste} className="ligne-liste cliquable" onClick={() => onSelection({ type: "poste", nom: p.poste })}>
-            <b>{p.poste}</b><BarreSecours s={p} />
+          <div key={p.poste} className="ligne-liste">
+            <button className="lien" onClick={() => onSelection({ type: "poste", nom: p.poste })}>{p.poste}</button><BarreSecours s={p} />
           </div>
         ))
       )}
@@ -266,7 +267,7 @@ function FicheLigne({ nom, colonne, onSelection, historiqueInitial }: { nom: str
       <h4>Transit autour de l'instant (± 3 jours)</h4>
       <Courbe points={d.courbe_transit.map((p) => ({ x: new Date(p.instant).getTime(), y: p.mw, etiquette: lisible(p.instant) }))}
         repere={instant} />
-      {d.courbe_transit.length === 0 && <p className="discret">Les transits ne sont fournis que pour l'historique 2025.</p>}
+      {d.courbe_transit.length === 0 && <p className="discret">Aucune mesure de transit disponible sur cette période.</p>}
       </> : <Suspense fallback={<p role="status">Chargement des outils de la ligne…</p>}>
         <HistoriqueLigne ligneId={d.id} instant={colonne.scenario.instant} section={section} />
       </Suspense>}

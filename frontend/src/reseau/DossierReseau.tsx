@@ -1,4 +1,4 @@
-import { useId, type KeyboardEvent } from "react";
+import { useId, useState, type KeyboardEvent } from "react";
 import Details, { type Colonne } from "../composants/Details";
 import SimulationOuvrages from "../composants/SimulationOuvrages";
 import { lisible, type Selection } from "../api";
@@ -12,6 +12,7 @@ type Props = {
   onglet: OngletDossier;
   onOnglet: (onglet: OngletDossier) => void;
   historiqueInitial: boolean;
+  onCadrerLigne: (nom: string) => void;
   onSecours: (poste: string) => void;
 };
 
@@ -25,6 +26,8 @@ export default function DossierReseau(p: Props) {
     { id: "simulation", titre: "Simulations" },
   ];
   const actif = p.onglet === "ouvrage" && !p.selection ? "synthese" : p.onglet;
+  const [simulationConsultee, setSimulationConsultee] = useState(false);
+  if (actif === "simulation" && !simulationConsultee) setSimulationConsultee(true);
   const coupure = p.selection?.type === "poste" && p.colonnes[0].situation?.postes.find(poste => poste.nom === p.selection!.nom)?.statut === "sans_alimentation";
 
   function parcourir(event: KeyboardEvent<HTMLDivElement>) {
@@ -51,11 +54,11 @@ export default function DossierReseau(p: Props) {
     </div>
     <div id={`${id}-ouvrage-panel`} role="tabpanel" aria-labelledby={`${id}-ouvrage-tab`} hidden={actif !== "ouvrage"}>
       {coupure && <button className="network-rescue-button" onClick={() => p.onSecours(p.selection!.nom)}>Chercher un plan de secours</button>}
-      {p.selection && <Details colonnes={p.colonnes} selection={p.selection} onSelection={p.onSelection} historiqueInitial={p.historiqueInitial} />}
+      {p.selection && <Details colonnes={p.colonnes} selection={p.selection} onSelection={p.onSelection} onCadrerLigne={p.onCadrerLigne} historiqueInitial={p.historiqueInitial} />}
     </div>
     <div id={`${id}-simulation-panel`} role="tabpanel" aria-labelledby={`${id}-simulation-tab`} hidden={actif !== "simulation"}>
       <div className={p.colonnes.length > 1 ? "network-simulations deux" : "network-simulations"}>
-        {p.colonnes.map(colonne => <section key={colonne.nom ?? "a"} aria-label={`Simulation ${colonne.nom ?? "du réseau"}`}>
+        {simulationConsultee && p.colonnes.map(colonne => <section key={colonne.nom ?? "a"} aria-label={`Simulation ${colonne.nom ?? "du réseau"}`}>
           <h2>{colonne.nom ? `Scénario ${colonne.nom} · ` : "Simulation · "}{lisible(colonne.scenario.instant)}</h2>
           <SimulationOuvrages scenario={colonne.scenario} onScenario={colonne.onScenario} />
         </section>)}

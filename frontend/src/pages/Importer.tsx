@@ -34,6 +34,7 @@ type Apercu = {
   nb_erreurs: number;
   lignes: LigneApercu[];
 };
+type ResultatImport = Apercu & { import_id: number; nb_importees: number; nb_doublons?: number };
 type Conflit = {
   instant: string;
   score: number;
@@ -65,9 +66,11 @@ async function envoyer(chemin: string, fichier: File, signal?: AbortSignal) {
   return r.json();
 }
 
-export default function Importer() {
+export default function Importer({ actif = true }: { actif?: boolean }) {
   const [fichier, setFichier] = useState<File | null>(null);
   const [apercu, setApercu] = useState<Apercu | null>(null);
+  const [resultatImport, setResultatImport] = useState<ResultatImport | null>(null);
+  const champFichier = useRef<HTMLInputElement>(null);
   const [survol, setSurvol] = useState(false); // vrai quand on glisse un fichier au-dessus de la zone
   const [remplacer, setRemplacer] = useState(false);
   const [message, setMessage] = useState("");
@@ -82,8 +85,8 @@ export default function Importer() {
   const { periode, erreur: erreurPeriode } = usePeriodeEtat();
   const d = periode?.prevision?.debut.slice(0, 16) ?? maintenant();
   const f = periode?.prevision?.fin.slice(0, 16) ?? decaler(d, 24 * 120);
-  const controle = useChargement<Conflit[]>("/travaux/conflits", periode ? { debut: d, fin: f } : null);
-  const imports = useChargement<Import[]>("/imports", {});
+  const controle = useChargement<Conflit[]>("/travaux/conflits", actif && periode ? { debut: d, fin: f } : null);
+  const imports = useChargement<Import[]>("/imports", actif ? {} : null);
   const conflits = controle.donnees ?? [];
   const journal = imports.donnees ?? [];
   useEffect(() => () => lectureCourante.current?.abort(), []);
@@ -97,6 +100,7 @@ export default function Importer() {
     setLecture(true);
     setFichier(f);
     setApercu(null);
+    setResultatImport(null);
     setMessage("");
     setErreur("");
     try {
@@ -116,13 +120,14 @@ export default function Importer() {
     setEnregistrement(true);
     setErreur("");
     try {
-      const r = await envoyer(
+      const r: ResultatImport = await envoyer(
         `/travaux/importer?remplacer_planning=${remplacer}`,
         fichier,
       );
-      setMessage(
-        `${r.nb_importees} chantier(s) importé(s). Ils apparaissent maintenant dans la vue réseau.`,
-      );
+      const doublons = r.nb_doublons ? ` ${r.nb_doublons} doublon(s) déjà présent(s).` : "";
+      const rejets = r.nb_erreurs ? ` ${r.nb_erreurs} ligne(s) rejetée(s), à corriger dans le fichier.` : "";
+      setMessage(`${r.nb_importees} chantier(s) importé(s).${doublons}${rejets}`);
+      setResultatImport(r);
       setApercu(null);
       setFichier(null);
       invaliderPeriode();
@@ -136,12 +141,22 @@ export default function Importer() {
   }
 
   const aImporter = apercu ? apercu.nb_ok + apercu.nb_avertissements : 0;
+  const rapport = apercu ?? resultatImport;
 
   return (
     <>
       {/* ---------- La zone de dépôt ---------- */}
       <label
         className={`depot ${survol ? "survol" : ""}`}
+        role="button"
+        aria-disabled={enregistrement}
+        tabIndex={0}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            if (!enregistrement) champFichier.current?.click();
+          }
+        }}
         onDragOver={(e) => {
           e.preventDefault();
           setSurvol(true);
@@ -154,11 +169,16 @@ export default function Importer() {
         }}
       >
         <input
+          ref={champFichier}
           type="file"
+          aria-label="Programme de travaux CSV ou Excel"
           accept=".csv,.xlsx"
           disabled={enregistrement}
           hidden
-          onChange={(e) => choisir(e.target.files?.[0])}
+          onChange={(e) => {
+            choisir(e.target.files?.[0]);
+            e.currentTarget.value = "";
+          }}
         />
         <strong>Déposez ici le programme de travaux</strong>
         <span>
@@ -171,19 +191,19 @@ export default function Importer() {
       {erreur && <div className="erreur" role="alert">{erreur}</div>}
       {lecture && <p role="status">Vérification du fichier…</p>}
       {enregistrement && <p role="status">Enregistrement du programme…</p>}
-      {message && <div className="alerte vert" role="status">{message}</div>}
+      {message && <div className={`alerte ${resultatImport?.nb_erreurs ? "orange" : "vert"}`} role="status">{message}</div>}
 
       {/* ---------- L'aperçu ---------- */}
-      {apercu && (
+      {rapport && (
         <div className="carte-blanche">
           <h3>
-            Aperçu de « {apercu.fichier} » : {apercu.nb_lignes} chantier(s)
+            {apercu ? "Aperçu" : "Résultat de l’import"} de « {rapport.fichier} » · {rapport.nb_lignes} ligne(s)
           </h3>
           <div className="compteurs">
-            <span>{apercu.nb_ok} valide(s)</span>
-            <span>{apercu.nb_avertissements} avertissement(s)</span>
+            <span>{rapport.nb_ok} valide(s)</span>
+            <span>{rapport.nb_avertissements} avertissement(s)</span>
             <span>
-              {apercu.nb_erreurs} erreur(s) (ne seront pas importées)
+              {rapport.nb_erreurs} {apercu ? "erreur(s), exclues de l’import" : "ligne(s) rejetée(s)"}
             </span>
           </div>
           <div className="table-scroll"><table>
@@ -200,7 +220,7 @@ export default function Importer() {
               </tr>
             </thead>
             <tbody>
-              {apercu.lignes.map((l) => (
+              {rapport.lignes.map((l) => (
                 <tr key={l.numero} className={l.statut}>
                   <td>{ICONES[l.statut]}</td>
                   <td>{l.numero}</td>
@@ -214,7 +234,7 @@ export default function Importer() {
               ))}
             </tbody>
           </table></div>
-          <div className="actions">
+          {apercu && <div className="actions">
             <label>
               <input
                 type="checkbox"
@@ -231,7 +251,7 @@ export default function Importer() {
             >
               {enregistrement ? "Import en cours…" : `Importer les ${aImporter} chantier(s) valides`}
             </button>
-          </div>
+          </div>}
         </div>
       )}
 

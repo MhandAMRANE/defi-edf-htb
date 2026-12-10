@@ -1,4 +1,4 @@
-@font-face { font-family: "Work Sans"; src: url("../public/identite/work-sans.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Work Sans"; src: url("/identite/work-sans.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
 :root { font-family: "Work Sans", Arial, sans-serif; color: #233143; background: #f3f5f7; font-synthesis: none; --surface:#fff; --line:#dce1e8; --muted:#637083; }
 * { box-sizing: border-box; }
 body { margin:0; font-family:"Work Sans", Arial, sans-serif; background:#f3f5f7; }
@@ -67,4 +67,13 @@ input[type="checkbox"], input[type="radio"] { accent-color:#001a70; }
 .settings-body > p:not([class]) { font-size:13px; line-height:1.8; }
 @media (max-width:1000px) { .platform-context { display:none; } .settings-page { padding:24px; } .settings-body { padding:24px; } .settings-layout { grid-template-columns:170px minmax(0,1fr); } }
 @media (max-width:700px) { .platform-header { padding:0 14px; } .platform-brand { gap:12px; } .platform-brand img { width:55px; } .platform-brand > span { padding-left:12px; gap:5px; flex-direction:column; } .platform-brand strong { font-size:15px; } .platform-brand small { font-size:11px; } .platform-environment { font-size:10px; text-align:right; } .platform-environment small { font-size:10px; } .platform-shell { grid-template-columns:60px minmax(0,1fr); } .platform-nav { width:60px; } .platform-nav .platform-nav-link { font-size:9px; } .settings-page { padding:20px 15px; } .settings-layout { display:block; } .settings-nav { flex-direction:row; flex-wrap:wrap; padding:12px 0; } .settings-body { border:0; padding:22px 16px; } .settings-row { gap:12px; } .settings-row select { min-width:110px; max-width:140px; } .section-heading { align-items:flex-start; flex-direction:column; gap:14px; } .settings-values { grid-template-columns:1fr; } .settings-values dd { padding-top:0; border:0; } .settings-palette { flex-wrap:wrap; } }
+@media (max-width:500px) {
+  .platform-header { height:auto; min-height:66px; padding:8px 12px; gap:8px; flex-wrap:wrap; }
+  .platform-brand { gap:8px; }
+  .platform-brand > span { padding-left:8px; }
+  .platform-header-actions { gap:8px; }
+  .platform-primary { gap:5px; padding:6px 9px; }
+}
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto !important; animation:none !important; transition:none !important; } }
+
+.platform-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

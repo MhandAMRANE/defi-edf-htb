@@ -180,6 +180,7 @@ est créé : [données enrichies](docs/DONNEES_ENRICHIES.md).
 - [Données enrichies : réelles ou créées](docs/DONNEES_ENRICHIES.md)
 - [Solutions de secours : algorithme et physique](docs/SECOURS.md)
 - [Les 89 exigences et leur réalisation](docs/EXIGENCES.md)
+- [Audit de la webapp et comparaison avec les versions précédentes](docs/AUDIT_WEBAPP.md)
 - [Architecture, données, API et configuration](docs/TECHNIQUE.md)
 - [Limites explicites du prototype](docs/LIMITES.md)
 - [Démonstration fonctionnelle de cinq minutes](docs/DEMONSTRATION.md)

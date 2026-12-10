@@ -47,14 +47,17 @@ type Seuil = { y: number; libelle: string };
 export function Courbe({ points, seuils = [], repere, unite = "MW", hauteur = 120 }:
   { points: Point[]; seuils?: Seuil[]; repere?: number; unite?: string; hauteur?: number }) {
   const [survol, setSurvol] = useState<Point | null>(null);
-  if (points.length < 2) return <p className="discret">Pas de données pour cette période.</p>;
+  if (points.length === 0) return <p className="discret">Pas de données pour cette période.</p>;
   const L = 520, H = hauteur, g = 34, b = 18;                  // largeur, hauteur, marge gauche (axe), marge basse
   const xs = points.map((p) => p.x), x0 = Math.min(...xs), x1 = Math.max(...xs);
-  const yMax = Math.max(...points.map((p) => p.y), ...seuils.map((s) => s.y)) * 1.1 || 1;
+  if (points.length === 1) return <p>{points[0].etiquette} · {mw(points[0].y)}</p>;
+  const valeurs = [...points.map((p) => p.y), ...seuils.map((s) => s.y)];
+  const yMin = Math.min(0, ...valeurs) * 1.1;
+  const yMax = Math.max(0, ...valeurs) * 1.1 || (yMin === 0 ? 1 : 0);
   const X = (x: number) => g + ((x - x0) / (x1 - x0 || 1)) * (L - g - 8);
-  const Y = (y: number) => H - b - (y / yMax) * (H - b - 8);
+  const Y = (y: number) => H - b - ((y - yMin) / (yMax - yMin)) * (H - b - 8);
   const chemin = points.map((p, i) => `${i ? "L" : "M"}${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join("");
-  const graduations = [0, yMax / 2, yMax];
+  const graduations = yMin < 0 && yMax > 0 ? [yMin, 0, yMax] : [yMin, (yMin + yMax) / 2, yMax];
 
   const surMouvement = (e: React.MouseEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();

@@ -79,10 +79,15 @@
 .network-scenario-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 22px 10px; }
 .network-scenario-title { display: flex; align-items: center; gap: 10px; }
 .network-scenario-title > div { display: flex; flex-direction: column; gap: 3px; }
-.network-scenario-title strong { font-size: 13px; font-weight: 600; }
+.network-date-form { display: grid; gap: 3px; margin: 0; min-width: 0; }
+.network-date-form > div { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.network-date-form input { min-width: 0; max-width: 100%; }
+.network-date-form button { min-height: 28px; font-size: 11px; }
+.network-scenario-title input { max-width: 100%; padding: 3px 6px; border: 1px solid var(--network-border); border-radius: 3px; color: inherit; background: white; font: inherit; font-variant-numeric: tabular-nums; }
+.network-scenario-title label { font-size: 13px; font-weight: 600; }
 .network-scenario-title > div > span { font-size: 11px; color: #73808a; }
 .network-scenario-header .lettre { border-radius: 3px; width: 29px; height: 29px; font-size: 13px; }
-.network-scenario-summary { display: flex; gap: 8px 16px; flex-wrap: wrap; margin: 0; padding: 0 22px 12px; font-size: 11px; border-bottom: 1px solid #e8edf1; }
+.network-scenario-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(75px, 1fr)); gap: 8px; margin: 0; padding: 0 22px 12px; font-size: 11px; border-bottom: 1px solid #e8edf1; }
 .network-scenario-summary dt { color: #687684; }
 .network-scenario-summary dd { margin: 2px 0 0; }
 .network-scenario-summary b { font-size: 14px; font-weight: 600; }
@@ -101,6 +106,7 @@
 .network-comparison-shortcuts button { font-size: 11px; }
 .network-dual-body { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 1px; min-height: 900px; height: auto; background: var(--network-border); }
 .network-dual-body .network-map-surface { min-height: 480px; }
+.network-comparison .network-map-surface { flex: 0 0 clamp(480px, 60dvh, 720px); }
 .network-dual-body > .network-map-panel { min-height: 900px; }
 .network-dual-body .network-time-console { padding: 12px 18px 9px; }
 .network-differences { padding: 0 26px 24px; background: #fff; }
@@ -131,7 +137,7 @@
   .network-dossier { max-height: none; border-right: 0; }
   .network-dossier-scroll { overflow: visible; }
   .network-dual-body { grid-template-columns: minmax(0,1fr); height: auto; gap: 16px; }
-  .network-dual-body > .network-map-panel { height: 760px; }
+  .network-dual-body > .network-map-panel { height: auto; }
   .network-comparison-tools { align-items: stretch; flex-direction: column; padding: 18px 16px; }
   .network-comparison-shortcuts { justify-content: start; }
   .network-rescue-workspace .network-dual-body { height: auto; }
@@ -186,3 +192,9 @@
 
 .network-analysis .fiche-navigation { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 22px; }
 .network-analysis .fiche-navigation button[aria-pressed="true"] { background: #001a70; border-color: #001a70; color: #fff; }
+
+/* Les deux scénarios gardent une fenêtre géographique de même hauteur.
+   Les commandes d'un poste déployé occupent une bande sous cette fenêtre. */
+.network-comparison .network-dual-body .network-map-surface { flex: 0 0 auto; min-height: 480px; }
+.network-comparison .network-dual-body .carte-cadre:not(.carte-plein-ecran) > .carte { flex: 0 0 480px; min-height: 480px; max-height: 480px; }
+.network-comparison .network-dual-body .carte-cadre:not(.carte-plein-ecran) .carte-inspecteur { max-height: none; }

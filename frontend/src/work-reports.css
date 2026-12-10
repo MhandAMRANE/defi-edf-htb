@@ -84,3 +84,8 @@
 .wr-conflict-causes { font-size: 12px; color: #665842; margin: 4px 0 12px; }
 .wr-report-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 12px; }
 .wr-report-actions a { white-space: nowrap; }
+
+.wr-import[hidden], .travaux-page > div[hidden] { display: none; }
+.wr-report-status > a { display: block; margin-top: 12px; font-size: 13px; }
+
+.wr-import .depot:focus-visible { outline: 3px solid #1057c8; outline-offset: 3px; }

@@ -2,7 +2,7 @@
 // au-dessus avec leur disjoncteur (carré), transformateurs en dessous avec leur disjoncteur, et le couplage
 // entre les deux jeux de barres. Chaque jeu de barres et chaque disjoncteur est cliquable pour le consigner.
 import { C, type DetailPoste, type EtatOuvrage } from "../api";
-import { dispositionPoste } from "./geometrie-poste";
+import { ENTETE_POSTE, dispositionPoste } from "./geometrie-poste";
 
 const COULEUR: Record<EtatOuvrage, string> = {
   en_service: C.encre, consigne: C.bleu, consigne_fictif: C.bleu, perte: C.rouge, ouverte: C.bleu, inconnu: C.gris, degrade: C.sarcelle, panne: C.rouge, hors_service: C.gris,
@@ -37,9 +37,9 @@ export default function SchemaPoste({ schema, choisi, onOuvrage, integre = false
         const etatTrait: EtatOuvrage = d.etat_ligne === "en_service" ? "en_service" : d.etat_ligne;
         return (
           <g key={d.ligne}>
-            <line x1={x} x2={x} y1={14} y2={y} stroke={COULEUR[etatTrait]} strokeWidth={2} strokeDasharray={TIRETS[etatTrait]} />
+            <line x1={x} x2={x} y1={integre ? -ENTETE_POSTE : 14} y2={y} stroke={COULEUR[etatTrait]} strokeWidth={2} strokeDasharray={TIRETS[etatTrait]} />
             <circle cx={x} cy={y} r={3} fill={C.encre} />
-            <text x={x} y={10} textAnchor="middle" className="schema-texte">→ {d.vers}</text>
+            <text x={integre ? x + 5 : x} y={10} textAnchor={integre ? "start" : "middle"} className="schema-texte">{integre ? d.vers : `→ ${d.vers}`}</text>
             <text x={x + 5} y={26} className="schema-petit">{d.ligne.match(/_[AB]$/)?.[0].slice(1) ?? ""}</text>
             <Disjoncteur id={d.disjoncteur.id} etat={d.disjoncteur.etat} x={x} y={48} choisi={choisi} onOuvrage={onOuvrage} />
           </g>

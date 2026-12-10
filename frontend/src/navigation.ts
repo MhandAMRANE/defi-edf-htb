@@ -18,7 +18,7 @@ export function cibleNavigation(pathname: string, search: string): Destination {
 /** Convertit les liens publiés avant la nouvelle navigation. */
 export function ancienneDestination(pathname: string, search: string, id?: string): Destination {
   const params = new URLSearchParams(search);
-  if (pathname === "/importer") {
+  if (pathname.replace(/\/$/, "").split("/").at(-1) === "importer") {
     params.set("onglet", "import");
     return { pathname: "/travaux", search: `?${params}` };
   }

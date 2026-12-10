@@ -34,6 +34,7 @@ test('les anciens liens de ligne, import et comparaison restent utilisables', ()
   const importer = ancienneDestination('/importer', contexte.toString());
   assert.equal(importer.pathname, '/travaux');
   assert.equal(new URLSearchParams(importer.search).get('onglet'), 'import');
+  assert.deepEqual(ancienneDestination('/outils/importer/', contexte.toString()), importer);
   const explicite = ancienneDestination('/comparer', 't1=2025-01-04T10%3A00&t2=2025-01-04T13%3A00&pa=L%3Ax');
   assert.equal(new URLSearchParams(explicite.search).get('b'), '2025-01-04T13:00');
   const implicite = ancienneDestination('/outils/comparer', 't1=2025-01-04T10%3A00&pa=L%3Ax');

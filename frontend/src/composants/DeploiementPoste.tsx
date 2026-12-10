@@ -24,7 +24,8 @@ export default function DeploiementPoste({ detail, emprise, choisi, onOuvrage, o
     {createPortal(<svg className="poste-deploye" viewBox={`0 0 ${largeur} ${hauteur + ENTETE_POSTE}`} width="100%" height="100%" aria-label={`Schéma du poste ${detail.nom}`}>
       <g onDoubleClick={e => e.stopPropagation()}>
         <rect x={1} y={1} width={largeur - 2} height={hauteur + ENTETE_POSTE - 2} rx={2} fill="#fff" fillOpacity={0.97} stroke="#74839a" strokeWidth={1} strokeDasharray="5 5" />
-        <text x={14} y={21} className="poste-deploye-titre">{detail.nom}{detail.tension_kv != null ? ` · ${detail.tension_kv} kV` : " · schéma"}</text>
+        <text x={12} y={17} className="poste-deploye-titre">{detail.nom}</text>
+        {detail.tension_kv != null && <text x={12} y={31} className="poste-deploye-tension">{detail.tension_kv} kV</text>}
         <g className="poste-deploye-fermer" role="button" tabIndex={0} aria-label={`Fermer le schéma de ${detail.nom}`}
           onClick={e => { e.stopPropagation(); onFermer(); }}
           onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onFermer(); } }}>

@@ -230,7 +230,7 @@ def test_notes_de_configuration_et_notes_saisies_se_cumulent(config_isolee):
 
 @pytest.mark.parametrize(
     ('couvert', 'fictifs', 'score', 'postes'),
-    [(True, [], 75, ['P2']), (True, ['L:P1-P2'], 0, ['P2']), (False, [], 0, [])],
+    [(True, [], 75, ['P2']), (True, ['L:P1-P2'], 0, ['P2']), (False, [], None, [])],
 )
 def test_le_bilan_et_la_robustesse_restituent_les_indicateurs_historiques(
     couvert, fictifs, score, postes
@@ -240,7 +240,7 @@ def test_le_bilan_et_la_robustesse_restituent_les_indicateurs_historiques(
     conn = Conn(couvert)
     s = visualisation.situation(conn, T, fictifs, [])
     ancien = historique.projection(visualisation.topologie(conn), s, [])
-    assert s['robustesse'] == ancien['analyse']
+    assert s['robustesse'] == {**ancien['analyse'], 'score': ancien['analyse']['score'] if couvert else None}
     assert s['robustesse']['score'] == score
     assert [r['poste'] for r in s['bilan_postes']] == postes
     assert [r['poste'] for r in s['bilan_postes']] == [r['poste'] for r in ancien['secours']]

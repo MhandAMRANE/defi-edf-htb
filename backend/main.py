@@ -179,6 +179,8 @@ def historique_ligne(ligne_id: int):
 def evenements(debut: Instant, fin: Instant):
     """Toutes les pannes et travaux qui touchent une période (pour la frise et la lecture animée).
     Exemple : /evenements?debut=2026-12-01T00:00&fin=2027-01-31T00:00"""
+    if fin <= debut:
+        raise HTTPException(400, "La fin doit être après le début")
     return lire(
         """SELECT e.id, e.ligne_id, l.nom, e.etat, e.debut, e.fin, e.source, e.motif
                    FROM etats_lignes e JOIN lignes l ON l.id = e.ligne_id
@@ -343,6 +345,8 @@ def journal_imports():
 @app.get("/travaux/conflits", tags=["Travaux"])
 def conflits_travaux(debut: Instant, fin: Instant):
     """Les moments où des chantiers prévus fragilisent le réseau, avec les chantiers en cause."""
+    if fin <= debut:
+        raise HTTPException(400, "La fin doit être après le début")
     with engine.connect() as conn:
         return travaux.conflits(conn, debut, fin)
 
@@ -397,7 +401,7 @@ def export_etat(instant: Instant):
 
 
 @app.get("/resume", tags=["Export"])
-def resume(debut: Instant | None = None, jours: int = 7):
+def resume(debut: Instant | None = None, jours: Annotated[int, Query(ge=1, le=180)] = 7):
     """Un résumé en français des travaux et des points de vigilance de la période à venir."""
     with engine.connect() as conn:
         return travaux.resume_semaine(conn, debut or datetime.now(), jours)

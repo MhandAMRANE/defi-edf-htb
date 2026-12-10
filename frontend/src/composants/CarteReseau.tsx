@@ -20,6 +20,7 @@ import PosteSurCarte from "./PosteSurCarte";
 import DeploiementPoste, { type EmprisePoste } from "./DeploiementPoste";
 import { dispositionPoste, ENTETE_POSTE, raccordPoste, pointSurParcours } from "./geometrie-poste";
 import LimitesCorse from "./LimitesCorse";
+import { clavierOuvrage } from "./accessibilite-carte";
 import { CORSE_BOUNDS, ZOOM_MAX_CORSE } from "./limites-corse";
 import "../map-tools.css";
 
@@ -29,17 +30,16 @@ export type Vue = { centre: [number, number]; zoom: number };
 //  - au départ le conteneur cadre les postes ; un redimensionnement préserve la vue ;
 //  - en comparaison, quand l'utilisateur déplace une carte, l'autre suit (onVue / vue partagée).
 // Les déplacements faits par le programme ne sont pas renvoyés à l'autre carte (sinon elles se renverraient la balle).
-function GestionVue({ cadre, vue, onVue, recentrage, posteDeplie }: { cadre: [number, number][]; vue?: Vue; onVue?: (v: Vue) => void; recentrage?: number; posteDeplie: boolean }) {
+function GestionVue({ cadre, vue, onVue, recentrage, posteDeplie, cadrageLigne, pointsLigne }: { cadre: [number, number][]; vue?: Vue; onVue?: (v: Vue) => void; recentrage?: number; posteDeplie: boolean; cadrageLigne?: { nom: string }; pointsLigne?: [number, number][] }) {
   const carte = useMap();
   const auto = useRef(false);
   const programme = (action: () => void) => { auto.current = true; action(); auto.current = false; };
+  const publierVue = () => {
+    const centre = carte.getCenter();
+    onVue?.({ centre: [centre.lat, centre.lng], zoom: carte.getZoom() });
+  };
   useMapEvents({
-    moveend: () => {
-      if (auto.current) return;
-      const c = carte.getCenter();
-      const position: Vue = { centre: [c.lat, c.lng], zoom: carte.getZoom() };
-      onVue?.(position);
-    },
+    moveend: () => { if (!auto.current) publierVue(); },
   });
   useEffect(() => {
     const obs = new ResizeObserver(() => programme(() => {
@@ -47,7 +47,11 @@ function GestionVue({ cadre, vue, onVue, recentrage, posteDeplie }: { cadre: [nu
       carte.invalidateSize({ pan: true, animate: false });
       carte.getContainer().style.setProperty("--hauteur-carte", `${carte.getContainer().clientHeight}px`);
       // le calque des lignes et postes doit être recalé sur le fond après ce changement de taille
-      requestAnimationFrame(() => programme(() => carte.fire("viewreset").fire("moveend")));
+      requestAnimationFrame(() => {
+        if (!carte.getPane("mapPane")) return;
+        programme(() => carte.fire("viewreset").fire("moveend"));
+        publierVue();
+      });
     }));
     obs.observe(carte.getContainer());
     return () => obs.disconnect();
@@ -58,6 +62,8 @@ function GestionVue({ cadre, vue, onVue, recentrage, posteDeplie }: { cadre: [nu
       carte.invalidateSize({ pan: false });
       carte.fitBounds(cadre, { padding: [40, 40], maxZoom: 10.5, animate: false });
     });
+    // Le premier cadrage et le recentrage donnent aussi leur position à la carte B.
+    publierVue();
   }, [carte, recentrage]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!vue) return;
@@ -65,6 +71,11 @@ function GestionVue({ cadre, vue, onVue, recentrage, posteDeplie }: { cadre: [nu
     if (carte.getZoom() !== vue.zoom || Math.abs(c.lat - vue.centre[0]) > 1e-6 || Math.abs(c.lng - vue.centre[1]) > 1e-6)
       programme(() => carte.setView(vue.centre, vue.zoom, { animate: false }));
   }, [carte, vue]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!cadrageLigne || !pointsLigne?.length) return;
+    programme(() => carte.fitBounds(pointsLigne, { padding: [48, 48], maxZoom: 12, animate: false }));
+    publierVue();
+  }, [carte, cadrageLigne]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }
 
@@ -248,6 +259,9 @@ type Props = {
   afficherEquipements?: boolean; afficherFond?: FondCarte; afficherRisques?: boolean;
   vue?: Vue; onVue?: (v: Vue) => void;
   recentrage?: number;
+  cadrageLigne?: { nom: string };
+  posteReduit?: string | null;
+  onPosteReduit?: (nom: string | null) => void;
   hauteur: number | string;
   plan?: SolutionSecours | null;      // panneau Secours : la solution à dessiner par-dessus la situation
   discret?: boolean;                  // réseau APRÈS le plan : couleurs habituelles, le chemin de l'électricité en simple filet
@@ -255,10 +269,15 @@ type Props = {
   onSecours?: (poste: string) => void; // commande du poste coupé déployé dans le graphe
 };
 
-export default function CarteReseau({ situation, scenario, onScenario, autre, selection, onSelection, transits = false, afficherEquipements = false, afficherFond = "contour", afficherRisques = true, vue, onVue, recentrage, hauteur, plan, discret = false, onDossier, onSecours }: Props) {
+export default function CarteReseau({ situation, scenario, onScenario, autre, selection, onSelection, transits = false, afficherEquipements = false, afficherFond = "contour", afficherRisques = true, vue, onVue, recentrage, cadrageLigne, posteReduit: posteReduitControle, onPosteReduit, hauteur, plan, discret = false, onDossier, onSecours }: Props) {
   const [pleinEcran, setPleinEcran] = useState(false);
+  const espaceCarte = useRef<HTMLDivElement>(null);
   const [equipementChoisi, setEquipementChoisi] = useState<{ poste: string; id: string } | null>(null);
-  const [posteReduit, setPosteReduit] = useState<string | null>(null);
+  const [posteReduitLocal, setPosteReduitLocal] = useState<string | null>(null);
+  const posteReduit = posteReduitControle === undefined ? posteReduitLocal : posteReduitControle;
+  const setPosteReduit = (nom: string | null) => { setPosteReduitLocal(nom); onPosteReduit?.(nom); };
+  const posteAFocaliser = useRef<string | null>(null);
+  const posteClavier = useRef<string | null>(null);
   const posteSelectionne = selection?.type === "poste" ? selection.nom : selection?.type === "equipement" ? situation.equipements.find(e => e.id === selection.nom)?.poste ?? null : null;
   const posteDeplie = posteSelectionne && posteReduit !== posteSelectionne ? situation.postes.find(p => p.nom === posteSelectionne) ?? null : null;
   const scenarioEffectif = scenario ?? { instant: situation.instant, fictifs: situation.fictifs, pertes: situation.pertes, consignations: [] };
@@ -267,11 +286,21 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
   if (detailPoste && detailPoste !== dernierDetail) setDernierDetail(detailPoste);
   const schemaPoste = detailPoste ?? (dernierDetail?.nom === posteDeplie?.nom ? dernierDetail : null);
   const choisirPoste = (nom: string) => { setPosteReduit(null); onSelection({ type: "poste", nom }); };
+  const reduirePoste = (nom: string) => { posteAFocaliser.current = nom; setPosteReduit(nom); };
+  useEffect(() => {
+    if (!posteDeplie || !schemaPoste || posteClavier.current !== posteDeplie.nom) return;
+    const frame = requestAnimationFrame(() => {
+      const bouton = espaceCarte.current?.querySelector<SVGElement>(".poste-deploye [role='button']");
+      if (bouton) { bouton.focus({ preventScroll: true }); posteClavier.current = null; }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [posteDeplie, schemaPoste]);
+
   const cleSelection = `${selection?.type ?? ""}:${selection?.nom ?? ""}`;
   const [selectionPrecedente, setSelectionPrecedente] = useState(cleSelection);
   if (cleSelection !== selectionPrecedente) {
     setSelectionPrecedente(cleSelection);
-    setPosteReduit(null);
+    setPosteReduitLocal(null);
     setEquipementChoisi(selection?.type === "equipement" && posteSelectionne ? { poste: posteSelectionne, id: selection.nom } : null);
   }
   const choisiInterne = equipementChoisi?.poste === posteDeplie?.nom ? equipementChoisi?.id ?? null : selection?.type === "equipement" ? selection.nom : null;
@@ -285,6 +314,9 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
   }, [pleinEcran]);
   const ouvrirDossier = onDossier ? () => { setPleinEcran(false); onDossier(); } : undefined;
   const postes = Object.fromEntries(situation.postes.map((p) => [p.nom, p]));
+  const ligneACadrer = cadrageLigne && situation.lignes.find(ligne => ligne.nom === cadrageLigne.nom);
+  const pointsLigne = ligneACadrer && postes[ligneACadrer.depart] && postes[ligneACadrer.arrivee]
+    ? [postes[ligneACadrer.depart], postes[ligneACadrer.arrivee]].map(poste => [poste.lat, poste.lon] as [number, number]) : undefined;
   // avec un plan de secours, on cadre sur ce qui compte : la source, le chemin, le poste et ses liaisons 20 kV
   const utiles = plan?.origine ? new Set([plan.origine.poste, ...plan.origine.chemin.flatMap((c) => [c.de, c.vers]),
     ...plan.hta.flatMap((h) => [h.poste, ...h.liens.map((l) => l.secours ?? h.poste)])]) : null;
@@ -302,7 +334,7 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
   if (cadre.length === 0) return <p className="discret">Aucun poste à afficher sur la carte.</p>;
 
   return (
-    <div className={`carte-cadre fond-${afficherFond}${pleinEcran ? " carte-plein-ecran" : ""}`} style={pleinEcran ? undefined : { height: hauteur }}>
+    <div ref={espaceCarte} className={`carte-cadre fond-${afficherFond}${pleinEcran ? " carte-plein-ecran" : ""}`} style={pleinEcran ? undefined : { height: hauteur }}>
       <button type="button" className="carte-agrandir" aria-pressed={pleinEcran} onClick={() => setPleinEcran(!pleinEcran)}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d={pleinEcran ? "M9 3v6H3m12-6v6h6M9 21v-6H3m12 6v-6h6" : "M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"} /></svg>
         {pleinEcran ? "Quitter le plein écran" : "Agrandir la carte"}
@@ -316,7 +348,7 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
       {afficherFond === "osm" && <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" className="fond-carte" attribution="&copy; OpenStreetMap" />}
       <ScaleControl position="bottomleft" imperial={false} />
       <LimitesCorse />
-      <GestionVue cadre={cadre} posteDeplie={!!posteDeplie} vue={vue} onVue={onVue} recentrage={recentrage} />
+      <GestionVue cadre={cadre} posteDeplie={!!posteDeplie} vue={vue} onVue={onVue} recentrage={recentrage} cadrageLigne={cadrageLigne} pointsLigne={pointsLigne} />
 
       <GeometrieCircuits poste={posteDeplie} detail={schemaPoste} voisins={situation.postes}>{(positionsLigne, emprise) => <>{lignes.map((l) => {
         const etape = plan?.origine?.chemin.find((c) => c.ligne === l.nom);
@@ -338,7 +370,7 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
             {action && <Marker position={etiquette.position} icon={badge(`⏱ ${duree(action.fin_h)}`)} interactive={false} />}
             {/* La zone de clic porte la fenêtre : elle est au-dessus du trait visible. */}
             <Polyline positions={pos} pathOptions={{ opacity: 0, weight: 8 }}
-              eventHandlers={{ click: () => onSelection({ type: "ligne", nom: l.nom }) }}>
+              eventHandlers={{ ...clavierOuvrage(`Consulter la ligne ${l.nom}`), click: () => onSelection({ type: "ligne", nom: l.nom }) }}>
               <Popup maxWidth={320}>
                 <strong>{l.nom}</strong> — {action ? `à restituer (${duree(action.duree_h)} de travail, équipe ${action.equipe})` : LIBELLE_ETAT[l.etat]}
                 <p>{l.depart} → {l.arrivee}</p>
@@ -364,7 +396,7 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
         );
       })}
       {schemaPoste && emprise && <DeploiementPoste detail={schemaPoste} emprise={emprise} choisi={choisiInterne}
-        onOuvrage={id => setEquipementChoisi({ poste: schemaPoste.nom, id })} onFermer={() => setPosteReduit(schemaPoste.nom)} />}
+        onOuvrage={id => setEquipementChoisi({ poste: schemaPoste.nom, id })} onFermer={() => reduirePoste(schemaPoste.nom)} />}
       </>}</GeometrieCircuits>
 
       {!discret && plan?.hta.flatMap((h) => h.liens.filter((l) => l.secours && postes[l.secours] && postes[h.poste]).map((l) => (
@@ -392,7 +424,19 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
             )}
             {posteDeplie?.nom !== p.nom || !schemaPoste ? <CircleMarker center={[p.lat, p.lon]} radius={s.rayon}
               pathOptions={{ color: s.color, weight: s.weight, fillColor: s.fillColor, fillOpacity: sp ? sp.opacite : 1, opacity: sp ? sp.opacite : fond ? 0.25 : 1 }}
-              eventHandlers={{ click: () => choisirPoste(p.nom) }}>
+              eventHandlers={{ ...clavierOuvrage(`Déployer le poste ${p.nom}`),
+                add: event => {
+                  clavierOuvrage(`Déployer le poste ${p.nom}`).add?.(event);
+                  if (posteAFocaliser.current !== p.nom) return;
+                  const element = event.target.getElement() as SVGElement | undefined;
+                  posteAFocaliser.current = null;
+                  requestAnimationFrame(() => { if (element?.isConnected) element.focus({ preventScroll: true }); });
+                },
+                keydown: event => {
+                  if (event.originalEvent.key === "Enter" || event.originalEvent.key === " ") posteClavier.current = p.nom;
+                  clavierOuvrage(`Déployer le poste ${p.nom}`).keydown?.(event);
+                },
+                click: () => choisirPoste(p.nom) }}>
             </CircleMarker> : null}
             {p.annotations?.length > 0 && posteDeplie?.nom !== p.nom && (
               <Marker position={[p.lat, p.lon]} icon={BULLE_POSTE} opacity={fond ? 0.3 : 1}
@@ -411,11 +455,11 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
         const angle = (voisins.findIndex((v) => v.id === e.id) / Math.max(voisins.length, 1)) * 2 * Math.PI;
         const centre: [number, number] = [p.lat + Math.cos(angle) * 0.016, p.lon + Math.sin(angle) * 0.022];
         const couleur = e.etat === "panne" || e.etat === "perte" ? C.rouge : e.etat === "en_service" ? C.texte : e.etat === "inconnu" || e.etat === "hors_service" ? C.gris : e.etat === "degrade" ? C.sarcelle : C.bleu;
-        return <CircleMarker key={`equip:${e.id}`} center={centre} radius={choisi("equipement", e.id) ? 7 : 4.5} pathOptions={{ color: couleur, weight: choisi("equipement", e.id) ? 3 : 1.5, fillColor: couleur, fillOpacity: e.etat === "en_service" ? 0.3 : 0.85 }} eventHandlers={{ click: () => onSelection({ type: "equipement", nom: e.id }) }}><Popup maxWidth={320}><strong>{e.libelle}</strong><p>{e.type.replaceAll("_", " ")} · {e.poste}</p><p>{LIBELLE_ETAT[e.etat]}</p>{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de l’équipement</button>}</Popup></CircleMarker>;
+        return <CircleMarker key={`equip:${e.id}`} center={centre} radius={choisi("equipement", e.id) ? 7 : 4.5} pathOptions={{ color: couleur, weight: choisi("equipement", e.id) ? 3 : 1.5, fillColor: couleur, fillOpacity: e.etat === "en_service" ? 0.3 : 0.85 }} eventHandlers={{ ...clavierOuvrage(`Consulter ${e.libelle}`), click: () => onSelection({ type: "equipement", nom: e.id }) }}><Popup maxWidth={320}><strong>{e.libelle}</strong><p>{e.type.replaceAll("_", " ")} · {e.poste}</p><p>{LIBELLE_ETAT[e.etat]}</p>{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de l’équipement</button>}</Popup></CircleMarker>;
       })}
     </MapContainer>
     {posteDeplie && <PosteSurCarte detail={detailPoste} erreur={erreurPoste} poste={posteDeplie} scenario={scenarioEffectif} situation={situation}
-      choisi={choisiInterne} planPoste={plan?.postes[posteDeplie.nom]} onScenario={onScenario} onReduire={() => setPosteReduit(posteDeplie.nom)} onDossier={ouvrirDossier}
+      choisi={choisiInterne} planPoste={plan?.postes[posteDeplie.nom]} onScenario={onScenario} onReduire={() => reduirePoste(posteDeplie.nom)} onDossier={ouvrirDossier}
       onSecours={onSecours && !plan && posteDeplie.statut === "sans_alimentation" ? () => { setPleinEcran(false); onSecours(posteDeplie.nom); } : undefined} />}
     </div>
   );

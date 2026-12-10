@@ -10,16 +10,18 @@ type Hypotheses = {
   analyse_n1?: { types_ouvrages?: string[] };
   configuration?: { jeu_fictif?: boolean; sources?: string[]; [cle: string]: unknown };
 };
+const SECTIONS = [["affichage", "Affichage"], ["donnees", "Données & couverture"], ["modele", "Modélisation"], ["identite", "Identité & sources"]] as const;
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
-const TYPES: Record<string,string> = { ligne: "Lignes", disjoncteur_transfo: "Disjoncteurs de transformateur", jeu_de_barres: "Jeux de barres", disjoncteur_couplage: "Disjoncteurs de couplage" };
+const TYPES: Record<string,string> = { ligne: "Lignes", disjoncteur_ligne: "Disjoncteurs de ligne", transformateur: "Transformateurs", disjoncteur_transfo: "Disjoncteurs de transformateur", jeu_de_barres: "Jeux de barres", disjoncteur_couplage: "Disjoncteurs de couplage" };
 
 export default function Parametres() {
   const [url, setUrl] = useSearchParams();
-  const section = url.get("reglage") ?? "affichage";
+  const section = SECTIONS.some(([id]) => id === url.get("reglage")) ? url.get("reglage")! : "affichage";
   function setSection(section: string) {
     const prochaine = new URLSearchParams(url);
     prochaine.set("reglage", section);
     setUrl(prochaine);
+    setMessage("");
   }
   const [message, setMessage] = useState("");
   const { preferences, setPreferences, stockageDisponible } = usePreferences();
@@ -40,7 +42,7 @@ export default function Parametres() {
   return <section className="settings-page">
     <header className="section-heading"><div><p className="section-eyebrow">ESPACE DE TRAVAIL</p><h1>Réglages</h1><p>Votre affichage et les hypothèses du réseau chargé.</p></div><button onClick={() => { rafraichir(); invaliderPeriode(); setMessage("Relecture des données demandée."); }}>Actualiser les données</button></header>
     <div className="settings-layout">
-      <nav className="settings-nav" aria-label="Sections des réglages">{[["affichage","Affichage"],["donnees","Données & couverture"],["modele","Modélisation"],["identite","Identité & sources"]].map(([id,texte]) => <button key={id} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>{texte}</button>)}</nav>
+      <nav className="settings-nav" aria-label="Sections des réglages">{SECTIONS.map(([id,texte]) => <button key={id} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>{texte}</button>)}</nav>
       <div className="settings-body">
         {message && <p className="settings-feedback" role="status">{message} {stockageDisponible ? "Enregistrement local disponible." : "Le stockage du navigateur est indisponible : les préférences restent actives pour cette session."}</p>}
         {section === "affichage" && <>

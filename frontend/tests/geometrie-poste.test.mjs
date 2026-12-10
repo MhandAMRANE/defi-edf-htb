@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dispositionPoste, raccordPoste, pointSurParcours } from '../src/composants/geometrie-poste.ts';
+import { dispositionPoste, raccordPoste, pointSurParcours, ENTETE_POSTE } from '../src/composants/geometrie-poste.ts';
 
 const schema = {
   jeux_de_barres: [{id:'JDB:P:1'}, {id:'JDB:P:2'}],
@@ -44,4 +44,16 @@ test('la flèche suit le segment réel du circuit coudé, pas sa diagonale', () 
   assert.equal(repere.point.x, -18);
   assert.equal(repere.debut.x, repere.fin.x);
   assert.ok(repere.fin.y > repere.debut.y);
+});
+
+
+test('les circuits extérieurs arrivent au bord visible du poste, sans tronçon masqué par son fond', () => {
+  const disposition = dispositionPoste(schema);
+  for (const borne of Object.values(disposition.bornes)) {
+    assert.equal(borne.y + ENTETE_POSTE, 0, 'le terminal extérieur est sur le bord supérieur du nœud');
+    const port = { x: borne.x, y: borne.y + ENTETE_POSTE };
+    const parcours = raccordPoste(port, { x: 200, y: -200 }, { x: 0, y: 0, largeur: disposition.largeur, hauteur: disposition.hauteur + ENTETE_POSTE });
+    assert.deepEqual(parcours[0], port);
+    assert.ok(parcours[1].y < 0, 'le premier tronçon reste hors du fond opaque du poste');
+  }
 });

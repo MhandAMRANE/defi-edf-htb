@@ -143,7 +143,7 @@ export type Situation = {
   indisponibles: Indisponible[]; lignes: LigneSituation[]; postes: PosteSituation[]; coupes: Secours[]; risques: Risque[];
   equipements: { id: string; libelle: string; type: string; poste: string | null; etat: EtatOuvrage }[];
   annotations: Annotation[];
-  robustesse?: { score: number; niveau: Niveau; message: string; conclusion: string };
+  robustesse?: { score: number | null; niveau: Niveau; message: string; conclusion: string };
   bilan_postes?: (Secours & { isole: boolean })[];
 };
 
@@ -279,12 +279,12 @@ export function maintenant(): string {
   d.setMinutes(0, 0, 0);
   return versTexte(d);
 }
-export function decaler(instant: string, heures: number): string {
-  return versTexte(new Date(new Date(instant).getTime() + heures * 3_600_000));
-}
+export { decalerHeures as decaler } from "./scenario-url";
 // "2027-03-01T08:00:00" -> "01/03/2027 08:00"
 export function lisible(instant: string | null): string {
   if (!instant) return "—";
+  const locale = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(instant);
+  if (locale) return `${locale[3]}/${locale[2]}/${locale[1]} ${locale[4]}:${locale[5]}`;
   return new Date(instant).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
 }
 // Nombre en MW lisible (1 décimale), « — » si absent

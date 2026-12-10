@@ -12,7 +12,8 @@ export function dispositionPoste(schema: SchemaElectrique) {
   const yJdb = (id: string) => 92 + schema.jeux_de_barres.findIndex(j => j.id === id) * 44;
   const yBas = 92 + Math.max(0, schema.jeux_de_barres.length - 1) * 44;
   return { pas, gauche, largeur, hauteur: yBas + 120, yJdb, yBas,
-    bornes: Object.fromEntries(schema.departs.map((d, i) => [d.ligne, { x: gauche + i * pas + pas / 2, y: 14 }])) as Record<string, PointSchema>,
+    // Les raccords extérieurs rejoignent le bord supérieur du nœud déployé.
+    bornes: Object.fromEntries(schema.departs.map((d, i) => [d.ligne, { x: gauche + i * pas + pas / 2, y: -ENTETE_POSTE }])) as Record<string, PointSchema>,
   };
 }
 

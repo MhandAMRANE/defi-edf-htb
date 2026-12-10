@@ -13,6 +13,12 @@ export default function Rapports() {
   const [resultat, setResultat] = useState<{ cle: string; html: string; erreur: string } | null>(null);
   const cote = url.get("rapport") === "b" && url.get("b") ? "b" : "a";
   const { scenario, erreur } = lireScenarioUrl(url, cote, periode ? instantParDefaut(periode) : "");
+  useEffect(() => {
+    if (!scenario || url.get(cote) || (cote === "a" && url.get("instant"))) return;
+    const n = new URLSearchParams(url);
+    n.set(cote, scenario.instant);
+    setUrl(n, { replace: true });
+  }, [scenario, cote, url, setUrl]);
   const adresse = scenario ? lienExport("/rapport", scenario) : "";
   const cle = `${adresse}|${revision}`;
   const actuel = resultat?.cle === cle ? resultat : null;
@@ -40,7 +46,7 @@ export default function Rapports() {
   return <section className="wr-report-page">
     <div className="wr-report-stage">
       <header className="wr-report-toolbar"><div><p className="wr-eyebrow">DOSSIER DE SITUATION</p><h1>Rapports et exports</h1></div><span>{scenario ? lisible(scenario.instant) : "Chargement…"}</span><div className="wr-report-actions">{scenario && <a href={adresse} target="_blank" rel="noreferrer">Ouvrir en plein écran ↗</a>}<button onClick={() => setRevision(r => r + 1)} disabled={!scenario}>Actualiser</button></div></header>
-      {erreurAffichee ? <div className="wr-report-status erreur" role="alert">{erreurAffichee}<button onClick={() => { invaliderPeriode(); setRevision(r => r + 1); }}>Réessayer</button></div> : !actuel?.html ? <p className="wr-report-status" role="status">Préparation du rapport à partir de la situation sélectionnée…</p> : <div className="wr-report-paper"><iframe key={cle} title={`Aperçu du rapport de la situation ${cote.toUpperCase()}`} sandbox="allow-popups" srcDoc={actuel.html} /></div>}
+      {erreurAffichee ? <div className="wr-report-status erreur" role="alert">{erreurAffichee}{erreur ? <Link to={`${url.get("b") ? "/comparaison" : "/"}?${url}`}>Corriger le scénario dans le réseau →</Link> : <button onClick={() => { invaliderPeriode(); setRevision(r => r + 1); }}>Réessayer</button>}</div> : !actuel?.html ? <p className="wr-report-status" role="status">Préparation du rapport à partir de la situation sélectionnée…</p> : <div className="wr-report-paper"><iframe key={cle} title={`Aperçu du rapport de la situation ${cote.toUpperCase()}`} sandbox="allow-popups" srcDoc={actuel.html} /></div>}
     </div>
     <aside className="wr-report-options">
       <h2>Composer le dossier</h2><p className="wr-subtle">Carte, contraintes, bilans et sous-schémas du scénario choisi.</p>
