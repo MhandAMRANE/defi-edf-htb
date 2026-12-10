@@ -1,9 +1,12 @@
 // Le panneau sous les cartes : le détail de ce qui est sélectionné.
 //   - rien de sélectionné : la synthèse (ouvrages indisponibles et leurs contraintes, alertes N-1 classées) ;
 //   - un poste : indicateurs, schéma interne cliquable, secours, consommation de l'année, chemins d'alimentation ;
-//   - une ligne : état, transit, contraintes, consignations, conséquences si elle tombait.
+//   - une ligne : état, transit, contraintes, consignations, conséquences si elle tombait, aide au chantier.
+// Postes et lignes ont leurs annotations (notes des utilisateurs) ; une ligne peut y être déclarée dégradée.
 // En comparaison : une colonne par scénario (A | B), avec la même sélection, et un bloc « Différences ».
 import { useState } from "react";
+import Annotations from "./Annotations";
+import Chantier from "./Chantier";
 import SchemaPoste from "./SchemaPoste";
 import { BarreSecours, Courbe } from "./Graphiques";
 import {
@@ -189,6 +192,8 @@ function FichePoste({ nom, colonne }: { nom: string; colonne: Colonne }) {
       )}
       <p className="hypothese">{d.hypothese}</p>
 
+      <Annotations ouvrage={`P:${d.nom}`} annotations={d.annotations} instant={colonne.scenario.instant} />
+
       <h4>Chemins d'alimentation indépendants ({d.chemins.nombre ?? "—"})</h4>
       {d.chemins.nombre === null && <p className="discret">Non évalués : date hors couverture des données.</p>}
       {d.chemins.nombre === 0 && <p style={{ color: C.rouge }}>Aucun chemin : le poste n'est relié à aucune source.</p>}
@@ -236,7 +241,7 @@ function FicheLigne({ nom, colonne, onSelection }: { nom: string; colonne: Colon
     <div className="fiche">
       {d.avertissements?.length > 0 && <div className="avertissements"><ul>{d.avertissements.map((avertissement, i) => <li key={i}>{avertissement}</li>)}</ul></div>}
       <div className="minis">
-        <Mini titre="État" valeur={LIBELLE_ETAT[d.etat]} couleur={d.etat === "en_service" || d.etat === "inconnu" ? undefined : d.etat === "perte" ? C.rouge : d.etat === "degrade" ? C.orange : C.bleu} />
+        <Mini titre="État" valeur={LIBELLE_ETAT[d.etat]} couleur={d.etat === "en_service" || d.etat === "inconnu" ? undefined : d.etat === "perte" ? C.rouge : d.etat === "degrade" ? C.sarcelle : C.bleu} />
         <Mini titre="Transit" valeur={d.transit_mw === null ? "—" : mw(d.transit_mw)} />
         <Mini titre="Longueur (vol d'oiseau)" valeur={`${d.longueur_km} km`} />
         <Mini titre={d.etat === "en_service" || d.etat === "degrade" || !d.couvert ? "Si elle tombait" : "Coupés par son absence"} valeur={!d.couvert ? "Non évalué" : d.si_perte.postes.length ? `${d.si_perte.postes.length} poste(s) coupé(s)` : "aucun poste coupé"}
@@ -247,8 +252,9 @@ function FicheLigne({ nom, colonne, onSelection }: { nom: string; colonne: Colon
         <button className="lien" onClick={() => onSelection({ type: "poste", nom: d.arrivee })}>{d.arrivee}</button>
         {d.ouverte_par && <> · ouverte car <code>{d.ouverte_par}</code> est hors service</>}
       </p>
-      {d.annotation && <p className="avertissements">{d.annotation}</p>}
       <Actions id={d.ouvrage} colonne={colonne} />
+
+      <Annotations ouvrage={d.ouvrage} annotations={d.annotations} instant={colonne.scenario.instant} />
 
       <h4>Contraintes à respecter pendant sa consignation</h4>
       {d.contraintes.length === 0 ? <p className="discret">Aucune contrainte renseignée.</p> : (
@@ -277,6 +283,8 @@ function FicheLigne({ nom, colonne, onSelection }: { nom: string; colonne: Colon
       <Courbe points={d.courbe_transit.map((p) => ({ x: new Date(p.instant).getTime(), y: p.mw, etiquette: lisible(p.instant) }))}
         repere={instant} />
       {d.courbe_transit.length === 0 && <p className="discret">Les transits ne sont fournis que pour l'historique 2025.</p>}
+
+      <Chantier ligneId={d.id} instant={colonne.scenario.instant} />
     </div>
   );
 }

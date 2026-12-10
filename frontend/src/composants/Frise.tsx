@@ -1,7 +1,8 @@
 // La barre du temps : l'année de l'instant choisi, colorée selon le risque (gris = rien à signaler,
 // orange = risque N-1, rouge = postes coupés). On voit d'un coup d'œil les périodes fragiles,
 // on clique pour s'y rendre, et les boutons sautent au changement ou à l'alerte suivante.
-import { useId, useRef, useState } from "react";
+// ▶ fait défiler l'année automatiquement, d'un changement d'état au suivant (une étape par seconde).
+import { useEffect, useId, useRef, useState } from "react";
 import { C, decaler, lisible, parametres, useChargement, versTexte, type Scenario, type Segment } from "../api";
 
 const COULEUR = { vert: C.grisClair, orange: C.orange, rouge: C.rouge };
@@ -39,9 +40,20 @@ export default function Frise({ scenario, onInstant }: Props) {
   const alerte = segments?.find((s) => s.couvert !== false && s.niveau !== "vert" && new Date(s.debut).getTime() > t);
   const aller = (d: number | undefined) => d !== undefined && onInstant(versTexte(new Date(d)));
 
+  // Lecture automatique : on avance au changement suivant toutes les secondes, et on s'arrête à la fin.
+  const [demandee, setLecture] = useState(false);
+  const lecture = demandee && suivant !== undefined;   // arrivée au bout de l'année : la lecture s'arrête d'elle-même
+  useEffect(() => {
+    if (!lecture) return;
+    const minuterie = setTimeout(() => onInstant(versTexte(new Date(suivant))), 1000);
+    return () => clearTimeout(minuterie);
+  }, [lecture, suivant]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <div className="frise">
       <div className="frise-boutons">
+        <button title={lecture ? "Arrêter la lecture" : "Faire défiler les changements d'état"} aria-pressed={lecture}
+          disabled={!segments || suivant === undefined} onClick={() => setLecture(!lecture)}>{lecture ? "⏸" : "▶"}</button>
         <button title="Changement d'état précédent" disabled={precedent === undefined} onClick={() => aller(precedent)}>⏮</button>
         <button title="Une heure avant" onClick={() => onInstant(decaler(scenario.instant, -1))}>−1 h</button>
         <input type="datetime-local" aria-label="Date et heure du scénario" value={scenario.instant} onChange={(e) => e.target.value && onInstant(e.target.value)} />

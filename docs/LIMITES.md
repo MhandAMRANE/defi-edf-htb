@@ -33,11 +33,11 @@
   de Git ; il doit être validé et renseigné sur une nouvelle installation. Le jeu de démonstration livré n'utilise aucun nom réel de poste
   ni aucune contrainte d'exploitation réelle. Les données EDF restent hors dépôt.
 
-## Compatibilité des deux modèles
+## Annotations
 
-La nouvelle interface A/B emploie les schémas internes générés et le contrat
-`/visualisation`. Les équipements explicitement décrits dans `HTB_CONFIG` restent
-pris en charge par `POST /simulation` : leur granularité ne peut pas être projetée
-sans correspondance validée sur les jeux de barres générés. Un avertissement le
-signale si de tels équipements sont configurés. Les sources, saisons et annotations
-sont partagées entre les deux contrats.
+Les annotations sont des notes libres : elles ne modifient pas la topologie. Une ligne
+« dégradée » reste comptée en service dans l'analyse N-1 (le prototype ne connaît pas
+les capacités des lignes, il ne peut donc pas réduire son transit admissible). L'auteur
+est un champ déclaratif : sans comptes utilisateurs, il n'est pas authentifié et tout
+utilisateur peut supprimer une note. Une ligne dégradée et critique s'affiche en sarcelle ;
+son caractère critique reste indiqué dans sa fenêtre et sa fiche.

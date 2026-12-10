@@ -17,9 +17,9 @@ Pas de publication, de push ou de modification des documents sources.
 Chaque étape est vérifiée automatiquement avant la suivante ; aucune validation
 humaine intermédiaire n'est nécessaire dans le périmètre demandé.
 
-1. [x] Moteur (`backend/analyse.py`, `backend/situation.py`, configuration) :
+1. [x] Moteur unique (`backend/modele.py`, `backend/moteur.py`, `backend/situation.py`, `config/parametres.json`) :
    multigraphe, chemins, contingences N-1, consignations datées, équipements et
-   secours hebdomadaires/saisonniers. Preuve : `.venv/bin/python -m pytest tests/test_analyse.py tests/test_situation.py`.
+   secours hebdomadaires/saisonniers. Preuve : `.venv/bin/python -m pytest tests/test_moteur.py tests/test_situation.py`.
 2. [x] Persistance et API : huit feuilles, événements et couverture, validation des
    imports, scénarios, transits, SVG/PNG et rapport HTML avec sous-schémas.
    Preuve : `.venv/bin/python -m pytest` avec PostGIS de test isolé.

@@ -2,7 +2,7 @@
 -- "IF NOT EXISTS" : on peut relancer ce fichier sans rien casser.
 -- Il est exécuté automatiquement par ingestion/importer_edf.py.
 
--- Un poste dont la position n'est pas fournie par EDF (ex. LORETO) est placé à la main
+-- Un poste dont la position n'est pas fournie par EDF est placé à la main
 -- (config/postes_complements.json) : on le marque pour l'afficher différemment.
 ALTER TABLE postes ADD COLUMN IF NOT EXISTS position_estimee BOOLEAN NOT NULL DEFAULT FALSE;
 
@@ -73,3 +73,18 @@ LANGUAGE sql STABLE AS $$
       ORDER BY CASE et.etat WHEN 'panne' THEN 0 WHEN 'hors_service' THEN 1 ELSE 2 END, et.debut DESC, et.id DESC LIMIT 1
     ) e ON TRUE ORDER BY l.id;
 $$;
+
+-- Annotations saisies par les utilisateurs : une note sur une ligne ou un poste, éventuellement limitée
+-- dans le temps. Une ligne annotée « dégradée » reste en service (elle compte dans l'analyse N-1) mais
+-- s'affiche dans un style à part. ouvrage = "L:<nom de ligne>" ou "P:<nom de poste>" (stable entre imports).
+CREATE TABLE IF NOT EXISTS annotations (
+    id       SERIAL PRIMARY KEY,
+    ouvrage  TEXT NOT NULL CHECK (ouvrage ~ '^(L|P):.+'),
+    texte    TEXT NOT NULL CHECK (length(texte) BETWEEN 1 AND 1000),
+    degrade  BOOLEAN NOT NULL DEFAULT FALSE CHECK (NOT degrade OR ouvrage LIKE 'L:%'),
+    debut    TIMESTAMP,
+    fin      TIMESTAMP CHECK (fin IS NULL OR debut IS NULL OR fin > debut),
+    auteur   TEXT NOT NULL CHECK (length(auteur) BETWEEN 1 AND 100),
+    cree_le  TIMESTAMP NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS annotations_ouvrage ON annotations (ouvrage);

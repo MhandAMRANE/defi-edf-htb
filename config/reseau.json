@@ -1,7 +1,0 @@
-{
-  "sources": [],
-  "mois_ete": [5, 6, 7, 8, 9, 10],
-  "equipements": [],
-  "annotations": [],
-  "note": "Renseigner les sources et les équipements validés. Sans sources, les résultats décrivent la connectivité au composant principal du réseau complet ; ils ne prouvent pas l'alimentation électrique. Les limites saisonnières sont des hypothèses configurables."
-}

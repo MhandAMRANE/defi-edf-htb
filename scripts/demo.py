@@ -17,7 +17,7 @@ def charger_demo(conn, remplacer=False):
             )
         conn.execute(
             text(
-                "TRUNCATE evenements_previsionnels,couvertures,etats_lignes,imports,transits,contraintes,consommations,reprises,lignes,postes RESTART IDENTITY CASCADE"
+                "TRUNCATE annotations,evenements_previsionnels,couvertures,etats_lignes,imports,transits,contraintes,consommations,reprises,lignes,postes RESTART IDENTITY CASCADE"
             )
         )
     d = json.loads(
@@ -70,6 +70,10 @@ def charger_demo(conn, remplacer=False):
         )
     )
     conn.execute(text("INSERT INTO reprises SELECT id,15,10 FROM postes"))
+    conn.execute(
+        text("""INSERT INTO annotations(ouvrage,texte,degrade,debut,fin,auteur) VALUES
+      ('L:Poste03-Poste04','Annotation fictive : capacité réduite, à surveiller',TRUE,'2027-01-01','2027-02-01','Démonstration')""")
+    )
     return {"postes": len(ids), "lignes": len(d["lignes"])}
 
 

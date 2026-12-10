@@ -1,11 +1,40 @@
 {
-  "sources": ["Poste01"],
-  "mois_ete": [5,6,7,8,9,10],
-  "equipements": [
-    {"id":"TR03","nom":"TR fictif 03","type":"transformateur","poste":"Poste03"},
-    {"id":"DJTR03","nom":"DJ TR fictif 03","type":"disjoncteur_transformateur","poste":"Poste03","transformateur":"TR03"},
-    {"id":"DJL01","nom":"DJ ligne fictif A","type":"disjoncteur_ligne","poste":"Poste01","ligne_id":1},
-    {"id":"JB02","nom":"Jeu de barres fictif 90 kV","type":"jeu_barres","poste":"Poste02"}
-  ],
-  "annotations": [{"ligne_id":4,"texte":"Annotation fictive : capacité à confirmer avant intervention.","degrade":true,"debut":"2027-01-01T00:00","fin":"2027-02-01T00:00"}]
+  "_explication": "Paramètres du jeu de démonstration entièrement fictif (scripts/demo.py). Utiliser avec HTB_CONFIG=config/demo.json.",
+  "alimentation": {
+    "_note": "Postes reliés à une source (centrale, interconnexion). Vide : la référence est le morceau principal du réseau complet ; seule la connectivité est démontrée, pas l'alimentation électrique.",
+    "sources": [
+      "Poste01"
+    ]
+  },
+  "analyse_n1": {
+    "_note": "Ouvrages dont on simule automatiquement la perte (le « 2e défaut »). Types possibles : ligne, disjoncteur_transfo, jeu_de_barres, disjoncteur_couplage. Les autres restent consignables et simulables à la main.",
+    "types_ouvrages": [
+      "ligne",
+      "disjoncteur_transfo"
+    ]
+  },
+  "saisons": {
+    "_note": "Mois où s'appliquent les limites de reprise d'hiver (les autres mois : limites d'été).",
+    "mois_hiver": [
+      11,
+      12,
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "modele_postes": {
+    "_note": "Règles de génération des schémas de postes (schémas types des postes 90 kV).",
+    "nb_lignes_pour_double_jeu_de_barres": 3,
+    "transformateurs_par_poste": 2,
+    "puissances_transformateurs_mva": [
+      20,
+      36,
+      40
+    ]
+  },
+  "postes": {
+    "_note": "Exceptions poste par poste. Exemple : \"Poste10\": {\"jeux_de_barres\": 1, \"transformateurs\": 3}"
+  }
 }

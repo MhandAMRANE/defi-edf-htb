@@ -261,9 +261,7 @@ def score_minimum(
     """Le pire moment du réseau sur une fenêtre, en simulant des lignes coupées en plus."""
     pire = None
     for t in analyse.instants_de_changement(conn, debut, fin):
-        a = analyse.analyser(conn, t, coupees_en_plus)
-        if pire is None or a["score"] < pire["score"]:
-            pire = {**a, "instant": t}
+        pire = analyse.pire(pire, analyse.analyser(conn, t, coupees_en_plus))
     return pire
 
 
@@ -312,7 +310,8 @@ def meilleures_dates(
                 }
             )
         jour += timedelta(days=1)
-    return sorted(candidats, key=lambda c: (-c["score_minimum"], c["debut"]))[:nb]
+    # du plus sûr au moins sûr ; les créneaux hors données (score inconnu) en dernier
+    return sorted(candidats, key=lambda c: (c["score_minimum"] is None, -(c["score_minimum"] or 0), c["debut"]))[:nb]
 
 
 def conflits(conn, debut: datetime, fin: datetime) -> list[dict]:
@@ -320,7 +319,7 @@ def conflits(conn, debut: datetime, fin: datetime) -> list[dict]:
     resultat = []
     for t in analyse.instants_de_changement(conn, debut, fin):
         a = analyse.analyser(conn, t)
-        if a["niveau"] == "vert":
+        if a["niveau"] not in ("orange", "rouge"):
             continue
         chantiers = [
             dict(r._mapping)
@@ -341,41 +340,3 @@ def conflits(conn, debut: datetime, fin: datetime) -> list[dict]:
                 }
             )
     return resultat
-
-
-def resume_semaine(conn, debut: datetime, jours: int = 7) -> dict:
-    """Un résumé en français de la période à venir (sans IA : des phrases construites à partir des chiffres)."""
-    fin = debut + timedelta(days=jours)
-    chantiers = [
-        dict(r._mapping)
-        for r in conn.execute(
-            text("""
-        SELECT l.nom, e.debut, e.fin, e.motif FROM etats_lignes e JOIN lignes l ON l.id = e.ligne_id
-        WHERE e.etat = 'travaux' AND e.debut < :f AND coalesce(e.fin, :f) > :d ORDER BY e.debut"""),
-            {"d": debut, "f": fin},
-        )
-    ]
-    rob = analyse.robustesse(conn, debut, fin)
-    phrases = [
-        f"Du {debut:%d/%m} au {fin:%d/%m} : {len(chantiers)} chantier(s) prévu(s)."
-    ]
-    for c in chantiers[:5]:
-        phrases.append(
-            f"• {c['nom']} : du {c['debut']:%d/%m à %Hh} au {c['fin']:%d/%m à %Hh}"
-            + (f" ({c['motif']})" if c["motif"] else "")
-        )
-    if rob["nb_alertes"]:
-        pire = min(rob["alertes"], key=lambda a: a["score"])
-        phrases.append(
-            f"Point de vigilance : le {pire['instant']:%d/%m à %Hh}, {pire['message'].lower()} "
-            f"(robustesse {pire['score']}/100)."
-        )
-    else:
-        phrases.append("Aucune fragilité du réseau détectée sur la période.")
-    return {
-        "debut": debut,
-        "fin": fin,
-        "texte": "\n".join(phrases),
-        "nb_chantiers": len(chantiers),
-        "nb_alertes": rob["nb_alertes"],
-    }

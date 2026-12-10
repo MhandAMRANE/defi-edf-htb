@@ -4,6 +4,8 @@
 //   ligne en service        gris fin            (épaisseur ∝ transit si la couche « transits » est activée)
 //   ligne critique (N-1)    orange              sa perte couperait des postes
 //   consignée (travaux)     bleu, tirets        fictive : bleu, pointillés ; perte simulée : rouge, pointillés
+//   dégradée (annotation)   sarcelle, tiret-point   reste en service : compte dans l'analyse N-1
+//   annotation              pastille 💬 au milieu de la ligne ou à côté du poste (toujours visible)
 //   poste normal            petit rond blanc
 //   poste menacé (N-1)      rond orange, plus gros
 //   poste sans alimentation rond rouge, encore plus gros
@@ -11,9 +13,10 @@
 //   équipement interne consigné : contour bleu épais
 // En comparaison, ce qui est identique sur l'autre carte est estompé (figure / fond) : seules les différences ressortent.
 import { Fragment, useEffect, useRef } from "react";
-import { CircleMarker, MapContainer, Polyline, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { divIcon } from "leaflet";
+import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { C, LIBELLE_ETAT, mw, type LigneSituation, type PosteSituation, type Selection, type Situation } from "../api";
+import { C, LIBELLE_ETAT, mw, type Annotation, type LigneSituation, type PosteSituation, type Selection, type Situation } from "../api";
 
 export type Vue = { centre: [number, number]; zoom: number };
 
@@ -64,7 +67,7 @@ function positions(l: LigneSituation, postes: Record<string, PosteSituation>): [
 function styleLigne(l: LigneSituation, transits: boolean) {
   const largeur = transits && l.transit_mw !== null ? 1.5 + l.transit_mw / 6 : 2.5;
   switch (l.etat) {
-    case "degrade": return { color: C.orange, weight: Math.max(largeur, 3.5), dashArray: "5 3" };
+    case "degrade": return { color: C.sarcelle, weight: Math.max(largeur, 3.5), dashArray: "10 4 2 4" };
     case "inconnu": return { color: C.gris, weight: 2.5, dashArray: "3 5" };
     case "consigne": return { color: C.bleu, weight: 4, dashArray: "9 6" };
     case "consigne_fictif": return { color: C.bleu, weight: 4, dashArray: "1 7", lineCap: "round" as const };
@@ -83,9 +86,20 @@ function stylePoste(p: PosteSituation) {
   return { rayon: 5, ...contour, fillColor: "#fff" };
 }
 
+// La pastille d'annotation : petite bulle cliquable, toujours visible (contrairement à une info-bulle)
+const BULLE = divIcon({ className: "bulle-annotation", html: "💬", iconSize: [20, 20], iconAnchor: [10, 10] });
+
+function ListeNotes({ notes }: { notes: Annotation[] }) {
+  return (
+    <ul className="notes-popup">
+      {notes.map((a) => <li key={a.id}>{a.degrade && <b>Dégradée · </b>}{a.texte} <i>— {a.auteur}</i></li>)}
+    </ul>
+  );
+}
+
 // Ce qui compte pour la comparaison : une ligne ou un poste « a changé » si son état diffère sur l'autre carte
-const signatureLigne = (l: LigneSituation) => `${l.etat}|${l.critique}`;
-const signaturePoste = (p: PosteSituation) => `${p.statut}|${p.menace}|${p.equipements_indisponibles.join()}`;
+const signatureLigne = (l: LigneSituation) => `${l.etat}|${l.critique}|${l.annotations.map((a) => a.id).join()}`;
+const signaturePoste = (p: PosteSituation) => `${p.statut}|${p.menace}|${p.equipements_indisponibles.join()}|${p.annotations.map((a) => a.id).join()}`;
 
 type Props = {
   situation: Situation;
@@ -134,11 +148,18 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
                 <p>{l.depart} → {l.arrivee}</p>
                 {l.transit_mw !== null && <p>Transit : {mw(l.transit_mw)}</p>}
                 {l.ouverte_par && <p>Ouverte par {l.ouverte_par}</p>}
-                {l.annotation && <p>{l.annotation}</p>}
+                {l.annotations.length > 0 && <ListeNotes notes={l.annotations} />}
                 {l.critique && <p>⚠ Sa perte couperait : {l.postes_menaces.join(", ")}</p>}
                 <p>Le détail de cette ligne est affiché sous la carte.</p>
               </Popup>
             </Polyline>
+            {l.annotations.length > 0 && (
+              <Marker position={[(pos[0][0] + pos[1][0]) / 2, (pos[0][1] + pos[1][1]) / 2]} icon={BULLE} opacity={fond ? 0.3 : 1}
+                title={`${l.nom} : ${l.annotations.length} annotation(s)`} keyboard
+                eventHandlers={{ click: () => onSelection({ type: "ligne", nom: l.nom }) }}>
+                <Popup maxWidth={320}><strong>{l.nom}</strong><ListeNotes notes={l.annotations} /></Popup>
+              </Marker>
+            )}
           </Fragment>
         );
       })}
@@ -159,9 +180,17 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
                 <p>{p.statut === "inconnu" ? "Alimentation inconnue : date hors couverture des données." : p.statut === "sans_alimentation" ? "Poste sans alimentation" : p.menace ? "Poste alimenté, menacé (N-1)" : "Poste alimenté"}</p>
                 {p.equipements_indisponibles.length > 0 && <p>Équipements indisponibles : {p.equipements_indisponibles.join(", ")}</p>}
                 <p>Consommation : {mw(p.secours.conso_mw)} · secours : {mw(p.secours.reprise_mw)}</p>
+                {p.annotations.length > 0 && <ListeNotes notes={p.annotations} />}
                 <p>Le détail de ce poste est affiché sous la carte.</p>
               </Popup>
             </CircleMarker>
+            {p.annotations.length > 0 && (
+              <Marker position={[p.lat, p.lon]} icon={divIcon({ ...BULLE.options, iconAnchor: [-6, 22] })} opacity={fond ? 0.3 : 1}
+                title={`${p.nom} : ${p.annotations.length} annotation(s)`} keyboard
+                eventHandlers={{ click: () => onSelection({ type: "poste", nom: p.nom }) }}>
+                <Popup maxWidth={320}><strong>{p.nom}</strong><ListeNotes notes={p.annotations} /></Popup>
+              </Marker>
+            )}
           </Fragment>
         );
       })}
@@ -177,7 +206,7 @@ export function Legende({ comparaison, couvert }: { comparaison: boolean; couver
       {couvert ? <>
         <span>{trait({ borderColor: C.gris })}En service</span>
         <span>{trait({ borderColor: C.orange })}Critique (N-1)</span>
-        <span>{trait({ borderColor: C.orange, borderTopStyle: "dashed" })}Dégradée</span>
+        <span><svg width="22" height="6" aria-hidden><line x1="0" y1="3" x2="22" y2="3" stroke={C.sarcelle} strokeWidth="3" strokeDasharray="10 4 2 4" /></svg>Dégradée</span>
       </> : <span>{trait({ borderColor: C.gris, borderTopStyle: "dashed" })}État inconnu (hors couverture)</span>}
       <span>{trait({ borderColor: C.bleu, borderTopStyle: "dashed" })}Consignée</span>
       <span>{trait({ borderColor: C.bleu, borderTopStyle: "dotted" })}Fictive</span>
@@ -186,6 +215,7 @@ export function Legende({ comparaison, couvert }: { comparaison: boolean; couver
         <span><b className="rond" style={{ background: C.orange }} />Poste menacé</span>
         <span><b className="rond grand" style={{ background: C.rouge }} />Sans alimentation</span>
       </>}
+      <span><b className="bulle-legende">💬</b>Annotation</span>
       {comparaison && <span className="discret">Estompé = identique sur l'autre carte</span>}
     </div>
   );

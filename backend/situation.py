@@ -1,351 +1,690 @@
-"""Moteur partagé de situations et de contingences, indépendant de HTTP et de PostGIS.
+"""La « situation » du réseau à un instant : ce que l'interface et les rapports affichent.
 
-Les chemins prouvent une connectivité, pas un transit admissible. Les données
-absentes sont signalées ; aucune topologie interne de poste n'est inventée.
+Une situation = l'état réel du réseau à une date (historique 2025 ou prévisionnel 2027, lu dans la base)
+              + des consignations fictives ajoutées par l'utilisateur (simulation)
+              + des pertes d'ouvrages simulées (« et si cet ouvrage tombait ? »).
+
+Ce module fait le lien entre la base de données et le moteur d'analyse (backend/moteur.py).
 """
 
-from copy import deepcopy
-from datetime import datetime
-from math import isfinite
-import networkx as nx
+import math
+from datetime import datetime, timedelta
+
 from sqlalchemy import text
-from commun.configuration import configuration
+
+from backend import annotations as notes, modele, moteur
+from backend.modele import CONSIGNABLES, Topologie
+
+_topologie: Topologie | None = None
+_contraintes: dict[str, list[str]] | None = None
 
 
-def actif(e, instant):
-    debut, fin = e.get("debut"), e.get("fin")
-    return (not debut or datetime.fromisoformat(str(debut)) <= instant) and (
-        not fin or instant < datetime.fromisoformat(str(fin))
-    )
+# ============================================================================ chargement (une seule fois)
+def topologie(conn) -> Topologie:
+    global _topologie
+    params = modele.lire_parametres()
+    if _topologie is None or _topologie.params != params:
+        invalider()
+        _topologie = modele.charger(conn, params)
+    return _topologie
 
 
-def evaluer(donnees, instant, consignations=()):
-    d = deepcopy(donnees)
-    postes = {p["id"]: p for p in d["postes"]}
-    ids = {p["nom"]: p["id"] for p in postes.values()}
-    lignes = {str(l["id"]): l for l in d["lignes"]}
-    equipements = {str(e["id"]): e for e in d.get("equipements", [])}
-    avertissements = list(d.get("hypotheses", []))
-    if not d.get("couvert", True):
-        avertissements.append(
-            "Instant hors couverture des disponibilités : état et risques indéterminés."
-        )
-        for l in lignes.values():
-            l["etat"] = "inconnu"
-    for e in equipements.values():
-        e["etat"] = "en_service"
-        for periode in e.get("periodes", []):
-            if actif(periode, instant):
-                e["etat"] = periode["etat"]
-                e["motif"] = periode.get("motif")
-    for a in d.get("annotations", []):
-        if str(a["ligne_id"]) in lignes and actif(a, instant):
-            l = lignes[str(a["ligne_id"])]
-            l["annotation"] = a["texte"]
-            if a.get("degrade") and l["etat"] == "en_service":
-                l["etat"] = "degrade"
-    for c in consignations:
-        ouvrages = lignes if c["type"] == "ligne" else equipements
-        if str(c["id"]) not in ouvrages:
-            raise ValueError(f"Ouvrage inconnu : {c['type']} {c['id']}")
-        if (
-            c.get("debut")
-            and c.get("fin")
-            and datetime.fromisoformat(str(c["fin"]))
-            <= datetime.fromisoformat(str(c["debut"]))
+def invalider():
+    """À appeler après un import de données ou un changement de paramètres."""
+    global _topologie, _contraintes
+    _topologie, _contraintes = None, None
+
+
+def contraintes(conn) -> dict[str, list[str]]:
+    """Textes de contraintes associés à la consignation de chaque ligne (feuille EDF contraintes_texte)."""
+    global _contraintes
+    if _contraintes is None:
+        _contraintes = {}
+        for r in conn.execute(
+            text("""SELECT l.nom, c.numero, c.texte FROM contraintes c
+                                      JOIN lignes l ON l.id = c.ligne_id ORDER BY l.nom, c.numero""")
         ):
-            raise ValueError("La fin doit être après le début")
-        if actif(c, instant):
-            ouvrages[str(c["id"])].update(
-                etat="travaux",
-                motif=c.get("motif") or "Consignation fictive",
-                simule=True,
-            )
+            _contraintes.setdefault(r.nom, []).append(r.texte)
+    return _contraintes
 
-    sources = {ids[n] for n in d.get("sources", []) if n in ids}
-    if set(d.get("sources", [])) - set(ids):
-        raise ValueError("Source inconnue dans la configuration")
-    reference = nx.MultiGraph()
-    reference.add_nodes_from(postes)
-    for l in lignes.values():
-        reference.add_edge(l["poste_depart_id"], l["poste_arrivee_id"], key=l["id"])
-    mode = "sources" if sources else "connectivite"
-    if not sources:
-        principal = max(nx.connected_components(reference), key=len, default=set())
-        # Ancre stable du réseau complet : jamais le plus grand morceau après coupure.
-        sources = {min(principal)} if principal else set()
-        avertissements.append(
-            "Sources non renseignées : analyse de connectivité uniquement, alimentation non démontrée."
-        )
 
-    def configuration_active(perte=None):
-        g = nx.MultiGraph()
-        g.add_nodes_from(postes)
-        actifs = {
-            k
-            for k, e in equipements.items()
-            if e["etat"] in ("en_service", "degrade") and perte != ("equipement", k)
-        }
-        barres = {
-            ids[e["poste"]]
-            for k, e in equipements.items()
-            if e["type"] == "jeu_barres" and k not in actifs
-        }
-        dj_lignes = {
-            str(e["ligne_id"])
-            for k, e in equipements.items()
-            if e["type"] == "disjoncteur_ligne" and k not in actifs
-        }
-        for k, l in lignes.items():
-            if (
-                l["etat"] in ("en_service", "degrade")
-                and perte != ("ligne", k)
-                and k not in dj_lignes
-                and not barres.intersection(
-                    [l["poste_depart_id"], l["poste_arrivee_id"]]
-                )
-            ):
-                g.add_edge(
-                    l["poste_depart_id"],
-                    l["poste_arrivee_id"],
-                    key=l["id"],
-                    nom=l["nom"],
-                )
-        connectes = set()
-        for source in sources - barres:
-            connectes.update(nx.node_connected_component(g, source))
-        desservis = set(connectes)
-        for p in postes.values():
-            trs = [
-                e
-                for e in equipements.values()
-                if e["type"] == "transformateur" and e["poste"] == p["nom"]
-            ]
-            if trs:
-                disponibles = [
-                    tr
-                    for tr in trs
-                    if str(tr["id"]) in actifs
-                    and not any(
-                        e["type"] == "disjoncteur_transformateur"
-                        and e.get("transformateur") == tr["id"]
-                        and k not in actifs
-                        for k, e in equipements.items()
-                    )
-                ]
-                if not disponibles:
-                    desservis.discard(p["id"])
-        return g, desservis, sources - barres
+def lire_ids(topo: Topologie, texte: str | None) -> list[str]:
+    """'L:Poste10-Poste24,JDB:Poste10:1' -> liste d'ouvrages, en vérifiant qu'ils existent et sont consignables."""
+    ids = [i.strip() for i in (texte or "").split(",") if i.strip()]
+    for i in ids:
+        o = topo.ouvrages.get(i)
+        if o is None or o.type not in CONSIGNABLES:
+            raise ValueError(f"Ouvrage inconnu ou non consignable : {i}")
+    return ids
 
-    g, desservis, sources_actives = configuration_active()
-    chemins = []
-    for p in postes.values():
-        candidats = [
-            nx.shortest_path(g, source, p["id"])
-            for source in sources_actives
-            if nx.has_path(g, source, p["id"])
-        ]
-        chemin = min(candidats, key=len, default=[])
-        chemins.append(
-            {
-                "poste": p["nom"],
-                "alimente": p["id"] in desservis,
-                "postes": [postes[i]["nom"] for i in chemin],
-                "lignes": [min(g[a][b]) for a, b in zip(chemin, chemin[1:])],
-                "mode": mode,
-            }
-        )
-    contingences = []
-    for type_, ouvrages in [("ligne", lignes), ("equipement", equipements)]:
-        for k, o in ouvrages.items():
-            if o["etat"] not in ("en_service", "degrade"):
-                continue
-            _, restant, _ = configuration_active((type_, k))
-            perdus = desservis - restant
-            if perdus:
-                contingences.append(
-                    {
-                        "ouvrage": {"type": type_, "id": k, "nom": o["nom"]},
-                        "postes_perdus": sorted(postes[i]["nom"] for i in perdus),
-                        "description": f"Perte supplémentaire de {o['nom']} : {', '.join(sorted(postes[i]['nom'] for i in perdus))}.",
-                    }
-                )
-    isoles = sorted(p["nom"] for i, p in postes.items() if i not in desservis)
-    risques = sorted({p for c in contingences for p in c["postes_perdus"]})
-    semaine = instant.isocalendar().week
-    saison = (
-        "ete" if instant.month in d.get("mois_ete", [5, 6, 7, 8, 9, 10]) else "hiver"
+
+# ============================================================================ données de la base
+def indisponibilites_reelles(conn, instant: datetime) -> dict[str, dict]:
+    """Les lignes consignées à cet instant d'après l'historique ou le prévisionnel."""
+    lignes = conn.execute(
+        text(
+            "SELECT nom, etat, source, motif, fin FROM etat_reseau(:t) WHERE etat NOT IN ('en_service', 'inconnu', 'degrade')"
+        ),
+        {"t": instant},
     )
-    secours = []
-    for nom in sorted(set(isoles + risques)):
-        p = ids[nom]
-        conso = next(
-            (
-                c["mw"]
-                for c in d.get("consommations", [])
-                if c["poste_id"] == p and c["semaine"] == semaine
+    return {
+        f"L:{r.nom}": {"origine": r.source, "motif": r.motif, "fin": r.fin}
+        for r in lignes
+        if r.etat not in ("en_service", "inconnu", "degrade")
+    }
+
+
+def couverture(conn, instant: datetime) -> dict:
+    """L'instant est-il couvert par les données ? (historique 2025, prévisionnel 2027, sinon rien)"""
+    lignes = list(
+        conn.execute(
+            text("""SELECT source, debut, fin, hypothese FROM couvertures
+        WHERE debut <= :t AND fin > :t
+        ORDER BY CASE source WHEN 'historique' THEN 0 ELSE 1 END, debut"""),
+            {"t": instant},
+        )
+    )
+    if lignes:
+        r = lignes[0]
+        libelle = "historique" if r.source == "historique" else "prévisionnel"
+        return {
+            "source": r.source,
+            "libelle": f"{libelle} {r.debut.year}",
+            "couvert": True,
+            "debut": r.debut,
+            "fin": r.fin,
+            "hypotheses": list(
+                dict.fromkeys(l.hypothese for l in lignes if l.hypothese)
             ),
-            None,
+        }
+    return {
+        "source": None,
+        "couvert": False,
+        "hypotheses": [],
+        "libelle": "Hors couverture des disponibilités : états et risques indéterminés.",
+    }
+
+
+def transits(conn, instant: datetime) -> dict[str, float]:
+    """Transit de chaque ligne (MW) à l'heure de l'instant, quand l'historique le fournit."""
+    return {
+        r.nom: round(r.mw, 1)
+        for r in conn.execute(
+            text("""
+        SELECT l.nom, t.mw FROM transits t JOIN lignes l ON l.id = t.ligne_id
+        WHERE t.instant = date_trunc('hour', CAST(:t AS timestamp))"""),
+            {"t": instant},
         )
-        reprise = next(
-            (
-                r.get("limite_" + saison)
-                for r in d.get("reprises", [])
-                if r["poste_id"] == p
-            ),
-            None,
+    }
+
+
+# ============================================================================ outils
+def etat_ouvrage(i: str, reels: dict, fictifs: list[str], pertes: list[str]) -> str:
+    if i in pertes:
+        return "perte"
+    if i in fictifs:
+        return "consigne_fictif"
+    if i in reels:
+        return "consigne"
+    return "en_service"
+
+
+def cause_ouverture(topo: Topologie, nom: str, hors: frozenset) -> str | None:
+    """Pourquoi une ligne ne transporte plus rien alors qu'elle n'est pas consignée elle-même ?
+    (un de ses disjoncteurs ou le jeu de barres où elle arrive est hors service)"""
+    l = topo.lignes[nom]
+    for p in (l.depart, l.arrivee):
+        poste = topo.postes[p]
+        for o in (poste.disjoncteurs_lignes[nom], poste.lignes[nom]):
+            if o in hors:
+                return o
+    return None
+
+
+def libelle_court(topo: Topologie, i: str) -> str:
+    o = topo.ouvrages[i]
+    return o.ligne if o.type == "ligne" else o.libelle
+
+
+def longueur_km(topo: Topologie, nom: str) -> float:
+    """Longueur à vol d'oiseau entre les deux postes (le tracé réel n'est pas fourni)."""
+    a, b = topo.postes[topo.lignes[nom].depart], topo.postes[topo.lignes[nom].arrivee]
+    la1, lo1, la2, lo2 = map(math.radians, (a.lat, a.lon, b.lat, b.lon))
+    h = (
+        math.sin((la2 - la1) / 2) ** 2
+        + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    )
+    return round(6371 * 2 * math.asin(math.sqrt(h)), 1)
+
+
+def avertissements(topo: Topologie, donnees: dict) -> list[str]:
+    textes = [
+        "Architecture interne des postes générée par hypothèse ; schémas non fournis par EDF."
+    ]
+    if not topo.params.get("alimentation", {}).get("sources"):
+        textes.append(
+            "Sources non renseignées : connectivité à une référence stable du réseau complet ; alimentation électrique non démontrée."
         )
-        conso = conso if conso is not None and isfinite(conso) and conso >= 0 else None
-        reprise = (
-            reprise
-            if reprise is not None and isfinite(reprise) and reprise >= 0
-            else None
-        )
-        deficit = (
-            None
-            if conso is None or reprise is None
-            else round(max(0, conso - reprise), 3)
-        )
-        statut = (
-            "inconnu"
-            if deficit is None
-            else "suffisant"
-            if deficit == 0
-            else "partiel"
-            if reprise > 0
-            else "insuffisant"
-        )
-        secours.append(
+    if not donnees["couvert"]:
+        textes.append(donnees["libelle"])
+    return textes + donnees.get("hypotheses", [])
+
+
+def degradee(annots: list[dict]) -> bool:
+    """Une ligne est « dégradée » si une de ses annotations actives le dit."""
+    return any(a["degrade"] for a in annots)
+
+
+def total_connu(details: list[dict], cle: str) -> float | None:
+    valeurs = [d[cle] for d in details]
+    return None if any(v is None for v in valeurs) else round(sum(valeurs), 1)
+
+
+# ============================================================================ la situation complète
+def situation(conn, instant: datetime, fictifs: list[str], pertes: list[str]) -> dict:
+    topo = topologie(conn)
+    donnees = couverture(conn, instant)
+    reels = indisponibilites_reelles(conn, instant)
+    hors = frozenset(reels) | frozenset(fictifs) | frozenset(pertes)
+    alimentes = (
+        moteur.postes_alimentes(topo, hors) if donnees["couvert"] else frozenset()
+    )
+    nouveaux = moteur.risques_nouveaux(topo, hors) if donnees["couvert"] else {}
+    structurels = moteur.risques_structurels(topo) if donnees["couvert"] else {}
+    semaine, saison = moteur.semaine_et_saison(instant, topo.params)
+    flux = transits(conn, instant)
+    textes = contraintes(conn)
+    reprise = lambda p: moteur.reprise_poste(topo, p, semaine, saison)
+    annots = notes.actives_par_ouvrage(conn, instant)
+
+    # ---- ouvrages indisponibles (réels, fictifs, pertes simulées)
+    indisponibles = []
+    for i in sorted(hors):
+        o = topo.ouvrages[i]
+        r = reels.get(i, {})
+        indisponibles.append(
             {
-                "poste": nom,
-                "semaine": semaine,
-                "saison": saison,
-                "consommation_mw": conso,
-                "capacite_mw": reprise,
-                "deficit_mw": deficit,
-                "statut": statut,
-                "scenario": "Données à compléter pour proposer un secours."
-                if deficit is None
-                else f"Reprise théorique de {min(conso, reprise):g} MW ; déficit {deficit:g} MW à couvrir par un moyen complémentaire à valider.",
+                "id": i,
+                "type": o.type,
+                "libelle": o.libelle,
+                "poste": o.poste,
+                "ligne": o.ligne,
+                "etat": etat_ouvrage(i, reels, fictifs, pertes),
+                "origine": r.get("origine", "simulation"),
+                "motif": r.get("motif"),
+                "fin": r.get("fin"),
+                "contraintes": textes.get(o.ligne, []) if o.type == "ligne" else [],
             }
         )
-    for l in lignes.values():
-        l["connectee"] = g.has_edge(
-            l["poste_depart_id"], l["poste_arrivee_id"], l["id"]
+
+    # ---- lignes : état, transit, criticité
+    menaces_par_ouvrage = {o: sorted(p) for o, p in nouveaux.items()}
+    lignes = []
+    for l in topo.lignes.values():
+        etat = etat_ouvrage(l.ouvrage, reels, fictifs, pertes)
+        cause = cause_ouverture(topo, l.nom, hors) if etat == "en_service" else None
+        if cause:
+            etat = "ouverte"
+        annots_ligne = annots.get(l.ouvrage, [])
+        if etat == "en_service" and degradee(annots_ligne):
+            etat = "degrade"
+        if not donnees["couvert"]:
+            etat, cause = "inconnu", None
+        lignes.append(
+            {
+                "id": l.id_db,
+                "ouvrage": l.ouvrage,
+                "nom": l.nom,
+                "depart": l.depart,
+                "arrivee": l.arrivee,
+                "etat": etat,
+                "ouverte_par": cause,
+                "transit_mw": flux.get(l.nom)
+                if etat in ("en_service", "degrade")
+                else None,
+                "annotations": annots_ligne,
+                "critique": l.ouvrage in nouveaux,
+                "postes_menaces": menaces_par_ouvrage.get(l.ouvrage, []),
+                "fragile_par_construction": l.ouvrage in structurels,
+            }
         )
-        if not l["connectee"] and l["etat"] in ("en_service", "degrade"):
-            l["etat"] = "hors_service"
-            l["motif"] = "Déconnexion par un équipement indisponible"
-        l["contraintes"] = [
-            c["texte"] for c in d.get("contraintes", []) if c["ligne_id"] == l["id"]
-        ]
-        l["contraintes_actives"] = (
-            l["contraintes"] if l["etat"] not in ("en_service", "inconnu") else []
+
+    # ---- postes : alimentation, menace N-1, secours
+    menaces = set().union(*nouveaux.values()) if nouveaux else set()
+    fragiles = set().union(*structurels.values()) if structurels else set()
+    postes = []
+    for p in topo.postes.values():
+        internes = [i for i in hors if topo.ouvrages[i].poste == p.nom]
+        statut = (
+            ("alimente" if p.nom in alimentes else "sans_alimentation")
+            if donnees["couvert"]
+            else "inconnu"
         )
-        l["transit_mw"] = next(
-            (t["mw"] for t in d.get("transits", []) if t["ligne_id"] == l["id"]), None
+        postes.append(
+            {
+                "nom": p.nom,
+                "lat": p.lat,
+                "lon": p.lon,
+                "statut": statut,
+                "menace": statut == "alimente" and p.nom in menaces,
+                "fragile_par_construction": p.nom in fragiles,
+                "equipements_indisponibles": sorted(internes),
+                "annotations": annots.get(f"P:{p.nom}", []),
+                "secours": reprise(p.nom),
+            }
         )
-        l["connectee"] = g.has_edge(
-            l["poste_depart_id"], l["poste_arrivee_id"], l["id"]
+
+    # ---- alertes : postes déjà coupés, puis risques N-1 créés par la situation
+    coupes = [reprise(p["nom"]) for p in postes if p["statut"] == "sans_alimentation"]
+    risques = []
+    for o, perdus in nouveaux.items():
+        detail = [reprise(p) for p in sorted(perdus)]
+        risques.append(
+            {
+                "ouvrage": o,
+                "libelle": topo.ouvrages[o].libelle,
+                "court": libelle_court(topo, o),
+                "type": topo.ouvrages[o].type,
+                "postes": detail,
+                "nb_postes": len(detail),
+                "conso_mw": total_connu(detail, "conso_mw"),
+                "deficit_mw": total_connu(detail, "deficit_mw"),
+            }
         )
-    niveau = "rouge" if isoles else "orange" if risques else "vert"
-    message = f"{len(isoles)} poste(s) isolé(s), {len(risques)} poste(s) exposé(s) à une perte supplémentaire."
-    if not d.get("couvert", True):
-        niveau, message = "orange", avertissements[0]
-        isoles, risques, contingences, secours, chemins = [], [], [], [], []
+    risques.sort(
+        key=lambda r: (
+            -(r["deficit_mw"] or 0),
+            r["deficit_mw"] is not None,
+            -r["nb_postes"],
+            r["ouvrage"],
+        )
+    )
+
+    deficits = [r["deficit_mw"] for r in risques] + [c["deficit_mw"] for c in coupes]
+    deficit_max = None if any(d is None for d in deficits) else max(deficits + [0])
+
+    kpis = {
+        "ouvrages_indisponibles": len(hors),
+        "postes_sans_alimentation": len(coupes) if donnees["couvert"] else None,
+        "postes_menaces": len(menaces - (set(topo.postes) - alimentes))
+        if donnees["couvert"]
+        else None,
+        "deficit_max_mw": deficit_max if donnees["couvert"] else None,
+        "ouvrages_critiques": len(risques) if donnees["couvert"] else None,
+    }
+    textes_qualite = avertissements(topo, donnees)
+    if any(d is None for d in deficits):
+        textes_qualite.append(
+            "Consommations ou capacités de reprise incomplètes : le déficit de secours n'est pas entièrement déterminé."
+        )
+    resume = (
+        message(topo, kpis, coupes, risques)
+        if donnees["couvert"]
+        else {
+            "niveau": "orange",
+            "situation": donnees["libelle"],
+            "probleme": "L'état des lignes, l'alimentation et les risques ne peuvent pas être déterminés.",
+            "action": "Choisir une date couverte ou importer des données de disponibilité.",
+        }
+    )
     return {
         "instant": instant,
-        "simulation": bool(consignations),
-        "consignations": list(consignations),
-        "postes": list(postes.values()),
-        "lignes": list(lignes.values()),
-        "equipements": list(equipements.values()),
-        "analyse": {
-            "niveau": niveau,
-            "score": 0
-            if isoles or not d.get("couvert", True)
-            else 75
-            if risques
-            else 100,
-            "message": message,
-            "postes_isoles": isoles,
-            "postes_a_risque": risques,
-            "contingences": contingences,
-            "lignes_critiques": [
-                {
-                    "ligne_id": int(c["ouvrage"]["id"]),
-                    "nom": c["ouvrage"]["nom"],
-                    "postes_qui_seraient_coupes": c["postes_perdus"],
-                }
-                for c in contingences
-                if c["ouvrage"]["type"] == "ligne"
-            ],
-            "conclusion": "indeterminee" if not d.get("couvert", True) else mode,
-        },
-        "chemins": chemins,
-        "secours": secours,
-        "avertissements": avertissements,
-        "couvert": d.get("couvert", True),
         "semaine": semaine,
         "saison": saison,
-        "limites": [
-            "Analyse topologique sans calcul de flux, de tension ou de protection.",
-            "Les capacités de reprise sont des plafonds par poste ; leur disponibilité simultanée reste à valider.",
-            "Sous-schémas de connectivité ; topologie interne limitée aux équipements configurés.",
-        ],
-    }
-
-
-def charger(conn, instant):
-    def lire(sql, params=None):
-        return [dict(r._mapping) for r in conn.execute(text(sql), params or {})]
-
-    cfg = configuration()
-    postes = lire(
-        "SELECT id, nom, tension_kv, ST_X(position) AS longitude, ST_Y(position) AS latitude FROM postes ORDER BY id"
-    )
-    lignes = lire(
-        """SELECT l.id,l.nom,l.tension_kv,l.poste_depart_id,l.poste_arrivee_id,e.etat,e.motif,e.source,e.fin
-                     FROM lignes l JOIN etat_reseau(:t) e ON e.ligne_id=l.id ORDER BY l.id""",
-        {"t": instant},
-    )
-    for e in cfg["equipements"]:
-        if e["poste"] not in {p["nom"] for p in postes}:
-            raise ValueError(f"Poste inconnu pour l'équipement {e['id']}")
-        if e["type"] == "disjoncteur_ligne" and e.get("ligne_id") not in {
-            l["id"] for l in lignes
-        }:
-            raise ValueError(f"Ligne inconnue pour l'équipement {e['id']}")
-    couvert = conn.execute(
-        text("SELECT EXISTS(SELECT 1 FROM couvertures WHERE debut<=:t AND fin>:t)"),
-        {"t": instant},
-    ).scalar()
-    return {
-        **cfg,
-        "postes": postes,
+        "donnees": donnees,
+        "avertissements": textes_qualite,
+        "conclusion": (
+            "sources"
+            if topo.params.get("alimentation", {}).get("sources")
+            else "connectivite"
+        )
+        if donnees["couvert"]
+        else "indeterminee",
+        "fictifs": fictifs,
+        "pertes": pertes,
+        "kpis": kpis,
+        "message": resume,
+        "indisponibles": indisponibles,
         "lignes": lignes,
-        "couvert": couvert,
-        "hypotheses": [
-            r["hypothese"]
-            for r in lire(
-                "SELECT DISTINCT hypothese FROM couvertures WHERE debut<=:t AND fin>:t AND hypothese IS NOT NULL",
-                {"t": instant},
-            )
-        ],
-        "consommations": lire(
-            "SELECT * FROM consommations WHERE semaine=:s",
-            {"s": instant.isocalendar().week},
-        ),
-        "reprises": lire("SELECT * FROM reprises"),
-        "contraintes": lire(
-            "SELECT ligne_id, numero, texte FROM contraintes ORDER BY numero"
-        ),
-        "transits": lire(
-            "SELECT ligne_id,mw,instant FROM transits WHERE instant=date_trunc('hour',CAST(:t AS timestamp))",
-            {"t": instant},
-        ),
+        "postes": postes,
+        "coupes": coupes,
+        "risques": risques,
+        "risques_structurels": len(structurels),
+        "annotations": [{**a} for liste in annots.values() for a in liste],
     }
 
 
-def calculer(conn, instant, consignations=()):
-    return evaluer(charger(conn, instant), instant, consignations)
+def message(
+    topo: Topologie, kpis: dict, coupes: list[dict], risques: list[dict]
+) -> dict:
+    """Le résumé en trois temps (data storytelling) : la situation, le problème, l'action."""
+    n = kpis["ouvrages_indisponibles"]
+    situation_ = (
+        f"{n} ouvrage{'s' if n > 1 else ''} indisponible{'s' if n > 1 else ''}."
+        if n
+        else "Tous les ouvrages sont en service."
+    )
+    if coupes:
+        noms = ", ".join(c["poste"] for c in coupes)
+        deficit = total_connu(coupes, "deficit_mw")
+        probleme = f"{len(coupes)} poste(s) sans alimentation : {noms}."
+        action = (
+            "Secours inconnu ou incomplet : compléter les consommations et capacités de reprise."
+            if deficit is None
+            else f"Mobiliser les secours : déficit de reprise de {deficit:.1f} MW."
+            if deficit
+            else "Les secours couvrent la consommation de ces postes."
+        )
+        return {
+            "niveau": "rouge",
+            "situation": situation_,
+            "probleme": probleme,
+            "action": action,
+        }
+    if risques:
+        r = risques[0]
+        probleme = (
+            f"Si {r['court']} tombe, {r['nb_postes']} poste(s) perdent leur alimentation"
+            + (
+                " (secours inconnu ou incomplet)."
+                if r["deficit_mw"] is None
+                else f" (déficit de secours {r['deficit_mw']:.1f} MW)."
+                if r["deficit_mw"]
+                else " (reprise théorique suffisante)."
+            )
+        )
+        if len(risques) > 1:
+            probleme += f" {len(risques) - 1} autre(s) ouvrage(s) critique(s)."
+        action = f"Ne rien consigner de plus sur {r['court']} et préparer la reprise des postes concernés."
+        return {
+            "niveau": "orange" if not r["deficit_mw"] else "rouge",
+            "situation": situation_,
+            "probleme": probleme,
+            "action": action,
+        }
+    return {
+        "niveau": "vert",
+        "situation": situation_,
+        "probleme": "Aucun nouveau risque N-1 détecté dans le modèle ; les fragilités structurelles restent à examiner.",
+        "action": "Interpréter ce résultat avec les hypothèses du modèle et les données de secours.",
+    }
+
+
+# ============================================================================ détails (panneau du bas)
+def detail_poste(
+    conn, nom: str, instant: datetime, fictifs: list[str], pertes: list[str]
+) -> dict:
+    topo = topologie(conn)
+    if nom not in topo.postes:
+        raise KeyError(nom)
+    p = topo.postes[nom]
+    donnees = couverture(conn, instant)
+    couvert = donnees["couvert"]
+    reels = indisponibilites_reelles(conn, instant)
+    hors = frozenset(reels) | frozenset(fictifs) | frozenset(pertes)
+    sous_tension = moteur.jdb_sous_tension(topo, moteur.graphe(topo, hors))
+    semaine, saison = moteur.semaine_et_saison(instant, topo.params)
+    etat = lambda i: etat_ouvrage(i, reels, fictifs, pertes) if couvert else "inconnu"
+    situ_lignes = {
+        l["nom"]: l["etat"] if couvert else "inconnu"
+        for l in situation_lignes(topo, reels, fictifs, pertes, hors, notes.actives_par_ouvrage(conn, instant))
+    }
+
+    schema = {
+        "jeux_de_barres": [
+            {
+                "id": j,
+                "libelle": topo.ouvrages[j].libelle,
+                "etat": etat(j),
+                "sous_tension": j in sous_tension if couvert else None,
+            }
+            for j in p.jeux_de_barres
+        ],
+        "couplage": {"id": p.couplage, "etat": etat(p.couplage)}
+        if p.couplage
+        else None,
+        "departs": [
+            {
+                "ligne": l,
+                "vers": topo.lignes[l].arrivee
+                if topo.lignes[l].depart == nom
+                else topo.lignes[l].depart,
+                "jeu_de_barres": j,
+                "disjoncteur": {
+                    "id": p.disjoncteurs_lignes[l],
+                    "etat": etat(p.disjoncteurs_lignes[l]),
+                },
+                "etat_ligne": situ_lignes[l],
+            }
+            for l, j in p.lignes.items()
+        ],
+        "transformateurs": [
+            {
+                "id": t.id,
+                "puissance_mva": t.puissance_mva,
+                "jeu_de_barres": t.jeu_de_barres,
+                "disjoncteur": {"id": t.disjoncteur, "etat": etat(t.disjoncteur)},
+                "en_service": t.id not in hors
+                and t.disjoncteur not in hors
+                and t.jeu_de_barres in sous_tension
+                if couvert
+                else None,
+            }
+            for t in p.transformateurs
+        ],
+    }
+
+    tous = moteur.analyse_n1(topo, hors) if couvert else {}
+    structurels = moteur.risques_structurels(topo) if couvert else {}
+    menaces = [
+        {
+            "ouvrage": o,
+            "libelle": topo.ouvrages[o].libelle,
+            "court": libelle_court(topo, o),
+            "nouveau": nom not in structurels.get(o, frozenset()),
+        }
+        for o, perdus in tous.items()
+        if nom in perdus
+    ]
+    return {
+        "nom": nom,
+        "couvert": couvert,
+        "avertissements": avertissements(topo, donnees),
+        "alimente": nom in moteur.postes_alimentes(topo, hors) if couvert else None,
+        "semaine": semaine,
+        "saison": saison,
+        "reprise": moteur.reprise_poste(topo, nom, semaine, saison),
+        "consommation_annuelle": [
+            {"semaine": s, "mw": round(v, 1)} for s, v in sorted(p.conso.items())
+        ],
+        "limites_reprise": p.reprise,
+        "chemins": moteur.chemins(topo, hors, nom)
+        if couvert
+        else {"nombre": None, "chemins": []},
+        "menaces": menaces,
+        "schema": schema,
+        "annotations": notes.lister(conn, f"P:{nom}", instant),
+        "hypothese": "Schéma interne généré (règles de config/parametres.json), non fourni par EDF.",
+    }
+
+
+def situation_lignes(topo, reels, fictifs, pertes, hors, annots: dict) -> list[dict]:
+    res = []
+    for l in topo.lignes.values():
+        etat = etat_ouvrage(l.ouvrage, reels, fictifs, pertes)
+        if etat == "en_service" and cause_ouverture(topo, l.nom, hors):
+            etat = "ouverte"
+        if etat == "en_service" and degradee(annots.get(l.ouvrage, [])):
+            etat = "degrade"
+        res.append({"nom": l.nom, "etat": etat})
+    return res
+
+
+def detail_ligne(
+    conn, nom: str, instant: datetime, fictifs: list[str], pertes: list[str]
+) -> dict:
+    topo = topologie(conn)
+    if nom not in topo.lignes:
+        raise KeyError(nom)
+    l = topo.lignes[nom]
+    donnees = couverture(conn, instant)
+    couvert = donnees["couvert"]
+    reels = indisponibilites_reelles(conn, instant)
+    hors = frozenset(reels) | frozenset(fictifs) | frozenset(pertes)
+    annots = notes.actives_par_ouvrage(conn, instant)
+    etat = next(
+        x["etat"]
+        for x in situation_lignes(topo, reels, fictifs, pertes, hors, annots)
+        if x["nom"] == nom
+    )
+    semaine, saison = moteur.semaine_et_saison(instant, topo.params)
+
+    # Conséquence si la ligne tombait (ou, si elle est déjà hors service, ce qu'elle coupe déjà)
+    if not couvert:
+        perdus = frozenset()
+    elif (
+        l.ouvrage in hors
+    ):  # déjà hors service : les postes qu'elle coupe en ce moment (qu'elle seule réalimenterait)
+        perdus = moteur.postes_alimentes(
+            topo, hors - {l.ouvrage}
+        ) - moteur.postes_alimentes(topo, hors)
+    else:
+        perdus = moteur.analyse_n1(topo, hors).get(l.ouvrage, frozenset())
+    nouveaux = (
+        perdus - moteur.risques_structurels(topo).get(l.ouvrage, frozenset())
+        if couvert
+        else frozenset()
+    )
+    if not couvert:
+        etat = "inconnu"
+
+    debut, fin = instant - timedelta(hours=72), instant + timedelta(hours=72)
+    courbe = [
+        {"instant": r.instant, "mw": round(r.mw, 1)}
+        for r in conn.execute(
+            text("""
+        SELECT t.instant, t.mw FROM transits t WHERE t.ligne_id = :id AND t.instant BETWEEN :d AND :f
+        ORDER BY t.instant"""),
+            {"id": l.id_db, "d": debut, "f": fin},
+        )
+    ]
+    periodes = [
+        dict(r._mapping)
+        for r in conn.execute(
+            text("""
+        SELECT debut, fin, source, motif FROM etats_lignes WHERE ligne_id = :id ORDER BY debut"""),
+            {"id": l.id_db},
+        )
+    ]
+    precedente = next(
+        (p for p in reversed(periodes) if p["fin"] and p["fin"] <= instant), None
+    )
+    en_cours = next(
+        (
+            p
+            for p in periodes
+            if p["debut"] <= instant and (p["fin"] is None or p["fin"] > instant)
+        ),
+        None,
+    )
+    suivante = next((p for p in periodes if p["debut"] > instant), None)
+    return {
+        "id": l.id_db,
+        "nom": nom,
+        "couvert": couvert,
+        "avertissements": avertissements(topo, donnees),
+        "ouvrage": l.ouvrage,
+        "depart": l.depart,
+        "arrivee": l.arrivee,
+        "etat": etat,
+        "annotations": notes.lister(conn, l.ouvrage, instant),
+        "ouverte_par": cause_ouverture(topo, nom, hors) if couvert else None,
+        "longueur_km": longueur_km(topo, nom),
+        "transit_mw": transits(conn, instant).get(nom)
+        if etat in ("en_service", "degrade")
+        else None,
+        "courbe_transit": courbe,
+        "contraintes": contraintes(conn).get(nom, []),
+        "si_perte": {
+            "postes": [
+                moteur.reprise_poste(topo, p, semaine, saison) for p in sorted(perdus)
+            ],
+            "nouveau": bool(nouveaux) if couvert else None,
+        },
+        "consignations": {
+            "precedente": precedente,
+            "en_cours": en_cours,
+            "suivante": suivante,
+            "nombre_total": len(periodes),
+        },
+    }
+
+
+# ============================================================================ frise des risques
+def frise(
+    conn, debut: datetime, fin: datetime, fictifs: list[str], pertes: list[str]
+) -> list[dict]:
+    """Le niveau de risque du réseau tout au long d'une période, par segments où la configuration ne change pas.
+    Sert à colorer la barre du temps : on voit d'un coup d'œil les périodes où les travaux fragilisent le réseau."""
+    topo = topologie(conn)
+    periodes = [
+        (r.nom, r.debut, r.fin)
+        for r in conn.execute(
+            text("""
+        SELECT l.nom, e.debut, e.fin FROM etats_lignes e JOIN lignes l ON l.id = e.ligne_id
+        WHERE e.etat NOT IN ('en_service', 'inconnu', 'degrade') AND e.debut < :f AND coalesce(e.fin, :f) > :d"""),
+            {"d": debut, "f": fin},
+        )
+    ]
+    bornes = [
+        t
+        for r in conn.execute(
+            text("SELECT debut, fin FROM couvertures WHERE debut < :f AND fin > :d"),
+            {"d": debut, "f": fin},
+        )
+        for t in (r.debut, r.fin)
+        if debut < t < fin
+    ]
+    instants = sorted(
+        {debut}
+        | set(bornes)
+        | {t for _, d, f in periodes for t in (d, f) if t and debut < t < fin}
+    )
+    simules = frozenset(fictifs) | frozenset(pertes)
+    segments = []
+    for k, t in enumerate(instants):
+        couvert = couverture(conn, t)["couvert"]
+        hors = frozenset(indisponibilites_reelles(conn, t)) | simules
+        alim = moteur.postes_alimentes(topo, hors) if couvert else frozenset()
+        nouveaux = moteur.risques_nouveaux(topo, hors) if couvert else {}
+        menaces = (set().union(*nouveaux.values()) if nouveaux else set()) & alim
+        coupes = len(topo.postes) - len(alim) if couvert else None
+        niveau = (
+            ("rouge" if coupes else ("orange" if menaces else "vert"))
+            if couvert
+            else "orange"
+        )
+        seg = {
+            "debut": t,
+            "fin": instants[k + 1] if k + 1 < len(instants) else fin,
+            "niveau": niveau,
+            "couvert": couvert,
+            "indisponibles": len(hors),
+            "postes_sans_alimentation": coupes,
+            "postes_menaces": len(menaces) if couvert else None,
+        }
+        precedent = segments[-1] if segments else None
+        if precedent and all(
+            precedent[c] == seg[c]
+            for c in (
+                "couvert",
+                "niveau",
+                "indisponibles",
+                "postes_sans_alimentation",
+                "postes_menaces",
+            )
+        ):
+            precedent["fin"] = seg["fin"]
+        else:
+            segments.append(seg)
+    return segments

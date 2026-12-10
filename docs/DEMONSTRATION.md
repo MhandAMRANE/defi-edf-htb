@@ -1,7 +1,7 @@
 # Démonstration fonctionnelle — cinq minutes
 
 Préparation : charger `python -m scripts.demo` sur une base vide et lancer l'API
-avec `HTB_CONFIG=config/demo.json`. Ouvrir `/app/`. Toutes les données présentées
+avec `HTB_CONFIG=config/demo.json`. Ouvrir `/app/`. En janvier 2027, la ligne Poste03-Poste04 porte une annotation fictive « dégradée » (sarcelle, bulle 💬) ; ajouter une note depuis une fiche la fait apparaître aussitôt sur la carte. Toutes les données présentées
 sont fictives. Garder les documents d'origine hors du dépôt.
 
 | Temps | Action | Résultat à montrer |

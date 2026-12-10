@@ -44,3 +44,16 @@ comparaison A/B, simulation partageable et téléchargement Word vérifiés.
 Les écrans initiaux sont rétablis par chargement différé sous `/outils`.
 
 Fiche initiale vérifiée dans le navigateur : disponibilité mensuelle, historique complet, simulation datée et meilleures dates accessibles sous `/outils/ligne/1`.
+
+## Unification (décembre 2026)
+
+Les deux moteurs ont été fusionnés : il n'en reste qu'un (`backend/moteur.py`, via
+`backend/situation.py`), utilisé par la carte, le planning (`backend/analyse.py`) et les rapports.
+L'ancien moteur, `backend/rapports.py`, les écrans `/outils` et les adresses `/etat`,
+`/comparaison`, `/analyse`, `/robustesse`, `/chemin`, `/evenements`, `/lignes`, `/statistiques`,
+`/resume`, `POST /simulation`, `POST /export/rapport` et `/postes/{id}/schema` ont été retirés.
+L'adresse de l'écran principal s'appelle désormais `/situation`. Les fonctions utiles des
+outils ont été reprises dans la vue Réseau : lecture automatique (▶ de la frise),
+disponibilité mensuelle, simulation de chantier et meilleures dates (fiche ligne).
+La configuration tient dans un seul fichier, `config/parametres.json` ; les annotations
+sont saisies dans l'interface et stockées en base (table `annotations`).

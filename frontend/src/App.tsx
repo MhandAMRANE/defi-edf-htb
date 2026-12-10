@@ -1,11 +1,8 @@
 // Le squelette du site : l'en-tête avec le menu, puis l'écran choisi selon l'adresse.
-import { lazy, Suspense } from "react";
 import { NavLink, Route, Routes } from "react-router-dom";
 import EspaceReseau from "./pages/EspaceReseau";
 import Importer from "./pages/Importer";
 import "./App.css";
-
-const Outils = lazy(() => import("./outils/Outils"));
 
 export default function App() {
   return (
@@ -18,7 +15,6 @@ export default function App() {
           <nav>
             <NavLink to="/" end>Réseau</NavLink>
             <NavLink to="/importer">Planning des travaux</NavLink>
-            <NavLink to="/outils">Outils initiaux</NavLink>
           </nav>
         </div>
       </header>
@@ -26,7 +22,6 @@ export default function App() {
         <Routes>
           <Route path="/" element={<EspaceReseau />} />
           <Route path="/importer" element={<Importer />} />
-          <Route path="/outils/*" element={<Suspense fallback={<p role="status">Chargement des outils…</p>}><Outils /></Suspense>} />
         </Routes>
       </div>
     </>

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 export const API = (import.meta.env.VITE_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 
 // ---------- Appels à l'API ----------
-// get("/visualisation", { instant }) -> appelle l'API avec le scénario choisi.
+// get("/situation", { instant }) -> appelle l'API avec le scénario choisi.
 export async function get<T>(chemin: string, params: Record<string, string | number> = {}, signal?: AbortSignal): Promise<T> {
   const query = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
   let reponse: Response;
@@ -17,6 +17,37 @@ export async function get<T>(chemin: string, params: Record<string, string | num
   }
   if (!reponse.ok) throw new Error(await erreurAPI(reponse));
   return reponse.json();
+}
+
+// Envoi (POST / DELETE) : création ou suppression d'une annotation, simulation d'un chantier…
+export async function envoyer<T>(methode: "POST" | "DELETE", chemin: string, corps?: unknown): Promise<T | null> {
+  let reponse: Response;
+  try {
+    reponse = await fetch(`${API}${chemin}`, {
+      method: methode, headers: corps ? { "Content-Type": "application/json" } : undefined,
+      body: corps ? JSON.stringify(corps) : undefined,
+    });
+  } catch {
+    throw new Error("L’API est injoignable. Vérifiez que le serveur est démarré, puis réessayez.");
+  }
+  if (!reponse.ok) throw new Error(await erreurAPI(reponse));
+  return reponse.status === 204 ? null : reponse.json();
+}
+
+// Quand une donnée change (annotation ajoutée…), tous les écrans rechargent ce qu'ils affichent.
+let revision = 0;
+export function rafraichir() {
+  revision += 1;
+  window.dispatchEvent(new Event("htb-donnees"));
+}
+function useRevision(): number {
+  const [r, setR] = useState(revision);
+  useEffect(() => {
+    const maj = () => setR(revision);
+    window.addEventListener("htb-donnees", maj);
+    return () => window.removeEventListener("htb-donnees", maj);
+  }, []);
+  return r;
 }
 
 export async function erreurAPI(reponse: Response): Promise<string> {
@@ -31,7 +62,8 @@ export async function erreurAPI(reponse: Response): Promise<string> {
 // Une réponse n'est rendue que pour les paramètres qui l'ont produite.
 // Cela masque immédiatement l'ancien scénario et annule les requêtes devenues inutiles.
 export function useChargement<T>(chemin: string, params: Record<string, string | number> | null) {
-  const cle = params === null ? "" : JSON.stringify([chemin, params]);
+  const rev = useRevision();
+  const cle = params === null ? "" : JSON.stringify([chemin, params, rev]);
   const [resultat, setResultat] = useState<{ cle: string; signal: AbortSignal; donnees: T | null; erreur: string } | null>(null);
   useEffect(() => {
     if (!cle) return;
@@ -62,7 +94,12 @@ export function lienExport(chemin: string, s: Scenario, extra: Record<string, st
   return `${API}${chemin}?${new URLSearchParams({ ...parametres(s), ...extra })}`;
 }
 
-// ---------- La forme des données renvoyées par /visualisation ----------
+// ---------- La forme des données renvoyées par /situation ----------
+// Une note d'utilisateur sur une ligne ("L:<nom>") ou un poste ("P:<nom>") ; « degrade » : ligne dégradée.
+export type Annotation = {
+  id: number; ouvrage: string; texte: string; degrade: boolean; debut: string | null; fin: string | null;
+  auteur: string; cree_le: string; active?: boolean;
+};
 export type EtatOuvrage = "en_service" | "consigne" | "consigne_fictif" | "perte" | "ouverte" | "inconnu" | "degrade";
 export type Secours = {
   poste: string; conso_mw: number | null; reprise_mw: number | null; deficit_mw: number | null;
@@ -72,11 +109,11 @@ export type LigneSituation = {
   id: number; ouvrage: string; nom: string; depart: string; arrivee: string; etat: EtatOuvrage;
   ouverte_par: string | null; transit_mw: number | null; critique: boolean; postes_menaces: string[];
   fragile_par_construction: boolean;
-  annotation: string | null;
+  annotations: Annotation[];
 };
 export type PosteSituation = {
   nom: string; lat: number; lon: number; statut: "alimente" | "sans_alimentation" | "inconnu"; menace: boolean;
-  fragile_par_construction: boolean; equipements_indisponibles: string[]; secours: Secours;
+  fragile_par_construction: boolean; equipements_indisponibles: string[]; annotations: Annotation[]; secours: Secours;
 };
 export type Indisponible = {
   id: string; type: string; libelle: string; poste: string | null; ligne: string | null; etat: EtatOuvrage;
@@ -95,6 +132,7 @@ export type Situation = {
   kpis: { ouvrages_indisponibles: number; postes_sans_alimentation: number | null; postes_menaces: number | null; deficit_max_mw: number | null; ouvrages_critiques: number | null };
   message: { niveau: Niveau; situation: string; probleme: string; action: string };
   indisponibles: Indisponible[]; lignes: LigneSituation[]; postes: PosteSituation[]; coupes: Secours[]; risques: Risque[];
+  annotations: Annotation[];
 };
 
 export type Segment = { debut: string; fin: string; niveau: Niveau; couvert?: boolean; indisponibles: number; postes_sans_alimentation: number | null; postes_menaces: number | null };
@@ -112,12 +150,13 @@ export type DetailPoste = {
     departs: { ligne: string; vers: string; jeu_de_barres: string; disjoncteur: { id: string; etat: EtatOuvrage }; etat_ligne: EtatOuvrage }[];
     transformateurs: { id: string; puissance_mva: number; jeu_de_barres: string; disjoncteur: { id: string; etat: EtatOuvrage }; en_service: boolean | null }[];
   };
+  annotations: Annotation[];
   hypothese: string;
 };
 export type Periode_ = { debut: string; fin: string | null; source: string; motif: string | null };
 export type DetailLigne = {
-  nom: string; ouvrage: string; depart: string; arrivee: string; couvert: boolean; etat: EtatOuvrage; ouverte_par: string | null;
-  avertissements: string[]; annotation: string | null;
+  id: number; nom: string; ouvrage: string; depart: string; arrivee: string; couvert: boolean; etat: EtatOuvrage; ouverte_par: string | null;
+  avertissements: string[]; annotations: Annotation[];
   longueur_km: number; transit_mw: number | null; courbe_transit: { instant: string; mw: number }[]; contraintes: string[];
   si_perte: { postes: Secours[]; nouveau: boolean | null };
   consignations: { precedente: Periode_ | null; en_cours: Periode_ | null; suivante: Periode_ | null; nombre_total: number };
@@ -128,7 +167,7 @@ export type Selection = { type: "poste" | "ligne"; nom: string } | null;
 
 // Charge la situation d'un scénario (et la recharge quand il change)
 export function useSituation(s: Scenario | null): { situation: Situation | null; erreur: string } {
-  const { donnees: situation, erreur } = useChargement<Situation>("/visualisation", s ? parametres(s) : null);
+  const { donnees: situation, erreur } = useChargement<Situation>("/situation", s ? parametres(s) : null);
   return { situation, erreur };
 }
 
@@ -136,12 +175,15 @@ export function useSituation(s: Scenario | null): { situation: Situation | null;
 export const C = {
   encre: "#2B2B2A", texte: "#5F5E5A", gris: "#A3A39E", grisClair: "#E4E4E0",
   bleu: "#1F5FBF", orange: "#D9822B", rouge: "#C62828",
+  // dégradé : une teinte à part (sarcelle), pour ne pas se confondre avec l'orange des alertes N-1.
+  // Palette vérifiée (lisibilité et daltonisme) avec scripts/validate_palette.js de la méthode dataviz.
+  sarcelle: "#00908A",
 };
 export const LIBELLE_ETAT: Record<EtatOuvrage, string> = {
   en_service: "En service", consigne: "Consigné (travaux)", consigne_fictif: "Consignation fictive",
   perte: "Perte simulée", ouverte: "Ouverte (disjoncteur ou jeu de barres)",
   inconnu: "État inconnu (hors couverture)",
-  degrade: "Dégradée (annotation)",
+  degrade: "Dégradée (signalée par un utilisateur)",
 };
 export const COULEUR_NIVEAU: Record<Niveau, string> = { vert: C.gris, orange: C.orange, rouge: C.rouge };
 

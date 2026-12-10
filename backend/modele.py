@@ -19,15 +19,11 @@ Chaque équipement est un « ouvrage » avec un identifiant stable, utilisé par
     TR:Poste10:1 / DJT:Poste10:1  le transformateur n°1 et son disjoncteur
 """
 
-import json
 from copy import deepcopy
 from dataclasses import dataclass, field
 from math import isfinite
-from pathlib import Path
 
-from commun.configuration import configuration
-
-PARAMETRES = Path(__file__).resolve().parent.parent / "config" / "parametres.json"
+from commun.configuration import parametres as lire_parametres  # noqa: F401  (réexporté)
 
 # Les types d'ouvrages qu'on peut consigner depuis l'interface (cf. notice EDF, fonctionnalité 2)
 CONSIGNABLES = (
@@ -93,18 +89,6 @@ class Topologie:
 
     def ligne_par_id(self, id_db: int) -> Ligne | None:
         return next((l for l in self.lignes.values() if l.id_db == id_db), None)
-
-
-def lire_parametres() -> dict:
-    params = json.loads(PARAMETRES.read_text(encoding="utf-8"))
-    cfg = configuration()
-    # Le référentiel existant reste l'autorité pour les sources et les saisons.
-    params.setdefault("alimentation", {})["sources"] = cfg["sources"]
-    params.setdefault("saisons", {})["mois_hiver"] = [
-        m for m in range(1, 13) if m not in cfg["mois_ete"]
-    ]
-    params["configuration"] = cfg
-    return params
 
 
 def construire(

@@ -5,36 +5,30 @@ consigner plusieurs ouvrages, analyser les contingences N-1 et exporter un rappo
 Les données de démonstration sont fictives. Les résultats ne doivent pas guider
 une manœuvre réelle.
 
-## Interface intégrée depuis `origin/dev`
+## Ce que fait l'application
 
-La vue **Réseau** reprend le nouvel habillage EDF : carte à une date donnée,
-comparaison A/B dans la même page, frise des risques, détails des lignes et postes,
-consommations et schémas internes. Cliquer sur un ouvrage ouvre une fenêtre ;
-les noms ne sont pas superposés en permanence sur la carte.
+Une seule vue **Réseau** : carte à une date donnée (historique 2025 ou prévisionnel 2027),
+comparaison A/B dans la même page, frise des risques de l'année avec lecture automatique (▶),
+fiches des lignes et des postes (schéma interne, secours, consommation, chemins d'alimentation).
+Cliquer sur un ouvrage ouvre son détail ; les noms ne sont pas superposés en permanence sur la carte.
 
-Les dates et simulations A/B sont partageables dans l'URL. Les commandes
-**Consigner** et **Simuler la perte** restent virtuelles. Les transits historiques
-peuvent régler l'épaisseur des lignes. Rapports HTML/Word et exports SVG/PNG sont
-accessibles depuis chaque panneau.
+- **Simulation** : consigner fictivement ou simuler la perte de n'importe quel ouvrage
+  (ligne, disjoncteur, jeu de barres, couplage, transformateur). Rien n'est écrit en base.
+- **Annotations** : chaque utilisateur peut ajouter une note sur une ligne ou un poste, limitée
+  dans le temps ou non. Une ligne peut être déclarée **dégradée** : elle reste en service
+  (et compte dans l'analyse N-1) mais s'affiche en sarcelle tiret-point ; une bulle 💬 signale
+  toute annotation. Les annotations apparaissent dans les fiches, les rapports et l'export CSV.
+- **Préparer un chantier** (fiche ligne) : disponibilité mensuelle, robustesse du réseau
+  avec/sans le chantier, meilleurs créneaux sur 60 jours.
+- **Planning des travaux** : import CSV/XLSX vérifié, journal des imports, conflits.
+- **Exports** : rapport HTML (imprimable en PDF) ou Word, carte SVG/PNG, état CSV.
 
-Les schémas internes générés sont des hypothèses affichées comme telles : ils ne
-complètent pas les données techniques absentes du classeur. Les paramètres de ces
-schémas se trouvent dans `config/parametres.json`, tandis que les sources et saisons
-utilisent `HTB_CONFIG`. Sans sources validées, les résultats décrivent la connectivité.
-
-L'onglet **Outils initiaux** conserve les écrans précédents : simulation datée
-avec début/fin et équipements configurés, lecture automatique du temps,
-comparaison détaillée, recherche de lignes, disponibilité mensuelle, historique
-complet et recherche de créneaux de travaux. Il donne aussi accès aux rapports
-initiaux et au CSV de l'état de référence. Ces outils utilisent le même réseau EDF
-importé et gardent les informations de carte uniquement au clic.
-
-La nouvelle vue utilise `GET /visualisation`, `/detail/poste`, `/detail/ligne`,
-`/frise`, `/ouvrages`, `/parametres`, `/rapport` et `/export/carte`.
-Les contrats historiques `/situation`, `POST /simulation` et `/export/rapport`
-restent disponibles, notamment pour les consignations datées et les équipements
-explicitement configurés. Chaque famille de rapports reprend son propre scénario.
-Voir [le plan d'intégration](docs/INTEGRATION_DEV.md).
+Un seul moteur de calcul (`backend/moteur.py`) sert la carte, le planning et les rapports :
+ils donnent toujours le même diagnostic. Les schémas internes des postes sont générés
+(EDF ne les fournit pas) et présentés comme des hypothèses. Toutes les hypothèses sont dans
+**un seul fichier**, `config/parametres.json` (sources, saisons, types d'ouvrages de l'analyse N-1,
+règles des schémas) ; `HTB_CONFIG` permet d'en choisir un autre (`config/demo.json` pour la
+démonstration). Sans source renseignée, les résultats décrivent la connectivité.
 
 ## Installation locale
 
@@ -99,10 +93,10 @@ python -m ingestion.importer_edf /chemin/reseau_et_contraintes_reference.xlsx --
 ```
 
 L'import contrôle les huit feuilles avant toute écriture et se fait dans une
-transaction. Revenir à `HTB_CONFIG=config/reseau.json` pour les données de référence.
+transaction. Pour les données de référence, ne pas définir `HTB_CONFIG` (défaut : `config/parametres.json`).
 L’alias privé préexistant a été conservé localement dans
-`config/postes_complements.local.json`, exclu de Git. Sur une autre machine,
-renseigner ce fichier (ou `HTB_COMPLEMENTS`) pour les identifiants absents du
+`config/postes_complements.local.json`, exclu de Git. **Sur une autre machine**,
+créer ce fichier puis lancer `python -m scripts.init_db` avant l'import ; renseigner ce fichier (ou `HTB_COMPLEMENTS`) pour les identifiants absents du
 référentiel. Ces correspondances restent à faire valider.
 
 L'écran **Importer des travaux** accepte CSV/XLSX :

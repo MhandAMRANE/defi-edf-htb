@@ -17,6 +17,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 # Même code couleur que le site : gris pour le normal, couleur réservée à ce qui demande l'attention
 GRIS, BLEU, ORANGE, ROUGE = "#9A9A96", "#1F5FBF", "#D9822B", "#C62828"
+SARCELLE = "#00908A"  # ligne dégradée : teinte distincte de l'orange des alertes N-1
 STYLE_LIGNE = {
     "en_service": dict(color=GRIS, lw=1.6, ls="-"),
     "consigne": dict(color=BLEU, lw=2.6, ls=(0, (5, 3))),
@@ -24,7 +25,7 @@ STYLE_LIGNE = {
     "perte": dict(color=ROUGE, lw=2.6, ls=(0, (1, 2))),
     "ouverte": dict(color=BLEU, lw=1.4, ls=(0, (2, 2))),
     "inconnu": dict(color="#7D8590", lw=1.6, ls=(0, (1, 3))),
-    "degrade": dict(color=ORANGE, lw=2, ls=(0, (6, 2))),
+    "degrade": dict(color=SARCELLE, lw=2.2, ls=(0, (6, 2, 1.5, 2))),
 }
 LIBELLE_ETAT = {
     "en_service": "En service",
@@ -33,7 +34,7 @@ LIBELLE_ETAT = {
     "perte": "Perte simulée",
     "ouverte": "Ouverte (disjoncteur ou jeu de barres)",
     "inconnu": "État inconnu",
-    "degrade": "Dégradée (annotation)",
+    "degrade": "Dégradée (signalée par un utilisateur)",
 }
 
 
@@ -56,6 +57,9 @@ def carte(situ: dict, format_: str = "svg") -> bytes:
             **style,
             zorder=1,
         )
+        if l.get("annotations"):  # losange blanc au milieu de la ligne : elle porte une annotation
+            ax.scatter((a["lon"] + b["lon"]) / 2 + decal, (a["lat"] + b["lat"]) / 2, marker="D", s=16,
+                       c="white", edgecolors="#3A3A38", linewidths=0.8, zorder=3)
     for p in postes.values():
         if p["statut"] == "inconnu":
             couleur, taille = "#CDD2D8", 40
@@ -92,7 +96,7 @@ def carte(situ: dict, format_: str = "svg") -> bytes:
     )
     legende = [
         plt.Line2D([], [], **STYLE_LIGNE[e], label=LIBELLE_ETAT[e])
-        for e in ("en_service", "consigne", "consigne_fictif", "perte", "inconnu")
+        for e in ("en_service", "degrade", "consigne", "consigne_fictif", "perte", "inconnu")
     ]
     sans_sources = situ.get("conclusion") == "connectivite"
     legende += [
@@ -117,6 +121,8 @@ def carte(situ: dict, format_: str = "svg") -> bytes:
             if sans_sources
             else "Poste sans alimentation",
         ),
+        plt.Line2D([], [], marker="D", ls="", markersize=4, markerfacecolor="white",
+                   markeredgecolor="#3A3A38", label="Ligne annotée"),
     ]
     ax.legend(handles=legende, loc="lower left", fontsize=6, frameon=False)
     notes = [situ["donnees"]["libelle"]] + situ.get("avertissements", [])
@@ -176,6 +182,17 @@ def _sections(situ: dict) -> dict:
         for l in sorted(situ["lignes"], key=lambda l: -(l["transit_mw"] or 0))
         if l["transit_mw"] is not None
     ]
+    annotations = [
+        [
+            a["ouvrage"][2:] + (" (poste)" if a["ouvrage"].startswith("P:") else ""),
+            a["texte"],
+            "oui" if a["degrade"] else "—",
+            a["auteur"],
+            (f"{a['debut']:%d/%m/%Y %H:%M}" if a.get("debut") else "…") + " → "
+            + (f"{a['fin']:%d/%m/%Y %H:%M}" if a.get("fin") else "…"),
+        ]
+        for a in situ.get("annotations", [])
+    ]
     titre = (
         "Rapport de risques — prévisionnel / simulation"
         if futur
@@ -189,6 +206,7 @@ def _sections(situ: dict) -> dict:
         "alertes": alertes,
         "coupes": coupes,
         "transits": transits,
+        "annotations": annotations,
     }
 
 
@@ -203,6 +221,7 @@ ENTETES = {
     ],
     "coupes": ["Poste", "Conso. (MW)", "Reprise possible (MW)", "Secours"],
     "transits": ["Ligne", "Transit (MW)"],
+    "annotations": ["Ouvrage", "Note", "Dégradée", "Auteur", "Période"],
 }
 LIMITES = (
     "Prototype pédagogique, données anonymisées, textes de contraintes fictifs. Ne doit pas guider des manœuvres "
@@ -264,6 +283,7 @@ données : {e(situ["donnees"]["libelle"])} · généré le {datetime.now():%d/%m
 <h2>Postes sans alimentation</h2>{tableau("coupes", s["coupes"])}
 </div></div>
 <h2>Alertes N-1 : ouvrages dont la perte couperait des postes</h2>{tableau("alertes", s["alertes"])}
+{"<h2>Annotations des utilisateurs</h2>" + tableau("annotations", s["annotations"]) if s["annotations"] else ""}
 {"<h2>Transits à cet instant (historique)</h2>" + tableau("transits", s["transits"]) if s["transits"] else ""}
 <p class="limites">{e(LIMITES)}</p></body></html>"""
 
@@ -330,6 +350,8 @@ def en_word(situ: dict) -> bytes:
         "alertes",
         s["alertes"],
     )
+    if s["annotations"]:
+        tableau("Annotations des utilisateurs", "annotations", s["annotations"])
     if s["transits"]:
         tableau("Transits à cet instant (historique)", "transits", s["transits"])
     doc.add_paragraph(LIMITES).runs[0].italic = True

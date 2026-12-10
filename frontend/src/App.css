@@ -1,13 +1,13 @@
 /* Deux familles de couleurs, à ne pas mélanger :
    - l'HABILLAGE (bandeau, menus, boutons, titres) aux couleurs EDF : bleu marine, bleu, touche d'orange ;
    - la VISUALISATION (cartes, indicateurs, graphiques) : gris pour le normal, couleur réservée aux alertes ;
-     orange = risque N-1, rouge = coupure / déficit, bleu = consignation. */
+     orange = risque N-1, rouge = coupure / déficit, bleu = consignation, sarcelle = ligne dégradée (annotation). */
 :root {
   /* habillage EDF */
   --edf-marine: #001A70; --edf-bleu: #1057C8; --edf-orange: #FE5815; --edf-ciel: #EAF0FA; --edf-bordure: #D5DDEB;
   /* visualisation */
   --encre: #2B2B2A; --texte: #5F5E5A; --gris: #A3A39E; --gris-clair: #E4E4E0; --fond: #FAFAF8;
-  --bleu: #1F5FBF; --orange: #D9822B; --rouge: #C62828;
+  --bleu: #1F5FBF; --orange: #D9822B; --rouge: #C62828; --sarcelle: #00908A;
 }
 body { background: #F4F6FA; font-family: system-ui, sans-serif; }
 
@@ -173,3 +173,30 @@ tr.erreur td { background: #FCEBEB; } tr.avertissement td { background: #FDF6EA;
 }
 .fond-carte { filter: grayscale(1) contrast(.5) brightness(1.2); opacity: .4; }
 .leaflet-control-attribution { font-size: 10px; }
+
+/* ---------- annotations des utilisateurs ---------- */
+.etiquette-etat.degrade { border-color: var(--sarcelle); color: var(--sarcelle); margin-left: 0; }
+.bulle-annotation { font-size: 14px; line-height: 20px; text-align: center; background: #fff; border: 1px solid var(--texte); border-radius: 50%; cursor: pointer; }
+.bulle-legende { font-size: 11px; font-weight: normal; margin-right: 4px; }
+.notes-popup { margin: 6px 0; padding-left: 16px; }
+.annotations ul { list-style: none; padding: 0; margin: 4px 0 8px; }
+.annotations li { padding: 6px 0; border-bottom: 1px solid var(--edf-bordure, #D5DDEB); font-size: 13px; }
+.annotations li.inactive { opacity: 0.55; }
+.annotations li .lien { margin-left: 8px; font-size: 12px; }
+.formulaire-note, .chantier { display: flex; flex-direction: column; gap: 8px; max-width: 520px; }
+.formulaire-note label, .chantier label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--texte); }
+.formulaire-note textarea, .formulaire-note input:not([type="checkbox"]), .chantier input { font: inherit; padding: 6px; border: 1px solid #BFC7D5; border-radius: 6px; }
+.formulaire-note .case { flex-direction: row; align-items: center; gap: 8px; }
+.formulaire-note .lien { align-self: flex-start; }
+.deux { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.deux .bas { display: flex; align-items: flex-end; }
+.chantier > button { align-self: flex-start; }
+
+/* ---------- aide au chantier ---------- */
+.barres-mois { display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; height: 70px; align-items: end; max-width: 420px; }
+.barres-mois div { display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
+.barres-mois i { display: block; background: var(--gris); border-radius: 4px 4px 0 0; min-height: 1px; }
+.barres-mois span { font-size: 10px; text-align: center; color: var(--texte); }
+.resultat-chantier { border-left: 4px solid; padding: 6px 10px; margin: 0; background: #F7F7F5; font-size: 13px; }
+.creneaux { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.8; }
+@media (max-width: 640px) { .deux { grid-template-columns: 1fr; } }

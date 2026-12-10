@@ -20,7 +20,7 @@ Implémentation : `frontend/src/composants/CarteReseau.tsx ; frontend/src/pages/
 | 6 | Proposer plusieurs couches d’affichage. | Réalisé dans le prototype. |
 | 7 | Afficher ou masquer la couche des transformateurs. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration fictive. |
 | 8 | Distinguer visuellement les équipements disponibles, consignés et indisponibles. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration fictive. |
-| 9 | Représenter les états particuliers : dégradations et annotations. | Réalisé dans le prototype. |
+| 9 | Représenter les états particuliers : dégradations et annotations. | Réalisé : annotations saisies par les utilisateurs (table `annotations`, `/annotations`), ligne dégradée en sarcelle tiret-point, bulle 💬, fiches, rapports et CSV. |
 | 10 | Permettre la sélection d’un ouvrage. | Réalisé dans le prototype. |
 | 11 | Consulter les informations de l’ouvrage sélectionné. | Réalisé dans le prototype. |
 
@@ -45,7 +45,7 @@ Implémentation : `backend/main.py ; backend/situation.py ; frontend/src/composa
 
 Consignations multiples datées de lignes et équipements configurés ; recalcul éphémère immédiat.
 
-Implémentation : `POST /simulation ; config/demo.json ; tests/test_situation.py`.
+Implémentation : `GET /situation?fictifs=…&pertes=… ; frontend/src/composants/Details.tsx ; tests/test_situation.py`.
 
 | N° | Exigence | Couverture et réserves |
 | --- | --- | --- |
@@ -62,7 +62,7 @@ Implémentation : `POST /simulation ; config/demo.json ; tests/test_situation.py
 
 Chemins restants et perte de chaque ouvrage disponible ; postes isolés/menacés et contingences détaillées. Capacités de secours exploitées lorsqu’elles sont fournies.
 
-Implémentation : `backend/situation.py ; tests/test_analyse.py ; tests/test_situation.py`.
+Implémentation : `backend/moteur.py ; backend/situation.py ; tests/test_moteur.py ; tests/test_situation.py`.
 
 | N° | Exigence | Couverture et réserves |
 | --- | --- | --- |
@@ -78,7 +78,7 @@ Implémentation : `backend/situation.py ; tests/test_analyse.py ; tests/test_sit
 
 Contraintes associées aux lignes, activation dynamique, popups, sous-schémas et descriptions des alertes.
 
-Implémentation : `backend/situation.py ; backend/rapports.py ; frontend/src/pages/EspaceReseau.tsx ; frontend/src/composants/Details.tsx`.
+Implémentation : `backend/situation.py ; backend/rapport.py ; frontend/src/pages/EspaceReseau.tsx ; frontend/src/composants/Details.tsx`.
 
 | N° | Exigence | Couverture et réserves |
 | --- | --- | --- |
@@ -125,7 +125,7 @@ Implémentation : `backend/situation.py ; backend/main.py ; frontend/src/pages/E
 
 Schéma SVG, conversion PNG dans le navigateur et rapport HTML autonome imprimable en PDF pour passé, futur et simulations ; contraintes, sous-schémas, états, mesures et alertes.
 
-Implémentation : `backend/rapports.py ; POST /export/rapport ; tests/test_api.py`.
+Implémentation : `backend/rapport.py ; GET /rapport ; GET /export/carte ; tests/test_api.py`.
 
 | N° | Exigence | Couverture et réserves |
 | --- | --- | --- |
