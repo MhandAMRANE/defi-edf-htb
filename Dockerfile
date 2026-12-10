@@ -18,7 +18,9 @@ COPY docker ./docker
 COPY config ./config
 COPY demo ./demo
 COPY --from=interface /build/frontend/dist ./frontend/dist
-RUN useradd --create-home htb
+# Les permissions locales (ex. fichiers 0600) ne doivent pas empêcher
+# l’utilisateur non privilégié de lire le code copié dans l’image.
+RUN useradd --create-home htb && chmod -R a+rX /app
 USER htb
 EXPOSE 8000
 CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]

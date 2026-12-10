@@ -12,7 +12,7 @@ Adapter les cinq écrans à React et aux données/API existantes : Réseau, Comp
 2. [x] Inventorier et conserver les fonctionnalités ; adapter coque, navigation et préférences. Preuve : matrice de conservation ci-dessous et `npm --prefix frontend run build`.
 3. [x] Brancher Réseau/Comparaison, Travaux/Rapports et Réglages aux composants et API métier. Preuve : `npm --prefix frontend run build` et `npm --prefix frontend run lint`.
 4. [x] Vérifier les calculs et les parcours réels. Preuve : `python -m pytest -q tests demo/test_donnees_demo.py` et contrôle navigateur sur la démonstration isolée ; documenter les tests d’intégration éventuellement indisponibles.
-5. [ ] Reprendre le dernier origin/dev, intégrer sans écraser ses commits, pousser dev et vérifier le SHA distant.
+5. [x] Reprendre le dernier origin/dev, intégrer sans écraser ses commits, pousser dev et vérifier le SHA distant. Preuve : intégration `f99f4d1` confirmée sur `origin/dev`, avec `7b1857a` parmi ses ancêtres.
 
 Les points de contrôle sont les vérifications techniques de chaque étape ; l’intégration et le push sur dev sont autorisés par la demande de l’utilisateur.
 
@@ -43,3 +43,7 @@ Les points de contrôle sont les vérifications techniques de chaque étape ; l�
   lorsque les séries ne sont pas chargées. Aucun remplacement par de fausses mesures.
 - La saisie du modèle serveur n’a pas été transformée en formulaire d’écriture :
   les valeurs actives sont affichées/exportées, les JSON existants restent la source de configuration.
+
+## Exécution Docker
+
+La version intégrée a été reconstruite et démarrée sur `http://localhost:8026/app/`. Les fichiers copiés dans l’image reçoivent explicitement les droits de lecture/traversée : un checkout contenant des fichiers en mode `0600` empêchait auparavant le démarrage de Python sous `htb`. Le processus reste non privilégié (UID 1000), sans droit d’écriture sur le code. Migration idempotente exécutée, données conservées ; santé, page HTML, JS/CSS et navigation Réseau/Travaux vérifiés. Aucune erreur console observée.
