@@ -1,0 +1,7 @@
+{
+  "_explication": "Postes cités dans les noms de lignes mais absents de la feuille 'postes' du fichier EDF. Deux réglages possibles, sans toucher au code : 'alias_de' = c'est un autre nom d'un poste existant ; 'latitude'/'longitude' = c'est un nouveau poste, placé à la main.",
+  "LORETO": {
+    "alias_de": "Poste24",
+    "note": "LORETO correspond au Poste24 (poste d'Ajaccio resté non anonymisé dans le fichier EDF)."
+  }
+}

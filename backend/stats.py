@@ -1,0 +1,100 @@
+"""Statistiques sur l'historique du réseau : disponibilité des lignes, pannes, chantiers.
+
+La DISPONIBILITÉ d'une ligne = la part du temps où elle était en service.
+Calcul : 100 % - (durée cumulée des pannes et travaux sur la période / durée de la période).
+"""
+from datetime import datetime
+
+from sqlalchemy import text
+
+# Durée (en heures) de la partie d'une période d'état qui tombe dans la fenêtre [:d, :f].
+# greatest/least "rognent" la période aux bornes de la fenêtre ; une période sans fin dure jusqu'à :f.
+DUREE_DANS_FENETRE = """
+    greatest(0, extract(epoch FROM least(coalesce(e.fin, :f), :f) - greatest(e.debut, :d)) / 3600)
+"""
+
+
+def lire(conn, sql: str, params: dict) -> list[dict]:
+    return [dict(r._mapping) for r in conn.execute(text(sql), params)]
+
+
+def disponibilite_ligne(conn, ligne_id: int, debut: datetime, fin: datetime) -> dict:
+    """Disponibilité d'une ligne sur la période, au total et mois par mois, + dernier et prochain événement."""
+    total_h = (fin - debut).total_seconds() / 3600
+    indispo = conn.execute(text(f"""
+        SELECT coalesce(sum({DUREE_DANS_FENETRE}), 0) FROM etats_lignes e
+        WHERE e.ligne_id = :id AND e.etat <> 'en_service'
+          AND e.debut < :f AND coalesce(e.fin, :f) > :d"""), {"id": ligne_id, "d": debut, "f": fin}).scalar()
+
+    par_mois = lire(conn, f"""
+        WITH mois AS (
+            SELECT m AS debut_mois, least(m + interval '1 month', CAST(:f AS timestamp)) AS fin_mois
+            FROM generate_series(date_trunc('month', CAST(:d AS timestamp)), CAST(:f AS timestamp), interval '1 month') m
+        )
+        SELECT to_char(mo.debut_mois, 'YYYY-MM') AS mois,
+               round(CAST(100 - 100 * coalesce(sum(
+                   greatest(0, extract(epoch FROM least(coalesce(e.fin, mo.fin_mois), mo.fin_mois)
+                                                  - greatest(e.debut, mo.debut_mois)) / 3600))
+                   FILTER (WHERE e.id IS NOT NULL), 0)   -- mois sans événement : rien à soustraire
+                   / nullif(extract(epoch FROM mo.fin_mois - mo.debut_mois) / 3600, 0) AS numeric), 2) AS disponibilite_pct
+        FROM mois mo
+        LEFT JOIN etats_lignes e ON e.ligne_id = :id AND e.etat <> 'en_service'
+             AND e.debut < mo.fin_mois AND coalesce(e.fin, mo.fin_mois) > mo.debut_mois
+        GROUP BY mo.debut_mois, mo.fin_mois ORDER BY mo.debut_mois""", {"id": ligne_id, "d": debut, "f": fin})
+
+    dernier = lire(conn, """SELECT etat, debut, fin, motif FROM etats_lignes
+                            WHERE ligne_id = :id AND debut <= now() ORDER BY debut DESC LIMIT 1""", {"id": ligne_id})
+    prochain = lire(conn, """SELECT etat, debut, fin, motif FROM etats_lignes
+                             WHERE ligne_id = :id AND debut > now() ORDER BY debut LIMIT 1""", {"id": ligne_id})
+    return {
+        "ligne_id": ligne_id,
+        "disponibilite_pct": round(100 - 100 * float(indispo) / total_h, 2) if total_h else None,
+        "heures_indisponible": round(float(indispo), 1),
+        "par_mois": par_mois,
+        "dernier_evenement": dernier[0] if dernier else None,
+        "prochain_chantier": prochain[0] if prochain else None,
+    }
+
+
+def statistiques(conn, debut: datetime, fin: datetime) -> dict:
+    """Tableau de bord : disponibilité de chaque ligne, lignes les plus en panne, pannes par mois, chantiers."""
+    p = {"d": debut, "f": fin}
+    total_h = (fin - debut).total_seconds() / 3600
+
+    par_ligne = lire(conn, f"""
+        SELECT l.id AS ligne_id, l.nom,
+               count(e.id) FILTER (WHERE e.etat = 'panne')   AS nb_pannes,
+               count(e.id) FILTER (WHERE e.etat = 'travaux') AS nb_travaux,
+               round(CAST(coalesce(sum({DUREE_DANS_FENETRE}) FILTER (WHERE e.etat <> 'en_service'), 0) AS numeric), 1)
+                   AS heures_indisponible
+        FROM lignes l
+        LEFT JOIN etats_lignes e ON e.ligne_id = l.id AND e.debut < :f AND coalesce(e.fin, :f) > :d
+        GROUP BY l.id, l.nom""", p)
+    for l in par_ligne:
+        l["disponibilite_pct"] = round(100 - 100 * float(l["heures_indisponible"]) / total_h, 2)
+
+    pannes_par_mois = lire(conn, """
+        SELECT to_char(date_trunc('month', debut), 'YYYY-MM') AS mois, count(*) AS nb_pannes
+        FROM etats_lignes WHERE etat = 'panne' AND debut >= :d AND debut < :f
+        GROUP BY 1 ORDER BY 1""", p)
+
+    pannes_par_motif = lire(conn, """
+        SELECT coalesce(motif, 'Inconnu') AS motif, count(*) AS nb
+        FROM etats_lignes WHERE etat = 'panne' AND debut >= :d AND debut < :f
+        GROUP BY 1 ORDER BY 2 DESC""", p)
+
+    chantiers = lire(conn, """
+        SELECT count(*) AS nb,
+               round(CAST(avg(extract(epoch FROM fin - debut) / 3600) AS numeric), 1) AS duree_moyenne_heures
+        FROM etats_lignes WHERE etat = 'travaux' AND fin IS NOT NULL AND debut >= :d AND debut < :f""", p)[0]
+
+    return {
+        "debut": debut, "fin": fin,
+        "disponibilite_moyenne_pct": round(sum(l["disponibilite_pct"] for l in par_ligne) / len(par_ligne), 2)
+                                     if par_ligne else None,
+        "lignes": sorted(par_ligne, key=lambda l: l["disponibilite_pct"]),
+        "top_pannes": sorted(par_ligne, key=lambda l: -l["nb_pannes"])[:5],
+        "pannes_par_mois": pannes_par_mois,
+        "pannes_par_motif": pannes_par_motif,
+        "chantiers": chantiers,
+    }
