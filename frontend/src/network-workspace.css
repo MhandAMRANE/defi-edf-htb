@@ -17,7 +17,7 @@
 .network-layers-content label:first-child { align-items: stretch; flex-direction: column; }
 .network-layers-content select { width: 100%; padding: 7px; border: 1px solid var(--network-border); font: inherit; background: #fff; }
 .network-layers-content p { font-size: 11px; line-height: 1.5; color: #73808b; margin: 0; }
-.network-single-body { display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: 680px; height: calc(100dvh - 124px); }
+.network-single-body { display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: 800px; height: max(800px, calc(100dvh - 124px)); }
 .network-dossier { min-height: 0; min-width: 0; display: flex; flex-direction: column; background: #fff; border-right: 1px solid var(--network-border); z-index: 500; }
 .network-dossier-header { padding: 20px 22px 14px; border-bottom: 1px solid var(--network-border); }
 .network-dossier-eyebrow { display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .09em; color: #6b7783; }
@@ -47,7 +47,7 @@
 .network-rescue-button { margin: 15px 22px; max-width: calc(100% - 44px); }
 .network-map-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #fff; position: relative; }
 .network-map-surface { position: relative; flex: 1; min-height: 250px; overflow: hidden; background: #e8eff0; }
-.network-map-surface .carte { border-radius: 0; width: 100%; min-height: 100%; }
+.network-map-surface .carte { border-radius: 0; width: 100%; min-height: 0; }
 .network-map-surface .leaflet-control-zoom { border: 1px solid #cbd4df; box-shadow: 0 1px 5px #14264612; margin: 18px; }
 .network-map-surface .leaflet-control-attribution { font-family: inherit; font-size: 9px; }
 .network-map-info { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; padding: 8px 22px; border-top: 1px solid var(--network-border); }
@@ -99,8 +99,9 @@
 .network-comparison-tools p { font-size: 11px; margin: 5px 0 0; color: #73808a; }
 .network-comparison-shortcuts { display: flex; flex-wrap: wrap; gap: 6px; }
 .network-comparison-shortcuts button { font-size: 11px; }
-.network-dual-body { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 1px; min-height: 700px; height: calc(100dvh - 205px); background: var(--network-border); }
-.network-dual-body .network-map-surface { min-height: 260px; }
+.network-dual-body { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 1px; min-height: 900px; height: auto; background: var(--network-border); }
+.network-dual-body .network-map-surface { min-height: 480px; }
+.network-dual-body > .network-map-panel { min-height: 900px; }
 .network-dual-body .network-time-console { padding: 12px 18px 9px; }
 .network-differences { padding: 0 26px 24px; background: #fff; }
 .network-differences > section { margin-top: 0; }
@@ -126,7 +127,7 @@
   .network-toolbar-actions { width: 100%; justify-content: space-between; }
   .network-layers-content { left: 0; right: auto; width: min(290px, calc(100vw - 106px)); }
   .network-single-body { grid-template-columns: minmax(0,1fr); height: auto; }
-  .network-single-body > .network-map-panel { order: -1; height: 760px; }
+  .network-single-body > .network-map-panel { order: -1; height: 900px; }
   .network-dossier { max-height: none; border-right: 0; }
   .network-dossier-scroll { overflow: visible; }
   .network-dual-body { grid-template-columns: minmax(0,1fr); height: auto; gap: 16px; }

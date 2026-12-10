@@ -109,7 +109,10 @@ La reprise fonctionnelle et la suppression du prototype ont été poussées sur
 `dev` au commit `cff0bff`, avec correspondance du SHA distant vérifiée.
 
 
-## Ouverture directe du poste et rétablissement des bilans
+## Première reprise du poste et rétablissement des bilans
+
+Cette première interaction en popup est remplacée par le déploiement dans le
+graphe décrit ci-dessous, à la suite de la précision de la demande.
 
 Le clic sur un poste affiche directement son schéma interne dans la carte.
 Les jeux de barres, disjoncteurs de ligne, disjoncteurs de transformateur et
@@ -134,3 +137,40 @@ Validation de cette correction : **90 tests backend réussis, aucun skip** dans
 la base dédiée, **10 tests frontend réussis**, build TypeScript/Vite, lint et
 contrôle des différences propres. Les schémas internes restent ceux du modèle
 hypothétique documenté.
+
+
+## Déploiement du poste dans le graphe (demande précisée)
+
+Périmètre : vraie application React sur dev, modèle et actions existants ; aucune
+nouvelle donnée électrique inventée, aucun retour du prototype statique.
+
+1. [x] Remplacer le schéma dans la popup par le déploiement du poste dans le
+   calque du réseau : bornes reliées aux circuits, JdB, DJL, DJT et couplages
+   sélectionnables, transformateurs affichés. Partager la géométrie avec la fiche. Conserver les simulations
+   et le scénario A/B. Preuve : build/lint et parcours navigateur clic, perte,
+   annulation, réduction. Contrôle technique sans nouvelle approbation.
+2. [x] Borner les déplacements et le dézoom à la Corse, y compris au
+   redimensionnement, plein écran et synchronisation A/B. Preuve : tests de
+   limites et manipulation navigateur. Contrôle technique.
+3. [x] Comparer les sources historiques et rétablir les dernières informations
+   des fiches (coordonnées, tension, postes reliés). Tracer les correspondances
+   dans docs/PARITE_FONCTIONNELLE.md. Preuve : tests API concernés et build.
+4. [ ] Rebuild des applications, vérifications finales, commit/push dev et SHA
+   distant. Preuve : tests frontend/backend applicables, git diff --check et
+   git ls-remote. La demande existante autorise le push.
+
+Le sous-schéma utilise un marqueur SVG à dimensions écran fixes, pas une image
+géographique extensible. Les zooms sont synchrones : les raccords et le poste
+sont reprojetés ensemble, sans agrandissement temporaire. Le zoom à la molette
+est activé ; les bornes Corse s’appliquent également à cette interaction.
+
+
+Vérifications de la version finale : 91 tests backend réussis sur la base de test
+dédiée (aucun skip), 14 tests frontend réussis, build TypeScript/Vite, lint sans
+avertissement et contrôle des différences propres. Dans le navigateur, les
+consignations et pertes de DJT passent de 5 à 6 indisponibilités puis reviennent
+à 5 après annulation, en conservant les deux pertes de DJL du scénario utilisateur.
+Le sous-schéma garde 230 × 236 pixels après deux zooms successifs. Sa croix
+« Fermer le schéma » a été actionnée et le calque a disparu immédiatement.
+
+Le contrôle des sources anciennes est détaillé dans PARITE_FONCTIONNELLE.md.

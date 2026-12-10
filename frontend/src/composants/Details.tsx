@@ -32,7 +32,7 @@ export default function Details({ colonnes, selection, onSelection, historiqueIn
           <div key={c.nom ?? "seul"} className="colonne">
             {c.nom && <h3><span className="lettre">{c.nom}</span> {c.situation ? lisible(c.situation.instant) : "…"}</h3>}
             {!c.situation && (!selection || selection.type === "equipement") && (c.erreur ? <p className="erreur" role="alert">{c.erreur}</p> : <p className="discret" role="status">Chargement…</p>)}
-            {!selection && c.situation && <Synthese key={c.scenario.instant} situation={c.situation} onSelection={onSelection} />}
+            {!selection && c.situation && <Synthese key={c.scenario.instant} situation={c.situation} onSelection={onSelection} onScenario={c.onScenario} scenario={c.scenario} />}
             {selection?.type === "poste" && <FichePoste key={selection.nom} nom={selection.nom} colonne={c} />}
             {selection?.type === "ligne" && <FicheLigne key={selection.nom} nom={selection.nom} colonne={c} onSelection={onSelection} historiqueInitial={historiqueInitial} />}
             {c.situation && selection?.type === "equipement" && <FicheEquipement id={selection.nom} colonne={c} onSelection={onSelection} />}
@@ -58,7 +58,9 @@ const Mini = ({ titre, valeur, couleur }: { titre: string; valeur: string; coule
 );
 
 // ---------------------------------------------------------------- synthèse
-function Synthese({ situation: s, onSelection }: { situation: Situation; onSelection: (s: Selection) => void }) {
+function Synthese({ situation: s, onSelection, onScenario, scenario }: {
+  situation: Situation; onSelection: (s: Selection) => void; onScenario: (s: Scenario) => void; scenario: Scenario;
+}) {
   const [tout, setTout] = useState(false);
   const risques = tout ? s.risques : s.risques.slice(0, 7);          // 7 éléments maximum par vue
   const max = Math.max(...s.risques.map((r) => r.conso_mw ?? 0), 1);
@@ -95,10 +97,9 @@ function Synthese({ situation: s, onSelection }: { situation: Situation; onSelec
       {s.donnees.couvert && s.risques.length === 0 && <p className="discret">Aucune vulnérabilité supplémentaire créée par les indisponibilités de ce scénario. Les fragilités permanentes restent détaillées dans les fiches des postes.</p>}
       {s.risques.length > 0 && <p className="discret">Vulnérabilités supplémentaires : consommation exposée (barre) et part non reprise par les secours (rouge), classées par déficit.</p>}
       {risques.map((r) => {
-        const ligne = r.type === "ligne" ? r.court : null;
-        const poste = r.postes.length ? r.postes[0].poste : null;
+        const cible: Selection = r.type === "ligne" ? { type: "ligne", nom: r.court } : { type: "equipement", nom: r.ouvrage };
         return (
-          <div key={r.ouvrage} className="risque cliquable" onClick={() => choisirOuvrage(ligne, poste)}
+          <div key={r.ouvrage} className="risque cliquable" onClick={() => onSelection(cible)}
             title={r.postes.map((p) => `${p.poste} : ${p.texte}`).join("\n")}>
             <span className="risque-nom">{r.court}</span>
             {r.conso_mw !== null && r.deficit_mw !== null ? <span className="risque-barre">
@@ -108,6 +109,10 @@ function Synthese({ situation: s, onSelection }: { situation: Situation; onSelec
             <span className="risque-valeur">
               {r.nb_postes} poste{r.nb_postes > 1 ? "s" : ""} · {mw(r.conso_mw)}
               {r.deficit_mw !== null && r.deficit_mw > 0 && <b style={{ color: C.rouge }}> · déficit {mw(r.deficit_mw)}</b>}
+              {" "}<button className="lien" onClick={(event) => {
+                event.stopPropagation();
+                onScenario({ ...scenario, pertes: [...new Set([...scenario.pertes, r.ouvrage])] });
+              }}>Simuler cette perte supplémentaire</button>
             </span>
           </div>
         );
@@ -131,6 +136,9 @@ function FichePoste({ nom, colonne }: { nom: string; colonne: Colonne }) {
 
   return (
     <div className="fiche">
+      <p className="discret">Tension nominale {d.tension_kv === undefined ? "—" : `${d.tension_kv} kV`}{d.code && <> · Référence <code>{d.code}</code></>}
+        {d.lat !== undefined && d.lon !== undefined && <> · Coordonnées WGS84 {d.lat.toLocaleString("fr-FR", { maximumFractionDigits: 5 })} / {d.lon.toLocaleString("fr-FR", { maximumFractionDigits: 5 })}</>}
+      </p>
       {d.avertissements?.length > 0 && <div className="avertissements"><ul>{d.avertissements.map((avertissement, i) => <li key={i}>{avertissement}</li>)}</ul></div>}
       <div className="minis">
         <Mini titre="Alimentation" valeur={d.alimente === null ? "Inconnue" : d.alimente ? "Alimenté" : "Coupé"} couleur={d.alimente === false ? C.rouge : undefined} />
@@ -207,6 +215,7 @@ function FicheLigne({ nom, colonne, onSelection, historiqueInitial }: { nom: str
         <button aria-pressed={section === "historique"} aria-controls={identifiant} onClick={() => setSection("historique")}>Historique et disponibilité</button>
         <button aria-pressed={section === "chantier"} aria-controls={identifiant} onClick={() => setSection("chantier")}>Préparer un chantier</button>
       </div>
+      <p className="discret">Tension nominale {d.tension_kv === undefined ? "—" : `${d.tension_kv} kV`}{d.code && <> · Référence <code>{d.code}</code></>}</p>
       <div id={identifiant}>
       {section === "situation" ? <>
       {d.avertissements?.length > 0 && <div className="avertissements"><ul>{d.avertissements.map((avertissement, i) => <li key={i}>{avertissement}</li>)}</ul></div>}
@@ -223,6 +232,11 @@ function FicheLigne({ nom, colonne, onSelection, historiqueInitial }: { nom: str
         {d.ouverte_par && <> · ouverte car <code>{d.ouverte_par}</code> est hors service</>}
       </p>
       <Actions id={d.ouvrage} colonne={colonne} />
+
+      <h4>Schémas des postes aux extrémités</h4>
+      <div className="colonnes deux">
+        {[d.depart, d.arrivee].map(poste => <SchemaExtremite key={poste} nom={poste} colonne={colonne} onSelection={onSelection} />)}
+      </div>
 
       <Annotations ouvrage={d.ouvrage} annotations={d.annotations ?? []} instant={colonne.scenario.instant} />
 
@@ -259,6 +273,19 @@ function FicheLigne({ nom, colonne, onSelection, historiqueInitial }: { nom: str
       </div>
     </div>
   );
+}
+
+function SchemaExtremite({ nom, colonne, onSelection }: { nom: string; colonne: Colonne; onSelection: (s: Selection) => void }) {
+  const { donnees: detail, erreur } = useDetail<DetailPoste>("/detail/poste", nom, colonne);
+  const [choisi, setChoisi] = useState<string | null>(null);
+  return <section className="colonne" aria-label={`Schéma du poste ${nom}`}>
+    <h4><button className="lien" onClick={() => onSelection({ type: "poste", nom })}>{nom}</button></h4>
+    {erreur ? <p className="erreur" role="alert">{erreur}</p> : !detail ? <p role="status">Chargement du schéma…</p> : <>
+      <SchemaPoste schema={detail.schema} choisi={choisi} onOuvrage={setChoisi} />
+      {choisi && <div className="choisi"><code>{choisi}</code><Actions id={choisi} colonne={colonne} /></div>}
+      <p className="hypothese">{detail.hypothese}</p>
+    </>}
+  </section>;
 }
 
 function FicheEquipement({ id, colonne, onSelection }: { id: string; colonne: Colonne; onSelection: (s: Selection) => void }) {

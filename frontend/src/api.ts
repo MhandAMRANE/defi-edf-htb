@@ -151,7 +151,7 @@ export type Segment = { debut: string; fin: string; niveau: Niveau; couvert?: bo
 
 export type Etape = { poste?: string; ouvrage?: string; ligne?: string };
 export type DetailPoste = {
-  nom: string; couvert: boolean; alimente: boolean | null; semaine: number; saison: string; reprise: Secours;
+  nom: string; code?: string | null; tension_kv?: number; lat?: number; lon?: number; couvert: boolean; alimente: boolean | null; semaine: number; saison: string; reprise: Secours;
   avertissements: string[];
   consommation_annuelle: { semaine: number; mw: number }[]; limites_reprise: { hiver: number | null; ete: number | null } | null;
   chemins: { nombre: number | null; chemins: Etape[][] };
@@ -167,7 +167,7 @@ export type DetailPoste = {
 };
 export type Periode_ = { debut: string; fin: string | null; source: string; motif: string | null };
 export type DetailLigne = {
-  id: number; nom: string; ouvrage: string; depart: string; arrivee: string; couvert: boolean; etat: EtatOuvrage; ouverte_par: string | null;
+  id: number; nom: string; code?: string | null; tension_kv?: number; ouvrage: string; depart: string; arrivee: string; couvert: boolean; etat: EtatOuvrage; ouverte_par: string | null;
   avertissements: string[]; annotation: string | null; annotations: Annotation[];
   longueur_km: number; transit_mw: number | null; courbe_transit: { instant: string; mw: number }[]; contraintes: string[];
   si_perte: { postes: Secours[]; nouveau: boolean | null };

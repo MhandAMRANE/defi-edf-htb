@@ -664,6 +664,10 @@ def detail_poste_etat(
     ]
     return {
         "nom": nom,
+        "code": p.code,
+        "tension_kv": p.tension_kv,
+        "lat": p.lat,
+        "lon": p.lon,
         "couvert": couvert,
         "avertissements": avertissements(topo, donnees),
         "alimente": nom in moteur.postes_alimentes(topo, hors) if couvert else None,
@@ -776,6 +780,8 @@ def detail_ligne(
     return {
         "id": l.id_db,
         "nom": nom,
+        "code": l.code,
+        "tension_kv": l.tension_kv,
         "couvert": couvert,
         "avertissements": avertissements(topo, donnees),
         "ouvrage": l.ouvrage,

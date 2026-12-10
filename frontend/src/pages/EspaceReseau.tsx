@@ -154,7 +154,7 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
               <p>Les transits mesurés ne sont pas recalculés en simulation.</p>
             </div>
           </details>
-          <button onClick={() => { setVue(undefined); setRecentrage((v) => v + 1); }}>Recentrer</button>
+          <button onClick={() => { choisir(null); setVue(undefined); setRecentrage((v) => v + 1); }}>Recentrer</button>
         </div>
       </div>
 

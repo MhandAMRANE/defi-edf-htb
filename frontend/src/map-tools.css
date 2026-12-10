@@ -1,4 +1,5 @@
-.carte-cadre { position: relative; min-height: 0; width: 100%; }
+.carte-cadre { position: relative; min-height: 0; width: 100%; display: flex; flex-direction: column; }
+.carte-cadre > .carte { flex: 1 1 0; min-height: 0; }
 .carte-cadre.carte-plein-ecran { position: fixed; inset: 12px; z-index: 5000; height: auto; box-shadow: 0 0 0 16px #17233380; background: #fff; }
 .carte-agrandir { position: absolute; top: 16px; right: 16px; z-index: 1000; display: inline-flex; align-items: center; gap: 8px; border: 1px solid #cbd4df; background: #fff; padding: 8px 10px; font-size: 12px; box-shadow: 0 2px 6px #14264612; }
 .carte-agrandir:hover { color: #001a70; background: #f4f6fb; }
@@ -12,21 +13,28 @@
 .carte .leaflet-popup-content strong { color: #17283d; }
 .carte .leaflet-popup-content button { width: 100%; text-align: center; }
 
-.popup-poste .leaflet-popup-content { width: min(560px, calc(100vw - 100px)) !important; height: min(520px, calc(var(--hauteur-carte, 480px) - 70px)); max-height: calc(100dvh - 100px); }
-.poste-sur-carte { border-top: 1px solid #dce1e8; margin-top: 12px; padding-top: 12px; }
-.poste-sur-carte h3 { font-size: 15px; margin: 0 0 8px; color: #17283d; }
-.poste-sur-carte .schema-instruction { font-size: 11px; color: #637083; margin: 6px 0; }
-.poste-sur-carte-schema { overflow-x: auto; padding: 14px 0 4px; }
-.poste-sur-carte-schema svg.schema { width: auto; max-width: 100%; max-height: 220px; height: auto; display: block; margin: 0 auto; }
-.poste-sur-carte-action { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px; border-left: 3px solid #001a70; background: #f3f6fb; }
-.poste-sur-carte .actions-ouvrage { display: flex; flex-wrap: wrap; gap: 8px; }
-.poste-sur-carte .actions-ouvrage button { width: auto; font-size: 12px; }
-
 .network-map-surface[aria-busy="true"] { pointer-events: none; }
 .network-map-refresh { position: absolute; z-index: 1100; inset: 12px auto auto 50%; transform: translateX(-50%); padding: 8px 14px; margin: 0; border: 1px solid #dce1e8; border-radius: 4px; background: #fff; color: #233143; font-size: 12px; box-shadow: 0 2px 6px #17233320; }
 
-.popup-poste .leaflet-popup-content > p { margin: 5px 0; font-size: 12px; }
-.popup-poste .poste-sur-carte { margin-top: 8px; padding-top: 8px; }
-.popup-poste .leaflet-popup-content { overscroll-behavior: contain; }
+/* Le poste garde sa taille écran pendant les zooms ; seuls les raccords se reprojettent. */
+.poste-deploye-ancrage { background: transparent; border: 0; }
+.poste-deploye-ancrage > div { width: 100%; height: 100%; }
+.carte svg.poste-deploye { overflow: visible; pointer-events: auto; }
+.carte .poste-deploye .schema-integre { max-width: none; max-height: none; margin: 0; overflow: visible; }
+.carte .poste-deploye-titre { font-family: inherit; font-size: 13px; font-weight: 600; fill: #001a70; }
+.carte .poste-deploye .schema-texte { font-size: 10px; }
+.carte .poste-deploye .schema-petit { font-size: 9px; }
+.carte .poste-deploye .cliquable { cursor: pointer; pointer-events: all; }
+.carte .poste-deploye .cliquable:focus-visible { outline: 2px solid #001a70; outline-offset: 3px; }
+.carte-inspecteur { position: relative; z-index: 1000; flex: 0 0 auto; max-height: 42%; overflow: auto; padding: 8px 14px; background: #fff; border-top: 1px solid #cbd4df; font-size: 12px; line-height: 1.4; }
+.carte-inspecteur-titre { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.carte-inspecteur-titre strong { color: #001a70; font-size: 14px; }
+.carte-inspecteur p { margin: 4px 0; }
+.carte-inspecteur-action { display: flex; align-items: center; flex-wrap: wrap; column-gap: 12px; row-gap: 5px; border-top: 1px solid #dce1e8; padding-top: 8px; margin-top: 8px; }
+.carte-inspecteur .actions-ouvrage { display: flex; flex-wrap: wrap; gap: 7px; }
+.carte-inspecteur .actions-ouvrage button { padding: 6px 9px; font-size: 12px; }
+.carte-inspecteur-liens { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 4px; }
+@media (max-width: 700px) { .carte-inspecteur { font-size: 11px; } }
 
-.poste-sur-carte-action { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 -2px 6px #17233312; }
+.poste-deploye-fermer { cursor: pointer; pointer-events: all; }
+.poste-deploye-fermer:hover rect, .poste-deploye-fermer:focus-visible rect { fill: #eaf0fa; stroke: #001a70; }

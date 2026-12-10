@@ -2,13 +2,14 @@
 // au-dessus avec leur disjoncteur (carré), transformateurs en dessous avec leur disjoncteur, et le couplage
 // entre les deux jeux de barres. Chaque jeu de barres et chaque disjoncteur est cliquable pour le consigner.
 import { C, type DetailPoste, type EtatOuvrage } from "../api";
+import { dispositionPoste } from "./geometrie-poste";
 
 const COULEUR: Record<EtatOuvrage, string> = {
   en_service: C.encre, consigne: C.bleu, consigne_fictif: C.bleu, perte: C.rouge, ouverte: C.bleu, inconnu: C.gris, degrade: C.sarcelle, panne: C.rouge, hors_service: C.gris,
 };
 const TIRETS: Partial<Record<EtatOuvrage, string>> = { consigne: "6 4", consigne_fictif: "1.5 4", perte: "1.5 4", ouverte: "3 3", inconnu: "3 3" };
 
-type Props = { schema: DetailPoste["schema"]; choisi: string | null; onOuvrage: (id: string) => void };
+type Props = { schema: DetailPoste["schema"]; choisi: string | null; onOuvrage: (id: string) => void; integre?: boolean };
 
 // Carré plein : fermé ; vide : ouvert ; gris pointillé : état inconnu.
 function Disjoncteur({ id, etat, x, y, choisi, onOuvrage }: { id: string; etat: EtatOuvrage; x: number; y: number; choisi: string | null; onOuvrage: Props["onOuvrage"] }) {
@@ -22,19 +23,14 @@ function Disjoncteur({ id, etat, x, y, choisi, onOuvrage }: { id: string; etat: 
   );
 }
 
-export default function SchemaPoste({ schema, choisi, onOuvrage }: Props) {
+export default function SchemaPoste({ schema, choisi, onOuvrage, integre = false }: Props) {
   const nbJdb = schema.jeux_de_barres.length;
-  const pas = 74, gauche = 70;
-  const colonnes = Math.max(schema.departs.length, schema.transformateurs.length, 2);
-  const L = gauche + colonnes * pas + 20;
-  const yJdb = (id: string) => 92 + schema.jeux_de_barres.findIndex((j) => j.id === id) * 44;
-  const yBas = 92 + (nbJdb - 1) * 44;
-  const H = yBas + 120;
+  const { pas, gauche, largeur: L, hauteur: H, yJdb, yBas } = dispositionPoste(schema);
 
   if (nbJdb === 0) return <p className="discret">Aucun schéma de poste renseigné.</p>;
 
   return (
-    <svg viewBox={`0 0 ${L} ${H}`} width={L * 1.15} className="schema">
+    <svg viewBox={`0 0 ${L} ${H}`} width={integre ? L : L * 1.15} height={integre ? H : undefined} className={integre ? "schema schema-integre" : "schema"} aria-label="Jeux de barres, disjoncteurs et transformateurs">
       {/* départs de lignes */}
       {schema.departs.map((d, i) => {
         const x = gauche + i * pas + pas / 2, y = yJdb(d.jeu_de_barres);

@@ -1,31 +1,26 @@
-import { LIBELLE_ETAT, parametres, useChargement, type DetailPoste, type Scenario, type Situation } from "../api";
+import { LIBELLE_ETAT, mw, type DetailPoste, type PosteSituation, type Scenario, type SolutionSecours, type Situation } from "../api";
 import ActionsOuvrage from "./ActionsOuvrage";
-import SchemaPoste from "./SchemaPoste";
 
-type Props = { nom: string; scenario: Scenario; situation: Situation; onScenario?: (scenario: Scenario) => void; choisi: string | null; onOuvrage: (id: string) => void };
+type Props = { detail: DetailPoste | null; erreur: string; poste: PosteSituation; scenario: Scenario; situation: Situation; onScenario?: (scenario: Scenario) => void; choisi: string | null; onReduire: () => void; onDossier?: () => void; onSecours?: () => void; planPoste?: SolutionSecours["postes"][string] };
 
-/** Le poste s’ouvre sur son schéma, dans le contexte exact de la carte cliquée. */
-export default function PosteSurCarte({ nom, scenario, situation, onScenario, choisi, onOuvrage }: Props) {
-  const { donnees: detail, erreur } = useChargement<DetailPoste>("/detail/poste", { nom, ...parametres(scenario) });
-  if (erreur) return <p className="erreur" role="alert">{erreur}</p>;
-  if (!detail) return <p role="status">Chargement du schéma électrique…</p>;
-
-  const elements = [
+/** Commandes du poste déployé. Le schéma lui-même reste dans le calque du réseau. */
+export default function PosteSurCarte({ detail, erreur, poste, scenario, situation, onScenario, choisi, onReduire, onDossier, onSecours, planPoste }: Props) {
+  const elements = detail ? [
     ...detail.schema.jeux_de_barres,
-    ...detail.schema.departs.map(depart => ({ ...depart.disjoncteur, libelle: `Disjoncteur de ligne vers ${depart.vers}` })),
-    ...detail.schema.transformateurs.map(transfo => ({ ...transfo.disjoncteur, libelle: `Disjoncteur du transformateur ${transfo.id}` })),
+    ...detail.schema.departs.map(d => ({ ...d.disjoncteur, libelle: `Disjoncteur vers ${d.vers}${d.ligne.match(/_[AB]$/)?.[0].replace("_", " · circuit ") ?? ""}` })),
+    ...detail.schema.transformateurs.map((t, i) => ({ ...t.disjoncteur, libelle: `Disjoncteur du transformateur ${i + 1}` })),
     ...(detail.schema.couplage ? [{ ...detail.schema.couplage, libelle: "Disjoncteur de couplage" }] : []),
-  ];
-  const element = elements.find(element => element.id === choisi);
-  return <section className="poste-sur-carte" aria-label={`Schéma électrique de ${nom}`}>
-    <h3>Schéma électrique</h3>
-    <p className="schema-instruction">Sélectionnez un disjoncteur ou un jeu de barres pour agir sur cet équipement.</p>
-    <div className="poste-sur-carte-schema"><SchemaPoste schema={detail.schema} choisi={choisi} onOuvrage={onOuvrage} /></div>
-    {element && <div className="poste-sur-carte-action">
+  ] : [];
+  const element = elements.find(e => e.id === choisi);
+  return <aside className="carte-inspecteur" aria-label={`Commandes de ${poste.nom}`}>
+    <div className="carte-inspecteur-titre"><strong>{poste.nom}</strong><button type="button" className="lien" onClick={onReduire}>Réduire le poste ×</button></div>
+    <p>{poste.statut === "inconnu" ? "Alimentation inconnue" : poste.statut === "sans_alimentation" ? "Sans alimentation" : poste.menace ? "Alimenté · exposé N-1" : "Alimenté"} · {mw(poste.secours.conso_mw)} · secours {mw(poste.secours.reprise_mw)}</p>
+    {planPoste && <p>Avec ce plan : {planPoste.role ? { reconnecte: "réalimenté par le 90 kV", securise: "sécurité N-1 rétablie", coupe: "reste coupé", menace: "reste vulnérable (N-1)" }[planPoste.role] : "état conservé"}{planPoste.u_kv != null && <> · tension calculée {planPoste.u_kv} kV</>}</p>}
+    {erreur ? <p className="erreur" role="alert">{erreur}</p> : !detail ? <p role="status">Actualisation du schéma…</p> : element ? <div className="carte-inspecteur-action">
       <strong>{element.libelle}</strong><span>{LIBELLE_ETAT[element.etat]}</span>
       {onScenario && <ActionsOuvrage id={element.id} scenario={scenario} situation={situation} onScenario={onScenario} />}
-    </div>}
-    {!detail.schema.transformateurs.length && <p className="schema-instruction">Aucun transformateur de desserte modélisé pour ce poste.</p>}
-    <p className="schema-instruction">Carré plein : fermé · carré vide : ouvert. Schéma interne généré selon les hypothèses du modèle.</p>
-  </section>;
+    </div> : <p className="discret">Cliquez sur un disjoncteur ou un jeu de barres dans le graphe.</p>}
+    {poste.annotations?.length > 0 && <details><summary>Annotations ({poste.annotations.length})</summary><ul>{poste.annotations.map((a, i) => <li key={a.id ?? i}>{a.degrade && <b>Dégradée · </b>}{a.texte} — {a.auteur}</li>)}</ul></details>}
+    <div className="carte-inspecteur-liens">{onSecours && <button className="lien" onClick={onSecours}>Chercher un secours</button>}{onDossier && <button className="lien" onClick={onDossier}>Ouvrir la fiche complète ↓</button>}</div>
+  </aside>;
 }
