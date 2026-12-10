@@ -12,10 +12,11 @@
 // En comparaison, ce qui est identique sur l'autre carte est estompé (figure / fond) : seules les différences ressortent.
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, useCallback, type ReactNode } from "react";
 import { CRS, latLng, point, divIcon, type Map as CarteLeaflet } from "leaflet";
-import { CircleMarker, MapContainer, Marker, Pane, Polyline, Popup, ScaleControl, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { CircleMarker, MapContainer, Marker, Pane, Polyline, Popup, ScaleControl, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { C, LIBELLE_ETAT, duree, mw, type FondCarte, type Annotation, type LigneSituation, type PosteSituation, type Selection, type Situation, type SolutionSecours, type Scenario, type DetailPoste, parametres, useChargement } from "../api";
 import FondCorse from "./FondCorse";
+import FondOpenStreetMap from "./FondOpenStreetMap";
 import PosteSurCarte from "./PosteSurCarte";
 import DeploiementPoste, { type EmprisePoste } from "./DeploiementPoste";
 import { dispositionPoste, ENTETE_POSTE, raccordPoste, pointSurParcours } from "./geometrie-poste";
@@ -341,10 +342,10 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
       </button>
     <MapContainer bounds={cadre} boundsOptions={{ padding: [40, 40], maxZoom: 10.5 }}
       maxBounds={CORSE_BOUNDS} maxBoundsViscosity={1} maxZoom={ZOOM_MAX_CORSE}
-      zoomAnimation={false} markerZoomAnimation={false} zoomSnap={0.25} scrollWheelZoom style={{ height: "100%" }} className="carte">
+      fadeAnimation={false} zoomAnimation={false} markerZoomAnimation={false} zoomSnap={0.25} scrollWheelZoom style={{ height: "100%" }} className="carte">
       {/* Contour de la Corse : fichier local, s'affiche sans connexion */}
       <FondCorse visible={afficherFond !== "blanc"} />
-      {afficherFond === "osm" && <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" className="fond-carte" attribution="&copy; OpenStreetMap" />}
+      <FondOpenStreetMap visible={afficherFond === "osm"} />
       <ScaleControl position="bottomleft" imperial={false} />
       <LimitesCorse />
       <GestionVue cadre={cadre} posteDeplie={!!posteDeplie} vue={vue} onVue={onVue} recentrage={recentrage} cadrageLigne={cadrageLigne} pointsLigne={pointsLigne} />
