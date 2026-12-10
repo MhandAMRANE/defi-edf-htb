@@ -24,7 +24,7 @@ from fastapi.responses import (
 from pydantic import BaseModel, Field, TypeAdapter, model_validator, AfterValidator
 from sqlalchemy import text
 
-from backend import analyse, annotations, stats, travaux, situation, visualisation, rapport
+from backend import analyse, annotations, secours, stats, travaux, situation, visualisation, rapport
 from backend.modele import CONSIGNABLES
 from commun.configuration import configuration
 from commun.db import get_engine
@@ -503,11 +503,13 @@ OuvragesQuery = Annotated[str | None, Query(max_length=6000)]
 ConsignationsQuery = Annotated[str | None, Query(max_length=12000)]
 
 
-def _simulation(conn, fictifs, pertes, consignations):
+def _simulation(conn, fictifs, pertes, consignations, restitues=None):
+    """restitues : ouvrages en travaux remis en service par l'utilisateur (plan de secours appliqué)."""
     try:
         topo = visualisation.topologie(conn)
         f = visualisation.lire_ids(topo, fictifs)
         p = visualisation.lire_ids(topo, pertes)
+        visualisation.RESTITUES.set(frozenset(visualisation.lire_ids(topo, restitues)))
         dates = ListeConsignations.validate_json(consignations) if consignations else []
         c = tuple(
             visualisation.Consignation(
@@ -555,12 +557,13 @@ def situation_reseau(
     fictifs: OuvragesQuery = None,
     pertes: OuvragesQuery = None,
     consignations: ConsignationsQuery = None,
+    restitues: OuvragesQuery = None,
 ):
     """Tout ce qu'il faut pour afficher le réseau à un instant : état de chaque ligne et de chaque poste,
     ouvrages indisponibles (avec leurs contraintes), risques N-1, capacités de secours, indicateurs et résumé.
     Exemple : /visualisation?instant=2027-05-10T10:00&fictifs=L:Poste10-Poste24"""
     with engine.connect() as conn:
-        f, p, c = _simulation(conn, fictifs, pertes, consignations)
+        f, p, c = _simulation(conn, fictifs, pertes, consignations, restitues)
         return visualisation.situation(conn, instant, f, p, c)
 
 
@@ -571,11 +574,12 @@ def detail_poste(
     fictifs: OuvragesQuery = None,
     pertes: OuvragesQuery = None,
     consignations: ConsignationsQuery = None,
+    restitues: OuvragesQuery = None,
 ):
     """Le détail d'un poste : schéma interne (jeux de barres, disjoncteurs, transformateurs), chemins
     d'alimentation, consommation de l'année et limites de reprise, ouvrages dont la perte le couperait."""
     with engine.connect() as conn:
-        f, p, c = _simulation(conn, fictifs, pertes, consignations)
+        f, p, c = _simulation(conn, fictifs, pertes, consignations, restitues)
         try:
             return visualisation.detail_poste(conn, nom, instant, f, p, c)
         except KeyError:
@@ -589,11 +593,12 @@ def detail_ligne(
     fictifs: OuvragesQuery = None,
     pertes: OuvragesQuery = None,
     consignations: ConsignationsQuery = None,
+    restitues: OuvragesQuery = None,
 ):
     """Le détail d'une ligne : état, transit (historique), contraintes, consignations précédente / en cours /
     suivante, et les postes qui seraient coupés si elle tombait."""
     with engine.connect() as conn:
-        f, p, c = _simulation(conn, fictifs, pertes, consignations)
+        f, p, c = _simulation(conn, fictifs, pertes, consignations, restitues)
         try:
             return visualisation.detail_ligne(conn, nom, instant, f, p, c)
         except KeyError:
@@ -607,12 +612,13 @@ def frise(
     fictifs: OuvragesQuery = None,
     pertes: OuvragesQuery = None,
     consignations: ConsignationsQuery = None,
+    restitues: OuvragesQuery = None,
 ):
     """Le niveau de risque (vert / orange / rouge) sur une période, par segments : colore la barre du temps."""
     if fin <= debut:
         raise HTTPException(400, "La fin doit être après le début")
     with engine.connect() as conn:
-        f, p, c = _simulation(conn, fictifs, pertes, consignations)
+        f, p, c = _simulation(conn, fictifs, pertes, consignations, restitues)
         return visualisation.frise(conn, debut, fin, f, p, c)
 
 
@@ -638,12 +644,13 @@ def rapport_situation(
     fictifs: OuvragesQuery = None,
     pertes: OuvragesQuery = None,
     consignations: ConsignationsQuery = None,
+    restitues: OuvragesQuery = None,
     format: str = "html",
 ):
     """Rapport complet d'une situation : carte, état, alertes et leur description.
     format = html (imprimable en PDF depuis le navigateur) ou docx (Word)."""
     with engine.connect() as conn:
-        f, p, c = _simulation(conn, fictifs, pertes, consignations)
+        f, p, c = _simulation(conn, fictifs, pertes, consignations, restitues)
         situ, details = donnees_rapport(conn, instant, f, p, c)
     nom = f"rapport_reseau_{instant:%Y%m%d_%H%M}"
     if format == "docx":
@@ -663,13 +670,14 @@ def export_carte(
     fictifs: OuvragesQuery = None,
     pertes: OuvragesQuery = None,
     consignations: ConsignationsQuery = None,
+    restitues: OuvragesQuery = None,
     format: str = "svg",
 ):
     """La carte du réseau dans l'état de la situation, en image vectorielle (svg) ou matricielle (png)."""
     if format not in ("svg", "png"):
         raise HTTPException(400, "format doit valoir svg ou png")
     with engine.connect() as conn:
-        f, p, c = _simulation(conn, fictifs, pertes, consignations)
+        f, p, c = _simulation(conn, fictifs, pertes, consignations, restitues)
         situ = visualisation.situation(conn, instant, f, p, c)
     return Response(
         rapport.carte(situ, format),
@@ -721,6 +729,69 @@ def supprimer_annotation(annotation_id: int):
     with engine.begin() as conn:
         if not annotations.supprimer(conn, annotation_id):
             raise HTTPException(404, "Annotation introuvable")
+
+
+# =============================================================== solutions de secours
+def _delais(topo, texte: str | None) -> dict[str, float]:
+    """'L:Poste10-Poste24=3,DJC:Poste20=0.5' -> délais de restitution (heures) imposés par l'utilisateur."""
+    res = {}
+    for morceau in filter(None, (m.strip() for m in (texte or "").split(","))):
+        ident, _, heures = morceau.rpartition("=")
+        try:
+            valeur = float(heures)
+        except ValueError:
+            raise HTTPException(400, f"Délai invalide : {morceau}")
+        if not 0 <= valeur <= 720:
+            raise HTTPException(400, f"Délai hors bornes (0 à 720 h) : {morceau}")
+        try:
+            res[visualisation.resoudre_id(topo, ident)] = valeur
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+    return res
+
+
+@app.get("/secours", tags=["Solutions de secours"])
+def solutions_secours(
+    instant: Instant,
+    fictifs: OuvragesQuery = None,
+    pertes: OuvragesQuery = None,
+    consignations: ConsignationsQuery = None,
+    restitues: OuvragesQuery = None,
+    tempete: bool = False,
+    bloques: OuvragesQuery = None,
+    delais: Annotated[str | None, Query(max_length=6000)] = None,
+    equipes: Annotated[int | None, Query(ge=1, le=10)] = None,
+    poste: Annotated[str | None, Query(max_length=100)] = None,
+):
+    """Comment remettre le réseau en sécurité : ouvrages en travaux à restituer (1 à 3), délai avec les équipes
+    disponibles, reprise par le réseau 20 kV en attendant, et vérification électrique (flux, tensions,
+    transformateurs, tenue à une panne de plus). pertes = ouvrages détruits (jamais restitués) ;
+    bloques = travaux non restituables ; delais = délais imposés, ex. « L:Poste10-Poste24=3 » ;
+    tempete = les deux circuits d'une ligne double peuvent tomber ensemble ; poste = centrer la recherche sur ce
+    poste (sa réalimentation, sa sécurité N-1, et d'où vient son électricité avec chaque solution).
+    Exemple : /secours?instant=2025-01-15T19:00&pertes=L:Poste17-Poste19&tempete=true"""
+    with engine.connect() as conn:
+        f, p, c = _simulation(conn, fictifs, pertes, consignations, restitues)
+        topo = visualisation.topologie(conn)
+        try:
+            b = frozenset(visualisation.lire_ids(topo, bloques))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        d = _delais(topo, delais)
+        if not visualisation.couverture(conn, instant)["couvert"]:
+            raise HTTPException(409, "Date hors couverture des disponibilités : état du réseau inconnu.")
+        reels = visualisation.etats_observes(conn, topo, instant)
+        actives = [x.id for x in c if x.active(instant)]
+        hors = visualisation.ouvrages_hors(reels) | frozenset(f) | frozenset(actives) | frozenset(p)
+        donnees = secours.charger_donnees(conn, topo, instant)
+    try:
+        cfg = secours.lire_config()
+    except (OSError, ValueError) as exc:
+        raise HTTPException(500, f"Configuration des secours illisible : {exc}") from exc
+    try:
+        return secours.rechercher(topo, instant, hors, frozenset(p), donnees, cfg, b, d, tempete, equipes, poste)
+    except KeyError:
+        raise HTTPException(404, f"Poste {poste} introuvable")
 
 
 # Après npm run build, un seul serveur suffit pour l'application locale/Linux.

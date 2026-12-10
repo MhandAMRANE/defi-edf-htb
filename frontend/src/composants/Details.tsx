@@ -83,7 +83,7 @@ function Synthese({ situation: s, onSelection }: { situation: Situation; onSelec
     <div className="synthese">
       {s.coupes.length > 0 && (
         <>
-          <h4 style={{ color: C.rouge }}>⚠ Postes sans alimentation</h4>
+          <h4 style={{ color: C.rouge }}>Postes sans alimentation</h4>
           {s.coupes.map((c) => (
             <div key={c.poste} className="ligne-liste cliquable" onClick={() => onSelection({ type: "poste", nom: c.poste })}>
               <b>{c.poste}</b><BarreSecours s={c} />
@@ -146,7 +146,7 @@ function FichePoste({ nom, colonne }: { nom: string; colonne: Colonne }) {
     <div className="fiche">
       {d.avertissements?.length > 0 && <div className="avertissements"><ul>{d.avertissements.map((avertissement, i) => <li key={i}>{avertissement}</li>)}</ul></div>}
       <div className="minis">
-        <Mini titre="Alimentation" valeur={d.alimente === null ? "Inconnue" : d.alimente ? "Alimenté" : "⚠ Coupé"} couleur={d.alimente === false ? C.rouge : undefined} />
+        <Mini titre="Alimentation" valeur={d.alimente === null ? "Inconnue" : d.alimente ? "Alimenté" : "Coupé"} couleur={d.alimente === false ? C.rouge : undefined} />
         <Mini titre="Chemins d'alimentation" valeur={d.chemins.nombre === null ? "—" : String(d.chemins.nombre)} couleur={d.chemins.nombre !== null && d.chemins.nombre <= 1 && d.alimente ? C.orange : undefined} />
         <Mini titre={`Conso. semaine ${d.semaine}`} valeur={mw(r.conso_mw)} />
         <Mini titre={`Secours (${d.saison === "hiver" ? "hiver" : "été"})`} valeur={mw(r.reprise_mw)} />
@@ -171,7 +171,7 @@ function FichePoste({ nom, colonne }: { nom: string; colonne: Colonne }) {
       <h4>Chemins d'alimentation indépendants ({d.chemins.nombre ?? "—"})</h4>
       {d.chemins.nombre === null && <p className="discret">Non évalués : date hors couverture des données.</p>}
       {d.chemins.nombre === 0 && <p style={{ color: C.rouge }}>Aucun chemin : le poste n'est relié à aucune source.</p>}
-      {d.chemins.nombre === 1 && <p style={{ color: C.orange }}>⚠ Un seul chemin : la perte d'un de ses ouvrages coupe le poste.</p>}
+      {d.chemins.nombre === 1 && <p style={{ color: C.orange }}>Un seul chemin : la perte d'un de ses ouvrages coupe le poste.</p>}
       <ol className="chemins">
         {d.chemins.chemins.map((ch, i) => (
           <li key={i}>{ch.map((e, j) => <span key={j} className={e.poste ? "etape-poste" : "etape-ligne"}>{e.poste ?? e.ligne}</span>)}</li>
@@ -184,7 +184,7 @@ function FichePoste({ nom, colonne }: { nom: string; colonne: Colonne }) {
         : d.menaces.length === 0 ? <p className="discret">Aucun : le poste résiste à la perte de n'importe quel ouvrage.</p> : (
         <ul className="menaces">
           {d.menaces.map((m) => (
-            <li key={m.ouvrage}>{m.nouveau ? <b style={{ color: C.orange }}>⚠ {m.court}</b> : m.court}
+            <li key={m.ouvrage}>{m.nouveau ? <b style={{ color: C.orange }}>{m.court}</b> : m.court}
               <span className="discret">{m.nouveau ? " — créé par les indisponibilités actuelles" : " — fragilité permanente du réseau (antenne)"}</span></li>
           ))}
         </ul>

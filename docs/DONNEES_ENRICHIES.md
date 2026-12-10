@@ -60,6 +60,6 @@ plus fréquents de juin à novembre (orages), les rafales dominant sur les ligne
 
 - Les taux de défaut ne sont pas calés sur l'historique : le classeur ne donne pas la cause des indisponibilités.
   Avec les causes, on pourrait les ajuster ligne par ligne.
-- Les liens HTA ne sont pas encore utilisés par le moteur de reprise (`moteur.reprise_poste` compare toujours la
-  limite globale du classeur) : c'est l'étape suivante.
+- Les liens HTA servent à la reprise 20 kV des [solutions de secours](SECOURS.md) ; la fiche des postes affiche
+  toujours la limite globale du classeur.
 - Chaque ligne prend la station la plus proche de son milieu ; le relief entre les deux n'est pas pris en compte.

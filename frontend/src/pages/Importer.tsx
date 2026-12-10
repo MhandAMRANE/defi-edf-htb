@@ -48,7 +48,7 @@ type Import = {
   importe_le: string;
 };
 
-const ICONES = { ok: "✅", avertissement: "⚠️", erreur: "❌" };
+const ICONES = { ok: "Valide", avertissement: "Avertissement", erreur: "Erreur" };
 
 // Envoie le fichier à l'API (formulaire "multipart", comme un formulaire web avec pièce jointe)
 async function envoyer(chemin: string, fichier: File) {
@@ -165,10 +165,10 @@ export default function Importer() {
             Aperçu de « {apercu.fichier} » : {apercu.nb_lignes} chantier(s)
           </h3>
           <div className="compteurs">
-            <span>✅ {apercu.nb_ok} valide(s)</span>
-            <span>⚠️ {apercu.nb_avertissements} avertissement(s)</span>
+            <span>{apercu.nb_ok} valide(s)</span>
+            <span>{apercu.nb_avertissements} avertissement(s)</span>
             <span>
-              ❌ {apercu.nb_erreurs} erreur(s) (ne seront pas importées)
+              {apercu.nb_erreurs} erreur(s) (ne seront pas importées)
             </span>
           </div>
           <table>

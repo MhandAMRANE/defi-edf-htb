@@ -26,7 +26,7 @@ export function BarreSecours({ s, max }: { s: Secours; max?: number }) {
         <span>{mw(s.conso_mw)} consommés</span>
         <span>secours {mw(s.reprise_mw)}</span>
         <strong style={{ color: s.deficit_mw ? C.rouge : C.texte }}>
-          {s.statut === "total" ? "secours total" : s.deficit_mw ? `⚠ déficit ${mw(s.deficit_mw)}` : s.texte}
+          {s.statut === "total" ? "secours total" : s.deficit_mw ? `déficit ${mw(s.deficit_mw)}` : s.texte}
         </strong>
       </div>
       <OptionsSecours s={s} />

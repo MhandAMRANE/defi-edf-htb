@@ -9,8 +9,9 @@ import { useSearchParams } from "react-router-dom";
 import PanneauCarte from "../composants/PanneauCarte";
 import Details, { type Colonne } from "../composants/Details";
 import ComparaisonDetaillee from "../composants/ComparaisonDetaillee";
+import PanneauSecours from "../composants/PanneauSecours";
 import { type Vue } from "../composants/CarteReseau";
-import { decaler, instantParDefaut, invaliderPeriode, usePeriodeEtat, useSituation, type ConsignationDatee, type Scenario, type Selection } from "../api";
+import { FONDS, type FondCarte, decaler, instantParDefaut, invaliderPeriode, usePeriodeEtat, useSituation, type ConsignationDatee, type OptionsSecours, type Scenario, type Selection } from "../api";
 
 const liste = (v: string | null) => (v ? v.split(",").filter(Boolean) : []);
 function plages(v: string | null): { liste: ConsignationDatee[]; erreur: string } {
@@ -29,7 +30,12 @@ export default function EspaceReseau() {
   const [differences, setDifferences] = useState(true);
   const [transits, setTransits] = useState(false);
   const [equipements, setEquipements] = useState(false);
-  const [fond, setFond] = useState(true);
+  // fond de carte : mémorisé dans le navigateur ; par défaut le contour local (lisible et sans connexion)
+  const [fond, setFondEtat] = useState<FondCarte>(() => {
+    const f = localStorage.getItem("fond-carte");
+    return FONDS.some((x) => x.valeur === f) ? (f as FondCarte) : "contour";
+  });
+  const setFond = (f: FondCarte) => { setFondEtat(f); localStorage.setItem("fond-carte", f); };
   const [risques, setRisques] = useState(true);
   const [recherche, setRecherche] = useState("");
 
@@ -51,10 +57,23 @@ export default function EspaceReseau() {
   }
 
   const ca = plages(url.get("ca")), cb = plages(url.get("cb"));
-  const scenarioA: Scenario | null = instantA ? { instant: instantA, fictifs: liste(url.get("fa")), pertes: liste(url.get("pa")), consignations: ca.liste } : null;
-  const scenarioB: Scenario | null = url.get("b") ? { instant: url.get("b")!, fictifs: liste(url.get("fb")), pertes: liste(url.get("pb")), consignations: cb.liste } : null;
+  const scenarioA: Scenario | null = instantA ? { instant: instantA, fictifs: liste(url.get("fa")), pertes: liste(url.get("pa")), consignations: ca.liste, restitues: liste(url.get("ra")) } : null;
+  const scenarioB: Scenario | null = url.get("b") ? { instant: url.get("b")!, fictifs: liste(url.get("fb")), pertes: liste(url.get("pb")), consignations: cb.liste, restitues: liste(url.get("rb")) } : null;
   const ecrire = (cote: "a" | "b") => (s: Scenario) =>
-    majUrl({ [cote]: s.instant, [`f${cote}`]: s.fictifs.join(",") || null, [`p${cote}`]: s.pertes.join(",") || null, [`c${cote}`]: s.consignations.length ? JSON.stringify(s.consignations) : null });
+    majUrl({ [cote]: s.instant, [`f${cote}`]: s.fictifs.join(",") || null, [`p${cote}`]: s.pertes.join(",") || null, [`c${cote}`]: s.consignations.length ? JSON.stringify(s.consignations) : null, [`r${cote}`]: s.restitues?.join(",") || null });
+
+  // Plan de secours (panneau de gauche) : ses réglages sont aussi dans l'adresse
+  const posteSecours = url.get("secours");     // le poste coupé dont on cherche le secours
+  const optionsSecours: OptionsSecours = {
+    bloques: liste(url.get("sb")), choix: Number(url.get("sc")) || 0,
+    delais: Object.fromEntries(liste(url.get("sd")).map((x) => x.split("=")).filter(([k, v]) => k && Number.isFinite(Number(v))).map(([k, v]) => [k, Number(v)])),
+  };
+  const ecrireSecours = (o: OptionsSecours) => majUrl({
+    sb: o.bloques.join(",") || null, sc: o.choix ? String(o.choix) : null,
+    sd: Object.entries(o.delais).map(([k, v]) => `${k}=${v}`).join(",") || null,
+  });
+  const fermerSecours = () => majUrl({ secours: null, st: null, se: null, sb: null, sc: null, sd: null });
+  const secoursOuvert = !!posteSecours;
 
   const sel = url.get("sel");
   const selection: Selection = sel && /^(poste|ligne|equipement):.+/.test(sel) ? { type: sel.split(":")[0] as "poste" | "ligne" | "equipement", nom: sel.split(":").slice(1).join(":") } : null;
@@ -76,7 +95,7 @@ export default function EspaceReseau() {
     const d = new Date(scenarioA.instant);
     d.setDate(d.getDate() + 7);
     const b = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}${scenarioA.instant.slice(10)}`;
-    majUrl({ b, fb: url.get("fa"), pb: url.get("pa"), cb: url.get("ca") });
+    majUrl({ b, fb: url.get("fa"), pb: url.get("pa"), cb: url.get("ca"), rb: url.get("ra"), secours: null });
   }
 
   if (!scenarioA) return erreurPeriode ? (
@@ -103,20 +122,29 @@ export default function EspaceReseau() {
       <div className="options">
         <label><input type="checkbox" checked={transits} onChange={(e) => setTransits(e.target.checked)} /> Épaisseur des lignes selon le transit (historique)</label>
         <label><input type="checkbox" checked={equipements} onChange={(e) => setEquipements(e.target.checked)} /> Équipements</label>
-        <label><input type="checkbox" checked={fond} onChange={(e) => setFond(e.target.checked)} /> Tuiles OpenStreetMap</label>
+        <label>Fond de carte{" "}
+          <select value={fond} onChange={(e) => setFond(e.target.value as FondCarte)}>
+            {FONDS.map((f) => <option key={f.valeur} value={f.valeur}>{f.libelle}</option>)}
+          </select>
+        </label>
         <label><input type="checkbox" checked={risques} onChange={(e) => setRisques(e.target.checked)} /> Alertes N-1</label>
         {compare && <label><input type="checkbox" checked={differences} onChange={(e) => setDifferences(e.target.checked)} /> Estomper ce qui ne change pas</label>}
       </div>
       <p className="discret">N-1 : évaluer la tenue du réseau après la perte d’un ouvrage supplémentaire. Les mesures de transit ne sont pas recalculées en simulation.</p>
       {scenarioB && <div className="raccourcis-comparaison">Comparer A avec : <button onClick={() => ecrire("b")({ ...scenarioB, instant: decaler(scenarioA.instant, 24) })}>A + 1 jour</button> <button onClick={() => ecrire("b")({ ...scenarioB, instant: decaler(scenarioA.instant, 168) })}>A + 1 semaine</button> <button onClick={() => ecrire("b")({ ...scenarioB, instant: decaler(scenarioA.instant, -8760) })}>A − 1 an</button></div>}
-      <div className={compare ? "cartes deux" : "cartes"}>
+      <div className={secoursOuvert ? "cartes secours" : compare ? "cartes deux" : "cartes"}>
+        {secoursOuvert && (
+          <PanneauSecours key={posteSecours} poste={posteSecours!} scenario={scenarioA} situation={A.situation} options={optionsSecours} onOptions={ecrireSecours}
+            onFermer={fermerSecours} selection={selection} onSelection={choisir} vue={vue} onVue={setVue} fond={fond} />
+        )}
         <PanneauCarte nom={compare ? "A" : null} scenario={scenarioA} onScenario={ecrire("a")} situation={A.situation} erreur={ca.erreur || A.erreur}
-          autre={B.situation} selection={selection} onSelection={choisir} vue={compare ? vue : undefined} onVue={setVue}
-          differences={differences} transits={transits} equipements={equipements} fond={fond} risques={risques} />
-        {scenarioB ? (
+          autre={B.situation} selection={selection} onSelection={choisir} vue={compare || secoursOuvert ? vue : undefined} onVue={setVue}
+          differences={differences} transits={transits} equipements={equipements} fond={fond} risques={risques}
+          onSecours={(poste) => majUrl({ secours: poste, sc: null, b: null, fb: null, pb: null, cb: null, rb: null })} />
+        {secoursOuvert ? null : scenarioB ? (
           <PanneauCarte nom="B" scenario={scenarioB} onScenario={ecrire("b")} situation={B.situation} erreur={cb.erreur || B.erreur}
             autre={A.situation} selection={selection} onSelection={choisir} vue={vue} onVue={setVue}
-            differences={differences} transits={transits} equipements={equipements} fond={fond} risques={risques} onFermer={() => majUrl({ b: null, fb: null, pb: null, cb: null })} />
+            differences={differences} transits={transits} equipements={equipements} fond={fond} risques={risques} onFermer={() => majUrl({ b: null, fb: null, pb: null, cb: null, rb: null })} />
         ) : (
           <button className="ajout-comparaison" onClick={comparer}>
             <span>+</span>Comparer avec une autre date ou une autre simulation

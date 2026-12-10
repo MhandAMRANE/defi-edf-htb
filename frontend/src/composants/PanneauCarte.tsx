@@ -4,7 +4,7 @@
 import CarteReseau, { Legende, type Vue } from "./CarteReseau";
 import Frise from "./Frise";
 import SimulationOuvrages from "./SimulationOuvrages";
-import { C, lienExport, type Scenario, type Selection, type Situation } from "../api";
+import { C, lienExport, type FondCarte, type Scenario, type Selection, type Situation } from "../api";
 
 // Un indicateur : gris quand tout va bien, coloré seulement s'il signale un problème.
 // En comparaison, l'écart avec l'autre scénario est affiché à côté.
@@ -15,7 +15,7 @@ function Kpi({ titre, valeur, autre, alerte, unite = "" }: { titre: string; vale
     <div className="kpi" style={couleur ? { borderColor: couleur } : undefined}>
       <span>{titre}</span>
       <strong style={couleur ? { color: couleur } : undefined}>
-        {couleur && "⚠ "}{valeur === null ? "—" : `${valeur.toLocaleString("fr-FR")}${unite}`}
+        {valeur === null ? "—" : `${valeur.toLocaleString("fr-FR")}${unite}`}
       </strong>
       {ecart !== null && <small>{ecart === 0 ? "= autre date" : `${ecart > 0 ? "+" : ""}${ecart.toLocaleString("fr-FR")} vs autre date`}</small>}
     </div>
@@ -28,8 +28,9 @@ type Props = {
   situation: Situation | null; autre: Situation | null; erreur: string;
   selection: Selection; onSelection: (s: Selection) => void;
   vue?: Vue; onVue?: (v: Vue) => void;
-  differences: boolean; transits: boolean; equipements: boolean; fond: boolean; risques: boolean;
+  differences: boolean; transits: boolean; equipements: boolean; fond: FondCarte; risques: boolean;
   onFermer?: () => void;
+  onSecours?: (poste: string) => void;  // ouvre le panneau « Plan de secours » pour un poste coupé (clic sur un point rouge)
 };
 
 export default function PanneauCarte(p: Props) {
@@ -66,10 +67,17 @@ export default function PanneauCarte(p: Props) {
             <p>{s.message.situation}</p>
             <p><b>Problème.</b> {s.message.probleme}</p>
             <p className="discret"><b>Action.</b> {s.message.action}</p>
+            {p.onSecours && s.coupes.length > 0 && (
+              <p className="discret">Cliquez sur un poste rouge pour chercher comment le réalimenter.</p>
+            )}
           </div>
+          {(p.scenario.restitues?.length ?? 0) > 0 && (
+            <p className="restitues">Plan de secours appliqué — restitué{p.scenario.restitues!.length > 1 ? "s" : ""} : {p.scenario.restitues!.map((i) => (i.startsWith("L:") ? `Ligne ${i.slice(2)}` : i)).join(", ")}{" "}
+              <button className="lien" onClick={() => p.onScenario({ ...p.scenario, restitues: [] })}>Annuler</button></p>
+          )}
           <p className="discret">Cliquez sur un poste ou une ligne pour afficher ses informations et son détail.</p>
           <CarteReseau situation={s} autre={p.differences && comparable ? p.autre : null} selection={p.selection} onSelection={p.onSelection}
-            transits={p.transits} afficherEquipements={p.equipements} afficherFond={p.fond} afficherRisques={p.risques} vue={p.vue} onVue={p.onVue} hauteur={p.nom ? 540 : 600} />
+            transits={p.transits} afficherEquipements={p.equipements} afficherFond={p.fond} afficherRisques={p.risques} vue={p.vue} onVue={p.onVue} hauteur={p.nom ? 540 : 600} onSecours={p.onSecours} />
           <div className="sous-carte">
             <Legende comparaison={p.differences && comparable} couvert={s.donnees.couvert} />
             <div className="exports">

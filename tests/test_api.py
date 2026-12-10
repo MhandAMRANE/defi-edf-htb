@@ -361,3 +361,23 @@ def test_une_annotation_invalide_est_refusee(client):
     assert client.post("/annotations", json={**base, "ouvrage": "Poste01"}).status_code == 422
     assert client.post("/annotations", json={**base, "ouvrage": "L:Poste02-Poste03",
                                              "debut": "2027-02-01T00:00", "fin": "2027-01-01T00:00"}).status_code == 422
+
+
+def test_solutions_de_secours(client):
+    base = {"instant": "2027-01-04T10:00", "pertes": "L:Poste01-Poste02_A", "fictifs": "L:Poste01-Poste02_B"}
+    r = client.get("/secours", params=base)
+    assert r.status_code == 200, r.text
+    s = r.json()
+    assert s["probleme"]["a_traiter"]
+    assert all("L:Poste01-Poste02_A" not in sol["id"] for sol in s["solutions"])   # la perte n'est jamais restituée
+    assert any(o["ouvrage"] == "L:Poste01-Poste02_A" for o in s["non_restituables"])
+    for sol in s["solutions"]:
+        assert sol["etapes"][0]["type"] == "depart" and sol["delai_h"] > 0
+    bloque = client.get("/secours", params={**base, "bloques": "L:Poste01-Poste02_B"}).json()
+    assert all("L:Poste01-Poste02_B" not in sol["id"] for sol in bloque["solutions"])
+    assert client.get("/secours", params={**base, "delais": "L:Poste01-Poste02_B=abc"}).status_code == 400
+    assert client.get("/secours", params={"instant": "2026-01-04T10:00"}).status_code == 409
+    centre = client.get("/secours", params={**base, "poste": "Poste02"})
+    assert centre.status_code == 200, centre.text
+    assert centre.json()["probleme"]["cible"]["poste"] == "Poste02"
+    assert client.get("/secours", params={**base, "poste": "Inconnu"}).status_code == 404

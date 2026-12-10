@@ -44,3 +44,9 @@ Les annotations sont des notes libres : elles ne modifient pas la topologie. Une
 reste comptée en service dans l'analyse N-1 (sans capacités de ligne, on ne peut pas réduire son
 transit admissible). Sans comptes utilisateurs, l'auteur est déclaratif et tout utilisateur peut
 supprimer une note saisie. Les annotations de `HTB_CONFIG` ne se modifient que dans ce fichier.
+
+## Solutions de secours
+
+Les flux, tensions et surcharges reposent sur des grandeurs électriques et une répartition de la production
+créées (voir [SECOURS.md](SECOURS.md)) : ils sont indicatifs. Les protections, la stabilité et l'équilibre
+production-consommation ne sont pas calculés.

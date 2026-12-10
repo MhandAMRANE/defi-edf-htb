@@ -80,7 +80,8 @@ export function useChargement<T>(chemin: string, params: Record<string, string |
 
 // ---------- Un scénario : une date + des consignations fictives + des pertes simulées ----------
 export type ConsignationDatee = { id: string; debut: string; fin: string };
-export type Scenario = { instant: string; fictifs: string[]; pertes: string[]; consignations: ConsignationDatee[] };
+// restitues : ouvrages en travaux remis en service par un plan de secours appliqué
+export type Scenario = { instant: string; fictifs: string[]; pertes: string[]; consignations: ConsignationDatee[]; restitues?: string[] };
 export type Ouvrage = { id: string; type: string; libelle: string; poste: string | null; ligne: string | null };
 
 // Les paramètres d'API d'un scénario (les listes vides ne sont pas envoyées)
@@ -89,6 +90,7 @@ export function parametres(s: Scenario): Record<string, string> {
   if (s.fictifs.length) p.fictifs = s.fictifs.join(",");
   if (s.pertes.length) p.pertes = s.pertes.join(",");
   if (s.consignations.length) p.consignations = JSON.stringify(s.consignations);
+  if (s.restitues?.length) p.restitues = s.restitues.join(",");
   return p;
 }
 
@@ -174,10 +176,27 @@ export type DetailLigne = {
 export type Selection = { type: "poste" | "ligne" | "equipement"; nom: string } | null;
 
 // Charge la situation d'un scénario (et la recharge quand il change)
+// Le scénario « après le plan de secours » : les ouvrages fictifs ou consignés que le plan restitue sont retirés
+// de la simulation, les travaux réels qu'il restitue sont marqués « restitués »
+export function scenarioApres(s: Scenario, sol: SolutionSecours): Scenario {
+  const ids = sol.actions.map((a) => a.ouvrage);
+  const reels = ids.filter((i) => !s.fictifs.includes(i) && !s.consignations.some((c) => c.id === i));
+  return { ...s, fictifs: s.fictifs.filter((f) => !ids.includes(f)), consignations: s.consignations.filter((c) => !ids.includes(c.id)),
+    restitues: [...new Set([...(s.restitues ?? []), ...reels])] };
+}
+
 export function useSituation(s: Scenario | null): { situation: Situation | null; erreur: string } {
   const { donnees: situation, erreur } = useChargement<Situation>("/visualisation", s ? parametres(s) : null);
   return { situation, erreur };
 }
+
+// Fond de carte au choix : blanc et contour sont locaux (marchent hors connexion), OSM demande Internet
+export type FondCarte = "blanc" | "contour" | "osm";
+export const FONDS: { valeur: FondCarte; libelle: string }[] = [
+  { valeur: "blanc", libelle: "Blanc" },
+  { valeur: "contour", libelle: "Contour de la Corse" },
+  { valeur: "osm", libelle: "OpenStreetMap (Internet)" },
+];
 
 // ---------- Codage visuel (règle : gris pour le normal, la couleur est réservée à ce qui demande l'attention) ----------
 export const C = {
@@ -186,6 +205,8 @@ export const C = {
   // dégradé : une teinte à part (sarcelle), pour ne pas se confondre avec l'orange des alertes N-1.
   // Palette vérifiée (lisibilité et daltonisme) avec le validateur de la méthode dataviz.
   sarcelle: "#00908A",
+  // plan de secours : prune, réservée au panneau Secours (validée face au bleu, à l'orange, au rouge et à la sarcelle)
+  secours: "#9C2C8C",
 };
 export const LIBELLE_ETAT: Record<EtatOuvrage, string> = {
   en_service: "En service", consigne: "Consigné (travaux)", consigne_fictif: "Consignation fictive",
@@ -261,4 +282,53 @@ export function lisible(instant: string | null): string {
 // Nombre en MW lisible (1 décimale), « — » si absent
 export function mw(v: number | null | undefined): string {
   return v === null || v === undefined ? "—" : `${v.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} MW`;
+}
+
+// ---------- Solutions de secours (/secours) ----------
+export type ActionSecours = { ouvrage: string; libelle: string; type: string; ligne: string | null; equipe: number; debut_h: number; fin_h: number; duree_h: number };
+export type EtapeSecours = { t_h: number; type: "depart" | "hta" | "restitution" | "fin"; texte: string };
+export type RepriseHTA = {
+  poste: string; conso_mw: number | null; reprise_mw: number | null; deficit_mw: number | null; delai_min?: number | null; texte: string; paliers?: boolean;
+  liens: { secours: string | null; mw: number; delai_min: number; telecommande: boolean | null; limite: string }[];
+};
+export type SolutionSecours = {
+  rang: number; id: string; actions: ActionSecours[]; delai_h: number; nb_actions: number; complete: boolean; resume: string;
+  reconnectes: string[]; securises: string[]; restent_coupes: string[]; restent_menaces: string[];
+  risque_mw: number; proba_coupure: number; charge_max_pct: number | null; tension_min_pu: number | null; pertes_mw: number | null;
+  surcharges: { ligne: string; charge_pct: number }[]; n1_flux: { ligne: string; perte: string; charge_pct: number }[];
+  tensions: { poste: string; u_pu: number; u_kv: number }[]; transfos: { poste: string; charge_pct: number }[];
+  lignes: Record<string, { p_mw: number; s_mva: number; charge_pct: number; s_max_mva: number; delta_mw: number; role: "restituee" | "report" | null }>;
+  postes: Record<string, { u_pu?: number; u_kv?: number; role: "reconnecte" | "securise" | "coupe" | "menace" | null }>;
+  hta: RepriseHTA[]; etapes: EtapeSecours[]; avertissements: string[];
+  etat_cible: "sur" | "fragile" | "coupe" | null; origine: Origine | null;
+};
+// D'où vient l'électricité d'un poste (partage proportionnel des flux) et le chemin principal qu'elle prend
+export type Origine = {
+  poste: string; conso_mw: number; source_principale: string; km: number; complet: boolean; pourquoi: string;
+  sources: { poste: string; noms: string[]; part_pct: number; mw: number; production_mw: number }[];
+  chemin: { ligne: string; de: string; vers: string; mw: number; charge_pct: number; km: number }[];
+};
+export type ReponseSecours = {
+  poste: string | null; origine_actuelle?: Origine | null;
+  instant: string; saison: string; tempete: boolean; equipes: number; texte: string;
+  meteo: { source: string; texte: string; rafale_max_kmh?: number; ligne_plus_ventee?: string };
+  origine_caracteristiques: string;
+  probleme: {
+    cible: { poste: string; statut: "coupe" | "menace" | "mode_commun" | "ok"; conso_mw: number | null; par: string[] } | null;
+    a_traiter: boolean; coupes: { poste: string; conso_mw: number | null }[];
+    menaces: { poste: string; par: string[] }[]; mode_commun: { poste: string; par: string[] }[];
+    surcharges: { ligne: string; charge_pct: number }[]; tensions: { poste: string; u_kv: number }[]; risque_mw: number; proba_coupure: number;
+  };
+  restituables: { ouvrage: string; libelle: string; delai_h: number }[];
+  non_restituables: { ouvrage: string; libelle: string; raison: string }[];
+  solutions: SolutionSecours[]; ecartees: { actions: string[]; raisons: string[] }[]; limites: string[];
+  attente_hta?: RepriseHTA[];
+};
+// Les réglages du panneau Secours (gardés dans l'adresse de la page)
+export type OptionsSecours = { bloques: string[]; delais: Record<string, number>; choix: number };
+// "2.5" h -> "2 h 30"
+export function duree(h: number): string {
+  const total = Math.round(h * 60);
+  const heures = Math.floor(total / 60), minutes = total % 60;
+  return heures === 0 ? `${minutes} min` : minutes ? `${heures} h ${String(minutes).padStart(2, "0")}` : `${heures} h`;
 }

@@ -150,6 +150,7 @@ supporté par la construction SQLAlchemy de l'URL à partir des variables sépar
 | POST /travaux/apercu et /travaux/importer | CSV/XLSX, aperçu puis import |
 | GET /imports, /travaux/conflits | Traçabilité et simultanéité |
 | GET/POST /annotations, DELETE /annotations/{id} | Notes des utilisateurs ; `degrade` marque une ligne dégradée (elle reste en service). Cumulées avec les annotations de `HTB_CONFIG` |
+| GET /secours | Solutions de secours : ouvrages en travaux à restituer, délai, reprise 20 kV, flux AC, tensions et tenue N-1 des transits ; options `tempete`, `bloques`, `delais`, `equipes`. Voir [SECOURS.md](SECOURS.md) |
 | GET /sante | Test de connexion à PostgreSQL |
 | GET /docs | Schémas complets et essais interactifs |
 

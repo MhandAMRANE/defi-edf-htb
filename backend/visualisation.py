@@ -8,6 +8,7 @@ Ce module fait le lien entre la base de données et le moteur d'analyse (backend
 """
 
 import math
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from threading import RLock
@@ -20,6 +21,8 @@ from backend.modele import CONSIGNABLES, Topologie
 _topologie: Topologie | None = None
 _contraintes: dict[str, list[str]] | None = None
 _verrou = RLock()
+# Ouvrages en travaux que l'utilisateur remet en service pour la durée d'une requête (plan de secours appliqué).
+RESTITUES: ContextVar[frozenset] = ContextVar("restitues", default=frozenset())
 
 
 # ============================================================================ chargement (une seule fois)
@@ -106,6 +109,9 @@ def etats_observes(conn, topo: Topologie, instant: datetime) -> dict[str, dict]:
         for r in lignes
     }
     etats.update(etats_equipements(topo, instant))
+    for i in RESTITUES.get():
+        if i in etats:
+            etats[i] = {"etat": "en_service", "origine": "simulation", "motif": "Restitué (plan de secours simulé)", "fin": None}
     return etats
 
 

@@ -1,0 +1,78 @@
+{
+  "_explication": "Hypothèses de la recherche de solutions de secours (backend/secours.py). Valeurs CRÉÉES, ordres de grandeur d'exploitation, modifiables sans toucher au code.",
+  "restitution_h": {
+    "_note": "Délai pour remettre en service un ouvrage en travaux : arrêt du chantier, retrait des mises à la terre, fin de l'autorisation de travail, remise sous tension. Par type d'ouvrage ; un ouvrage peut aussi être déclaré non restituable (pylône démonté, conducteur déposé).",
+    "ligne": 2.0,
+    "disjoncteur_ligne": 1.0,
+    "jeu_de_barres": 3.0,
+    "disjoncteur_couplage": 0.5,
+    "transformateur": 4.0,
+    "disjoncteur_transfo": 1.0
+  },
+  "equipes": 2,
+  "max_actions": 3,
+  "max_candidats": 12,
+  "max_solutions": 5,
+  "electrique": {
+    "_note": "Calcul de répartition des flux en courant alternatif (Newton-Raphson). Les postes de production tiennent leur tension ; les autres sont des charges (cos φ). Limites de tension usuelles du 90 kV.",
+    "facteur_puissance": 0.95,
+    "surcharge_temporaire": 1.2,
+    "tension_min_pu": 0.9,
+    "tension_max_pu": 1.1,
+    "tension_production_pu": 1.02,
+    "base_mva": 100
+  },
+  "production": {
+    "_note": "Où l'électricité est produite. Ordre de priorité : 'postes' (poste : part) s'il est renseigné ; sinon les sources de la configuration du réseau ; sinon les 'sites' : positions publiques approximatives des grands moyens de production de Corse, chacun rattaché au poste le plus proche (à moins de rayon_km) au moment du calcul ; sinon production répartie sur le cœur maillé. Parts : ordre de grandeur de la pointe d'hiver du soir (thermique et interconnexions majoritaires, hydraulique ensuite), à recaler.",
+    "postes": {},
+    "rayon_km": 20,
+    "sites": [
+      {
+        "nom": "Thermique et interconnexion SACOI (côte est, sud de Bastia)",
+        "lat": 42.53,
+        "lon": 9.46,
+        "part": 0.4
+      },
+      {
+        "nom": "Thermique d'Ajaccio",
+        "lat": 41.925,
+        "lon": 8.79,
+        "part": 0.25
+      },
+      {
+        "nom": "Interconnexion SARCO (Bonifacio)",
+        "lat": 41.4,
+        "lon": 9.17,
+        "part": 0.1
+      },
+      {
+        "nom": "Hydraulique du Golo",
+        "lat": 42.35,
+        "lon": 9.08,
+        "part": 0.09
+      },
+      {
+        "nom": "Hydraulique du Prunelli",
+        "lat": 41.96,
+        "lon": 8.95,
+        "part": 0.08
+      },
+      {
+        "nom": "Hydraulique du Rizzanese",
+        "lat": 41.71,
+        "lon": 9.04,
+        "part": 0.08
+      }
+    ]
+  },
+  "hta": {
+    "_note": "Reprise par le réseau 20 kV : utilisée quand la table liens_secours_hta n'existe pas (délai par défaut). Après une coupure longue, la remise en service appelle plus que la consommation normale (redémarrage simultané des appareils).",
+    "delai_defaut_min": 30,
+    "reprise_a_froid_facteur": 1.5,
+    "reprise_a_froid_apres_min": 30
+  },
+  "tempete": {
+    "_note": "En tempête, les deux circuits d'une ligne double (mêmes pylônes) peuvent tomber ensemble : on les teste aussi comme une seule perte.",
+    "mode_commun_doubles_circuits": true
+  }
+}

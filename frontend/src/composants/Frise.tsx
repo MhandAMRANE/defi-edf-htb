@@ -62,7 +62,7 @@ export default function Frise({ scenario, onInstant, attendre }: Props) {
         <button title="Une heure après" onClick={() => onInstant(decaler(scenario.instant, 1))}>+1 h</button>
         <button title="Changement d'état suivant" disabled={suivant === undefined} onClick={() => aller(suivant)}>⏭</button>
         <button title="Prochaine période à risque" disabled={!alerte} onClick={() => alerte && aller(new Date(alerte.debut).getTime())}>
-          ⚠ alerte suivante
+          Alerte suivante
         </button>
         {periode?.historique && <button onClick={() => onInstant(versTexte(new Date(periode.historique!.debut)))}>Historique</button>}
         {periode?.prevision && <button onClick={() => onInstant(versTexte(new Date(periode.prevision!.debut)))}>Prévisionnel</button>}
