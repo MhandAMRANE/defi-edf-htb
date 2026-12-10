@@ -1,4 +1,4 @@
-import { useId, useState, type KeyboardEvent } from "react";
+import { Activity, useId, type KeyboardEvent } from "react";
 import Details, { type Colonne } from "../composants/Details";
 import SimulationOuvrages from "../composants/SimulationOuvrages";
 import { lisible, type Selection } from "../api";
@@ -27,8 +27,6 @@ export default function DossierReseau(p: Props) {
     { id: "simulation", titre: "Simulations" },
   ];
   const actif = p.onglet === "ouvrage" && !p.selection ? "synthese" : p.onglet;
-  const [simulationConsultee, setSimulationConsultee] = useState(false);
-  if (actif === "simulation" && !simulationConsultee) setSimulationConsultee(true);
   const coupure = p.selection?.type === "poste" && p.colonnes[0].situation?.postes.find(poste => poste.nom === p.selection!.nom)?.statut === "sans_alimentation";
 
   function parcourir(event: KeyboardEvent<HTMLDivElement>) {
@@ -51,19 +49,25 @@ export default function DossierReseau(p: Props) {
         tabIndex={actif === onglet.id ? 0 : -1} onClick={() => p.onOnglet(onglet.id)}>{onglet.titre}</button>)}
     </div>
     <div id={`${id}-synthese-panel`} role="tabpanel" aria-labelledby={`${id}-synthese-tab`} hidden={actif !== "synthese"}>
-      <Details colonnes={p.colonnes} selection={null} onSelection={p.onSelection} />
+      <Activity mode={actif === "synthese" ? "visible" : "hidden"}>
+        <Details colonnes={p.colonnes} selection={null} onSelection={p.onSelection} />
+      </Activity>
     </div>
     <div id={`${id}-ouvrage-panel`} role="tabpanel" aria-labelledby={`${id}-ouvrage-tab`} hidden={actif !== "ouvrage"}>
       {coupure && <button className="network-rescue-button" onClick={() => p.onSecours(p.selection!.nom)}>Chercher un plan de secours</button>}
-      {p.selection && <Details colonnes={p.colonnes} selection={p.selection} titreSelection={p.titreSelection} onSelection={p.onSelection} onCadrerLigne={p.onCadrerLigne} historiqueInitial={p.historiqueInitial} />}
+      <Activity mode={actif === "ouvrage" ? "visible" : "hidden"}>
+        {p.selection && <Details colonnes={p.colonnes} selection={p.selection} titreSelection={p.titreSelection} onSelection={p.onSelection} onCadrerLigne={p.onCadrerLigne} historiqueInitial={p.historiqueInitial} />}
+      </Activity>
     </div>
     <div id={`${id}-simulation-panel`} role="tabpanel" aria-labelledby={`${id}-simulation-tab`} hidden={actif !== "simulation"}>
-      <div className={p.colonnes.length > 1 ? "network-simulations deux" : "network-simulations"}>
-        {simulationConsultee && p.colonnes.map(colonne => <section key={colonne.nom ?? "a"} aria-label={`Simulation ${colonne.nom ?? "du réseau"}`}>
-          <h2>{colonne.nom ? `Scénario ${colonne.nom} · ` : "Simulation · "}{lisible(colonne.scenario.instant)}</h2>
-          <SimulationOuvrages scenario={colonne.scenario} onScenario={colonne.onScenario} />
-        </section>)}
-      </div>
+      <Activity mode={actif === "simulation" ? "visible" : "hidden"}>
+        <div className={p.colonnes.length > 1 ? "network-simulations deux" : "network-simulations"}>
+          {p.colonnes.map(colonne => <section key={colonne.nom ?? "a"} aria-label={`Simulation ${colonne.nom ?? "du réseau"}`}>
+            <h2>{colonne.nom ? `Scénario ${colonne.nom} · ` : "Simulation · "}{lisible(colonne.scenario.instant)}</h2>
+            <SimulationOuvrages scenario={colonne.scenario} onScenario={colonne.onScenario} />
+          </section>)}
+        </div>
+      </Activity>
     </div>
   </section>;
 }

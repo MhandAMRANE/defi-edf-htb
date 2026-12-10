@@ -8,6 +8,7 @@
 // « Appliquer ce plan » le simule sur la carte DE GAUCHE (le réseau après le plan), la carte de droite gardant
 // la situation de départ : on compare avant / après côte à côte. Rien n'est enregistré.
 import { useState } from "react";
+import { useNomsPostes } from "./noms-postes";
 import CarteReseau, { type Vue } from "./CarteReseau";
 import { C, duree, mw, parametres, type FondCarte, scenarioApres, useChargement, useSituation, type OptionsSecours, type Origine, type ReponseSecours, type Scenario, type Selection, type Situation, type SolutionSecours } from "../api";
 
@@ -22,6 +23,7 @@ type Props = {
 const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 
 export default function PanneauSecours(p: Props) {
+  const noms = useNomsPostes();
   const { options: o } = p;
   const params = {
     ...parametres(p.scenario), poste: p.poste,
@@ -39,7 +41,7 @@ export default function PanneauSecours(p: Props) {
   return (
     <section className="panneau plan-secours" aria-label="Plan de secours">
       <div className="plan-bandeau">
-        <div><strong>Plan de secours — {p.poste}</strong><small>Simulation — la carte de droite garde la situation de départ</small></div>
+        <div><strong>Plan de secours — {noms.poste(p.poste)}</strong><small>Simulation — la carte de droite garde la situation de départ</small></div>
         <button className="plan-fermer" onClick={p.onFermer} aria-label="Fermer le plan de secours">×</button>
       </div>
 
@@ -76,7 +78,7 @@ export default function PanneauSecours(p: Props) {
             <p className="plan-aucune">{r.texte}</p>
           ) : (
             <>
-              <h4>Comment réalimenter {p.poste} ? Solutions, de la plus sûre à la moins sûre</h4>
+              <h4>Comment réalimenter {noms.poste(p.poste)} ? Solutions, de la plus sûre à la moins sûre</h4>
               <div className="plan-solutions" role="radiogroup" aria-label="Solutions de secours">
                 {r.solutions.map((s, i) => <CarteSolution key={s.id} s={s} active={s === solution} onClick={() => maj({ choix: i })} />)}
               </div>

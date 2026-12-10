@@ -18,7 +18,7 @@ import { C, LIBELLE_ETAT, duree, mw, type FondCarte, type Annotation, type Ligne
 import FondCorse from "./FondCorse";
 import FondOpenStreetMap from "./FondOpenStreetMap";
 import PosteSurCarte from "./PosteSurCarte";
-import { libellePoste } from "./libelles-postes";
+import { useNomsPostes } from "./noms-postes";
 import DeploiementPoste, { type EmprisePoste } from "./DeploiementPoste";
 import { dispositionPoste, ENTETE_POSTE, raccordPoste, pointSurParcours } from "./geometrie-poste";
 import LimitesCorse from "./LimitesCorse";
@@ -117,11 +117,13 @@ function GeometrieCircuits({ poste, detail, voisins, children }: { poste: PosteS
     };
   }, [carte, poste?.nom]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const carteMesurable = taille.x > 0 && taille.y > 0;
+  // Seule l'ouverture du poste déclenche le cadrage. Les changements de hauteur
+  // de l'inspecteur reprojettent le schéma sans déplacer la vue de l'utilisateur.
   useEffect(() => {
-    if (!poste || !detail?.schema.jeux_de_barres.length) return;
+    if (!carteMesurable || !poste || !detail?.schema.jeux_de_barres.length) return;
     const disposition = dispositionPoste(detail.schema);
     const dimensions = carte.getSize();
-    if (dimensions.x <= 0 || dimensions.y <= 0) return;
     let cible = Math.max(carte.getZoom(), 11.5);
     // Protéger l'emprise maximale et permettre le centrage des postes côtiers
     // sans que maxBounds décale la caméra au changement de taille de la carte.
@@ -143,7 +145,7 @@ function GeometrieCircuits({ poste, detail, voisins, children }: { poste: PosteS
       if (viewportDansCorse && !masqueVoisin) break;
     }
     carte.setView([poste.lat, poste.lon], Math.min(cible, ZOOM_MAX_CORSE), { animate: false });
-  }, [carte, poste?.nom, detail?.schema.jeux_de_barres.length, taille.x, taille.y]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [carte, poste?.nom, detail?.schema.jeux_de_barres.length, carteMesurable]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!poste || !detail?.schema.jeux_de_barres.length) return children((l, p) => positions(l, p, carte, zoom), null);
   const disposition = dispositionPoste(detail.schema);
   const echelle = Math.min(1, (taille.x - 56) / disposition.largeur, (taille.y - 100) / (disposition.hauteur + ENTETE_POSTE));
@@ -258,7 +260,7 @@ type Props = {
   selection: Selection;
   onSelection: (s: Selection) => void;
   transits?: boolean;
-  afficherEquipements?: boolean; afficherFond?: FondCarte; afficherRisques?: boolean;
+  afficherEquipements?: boolean; afficherFond?: FondCarte; afficherRisques?: boolean; actualisation?: boolean;
   vue?: Vue; onVue?: (v: Vue) => void;
   recentrage?: number;
   cadrageLigne?: { nom: string };
@@ -271,9 +273,10 @@ type Props = {
   onSecours?: (poste: string) => void; // commande du poste coupé déployé dans le graphe
 };
 
-export default function CarteReseau({ situation, scenario, onScenario, autre, selection, onSelection, transits = false, afficherEquipements = false, afficherFond = "contour", afficherRisques = true, vue, onVue, recentrage, cadrageLigne, posteReduit: posteReduitControle, onPosteReduit, hauteur, plan, discret = false, onDossier, onSecours }: Props) {
+export default function CarteReseau({ situation, scenario, onScenario, autre, selection, onSelection, transits = false, actualisation = false, afficherEquipements = false, afficherFond = "contour", afficherRisques = true, vue, onVue, recentrage, cadrageLigne, posteReduit: posteReduitControle, onPosteReduit, hauteur, plan, discret = false, onDossier, onSecours }: Props) {
   const [pleinEcran, setPleinEcran] = useState(false);
   const espaceCarte = useRef<HTMLDivElement>(null);
+  const noms = useNomsPostes();
   const [equipementChoisi, setEquipementChoisi] = useState<{ poste: string; id: string } | null>(null);
   const [posteReduitLocal, setPosteReduitLocal] = useState<string | null>(null);
   const posteReduit = posteReduitControle === undefined ? posteReduitLocal : posteReduitControle;
@@ -283,10 +286,10 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
   const posteSelectionne = selection?.type === "poste" ? selection.nom : selection?.type === "equipement" ? situation.equipements.find(e => e.id === selection.nom)?.poste ?? null : null;
   const posteDeplie = posteSelectionne && posteReduit !== posteSelectionne ? situation.postes.find(p => p.nom === posteSelectionne) ?? null : null;
   const scenarioEffectif = scenario ?? { instant: situation.instant, fictifs: situation.fictifs, pertes: situation.pertes, consignations: [] };
-  const { donnees: detailPoste, erreur: erreurPoste } = useChargement<DetailPoste>("/detail/poste", posteDeplie ? { nom: posteDeplie.nom, ...parametres(scenarioEffectif) } : null);
+  const { donnees: detailPoste, erreur: erreurPoste, chargement: chargementPoste } = useChargement<DetailPoste>("/detail/poste", posteDeplie ? { nom: posteDeplie.nom, ...parametres(scenarioEffectif) } : null);
   const [dernierDetail, setDernierDetail] = useState(detailPoste);
   if (detailPoste && detailPoste !== dernierDetail) setDernierDetail(detailPoste);
-  const schemaPoste = detailPoste ?? (dernierDetail?.nom === posteDeplie?.nom ? dernierDetail : null);
+  const schemaPoste = detailPoste ?? (chargementPoste && dernierDetail?.nom === posteDeplie?.nom ? dernierDetail : null);
   const choisirPoste = (nom: string) => { setPosteReduit(null); onSelection({ type: "poste", nom }); };
   const reduirePoste = (nom: string) => { posteAFocaliser.current = nom; setPosteReduit(nom); };
   useEffect(() => {
@@ -379,10 +382,10 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
                 {action && <Marker position={etiquette.position} icon={badge(`⏱ ${duree(action.fin_h)}`)} interactive={false} />}
                 {/* La zone de clic porte la fenêtre : elle est au-dessus du trait visible. */}
                 <Polyline positions={pos} pathOptions={{ opacity: 0, weight: 8 }}
-                  eventHandlers={{ ...clavierOuvrage(`Consulter la ligne ${l.nom}`), click: () => onSelection({ type: "ligne", nom: l.nom }) }}>
+                  eventHandlers={{ ...clavierOuvrage(`Consulter la ligne ${noms.texte(l.nom)}`), click: () => onSelection({ type: "ligne", nom: l.nom }) }}>
                   <Popup maxWidth={320}>
-                    <strong>{l.nom}</strong> — {action ? `à restituer (${duree(action.duree_h)} de travail, équipe ${action.equipe})` : LIBELLE_ETAT[l.etat]}
-                    <p>{libellePoste(postes[l.depart])} → {libellePoste(postes[l.arrivee])}</p>
+                    <strong>{noms.texte(l.nom)}</strong> — {action ? `à restituer (${duree(action.duree_h)} de travail, équipe ${action.equipe})` : LIBELLE_ETAT[l.etat]}
+                    <p>{noms.poste(l.depart)} → {noms.poste(l.arrivee)}</p>
                     {etape && <p><strong>Chemin de secours : {etape.mw.toLocaleString("fr-FR")} MW de {etape.de} vers {etape.vers}</strong></p>}
                     {info && <p>Avec ce plan : {Math.abs(info.p_mw).toLocaleString("fr-FR")} MW, charge {info.charge_pct.toLocaleString("fr-FR")} % de {info.s_max_mva} MVA{info.delta_mw ? ` (${info.delta_mw > 0 ? "+" : ""}${info.delta_mw.toLocaleString("fr-FR")} MW)` : ""}</p>}
                     {l.transit_mw !== null && <p>Transit : {mw(l.transit_mw)}</p>}
@@ -396,15 +399,15 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
                 </Polyline>
                 {l.annotations?.length > 0 && (
                   <Marker position={milieu.position} icon={BULLE} opacity={fond ? 0.3 : 1}
-                    title={`${l.nom} : ${l.annotations.length} annotation(s)`} keyboard
+                    title={`${noms.texte(l.nom)} : ${l.annotations.length} annotation(s)`} keyboard
                     eventHandlers={{ click: () => onSelection({ type: "ligne", nom: l.nom }) }}>
-                    <Popup maxWidth={320}><strong>{l.nom}</strong><ListeNotes notes={l.annotations} />{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de la ligne</button>}</Popup>
+                    <Popup maxWidth={320}><strong>{noms.texte(l.nom)}</strong><ListeNotes notes={l.annotations} />{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de la ligne</button>}</Popup>
                   </Marker>
                 )}
               </Fragment>
             );
           })}
-          {posteDeplie && schemaPoste && emprise && <DeploiementPoste libelle={libellePoste(posteDeplie)} detail={schemaPoste} emprise={emprise} choisi={choisiInterne}
+          {posteDeplie && schemaPoste && emprise && <DeploiementPoste libelle={noms.poste(posteDeplie.nom)} detail={schemaPoste} emprise={emprise} choisi={choisiInterne}
             onOuvrage={id => setEquipementChoisi({ poste: schemaPoste.nom, id })} onFermer={() => reduirePoste(schemaPoste.nom)} />}
         </>;
       }}</GeometrieCircuits>
@@ -417,7 +420,7 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
       )))}
 
       {situation.postes.map((p) => {
-        const libelle = libellePoste(p);
+        const libelle = noms.poste(p.nom);
         const clavier = clavierOuvrage(`Déployer le poste ${libelle}`);
         const sp = plan && !discret ? stylePosteSecours(p, plan) : null;
         const s = sp ?? stylePoste(p, afficherRisques);
@@ -467,10 +470,11 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
         const angle = (voisins.findIndex((v) => v.id === e.id) / Math.max(voisins.length, 1)) * 2 * Math.PI;
         const centre: [number, number] = [p.lat + Math.cos(angle) * 0.016, p.lon + Math.sin(angle) * 0.022];
         const couleur = e.etat === "panne" || e.etat === "perte" ? C.rouge : e.etat === "en_service" ? C.texte : e.etat === "inconnu" || e.etat === "hors_service" ? C.gris : e.etat === "degrade" ? C.sarcelle : C.bleu;
-        return <CircleMarker key={`equip:${e.id}`} center={centre} radius={choisi("equipement", e.id) ? 7 : 4.5} pathOptions={{ color: couleur, weight: choisi("equipement", e.id) ? 3 : 1.5, fillColor: couleur, fillOpacity: e.etat === "en_service" ? 0.3 : 0.85 }} eventHandlers={{ ...clavierOuvrage(`Consulter ${e.libelle}`), click: () => onSelection({ type: "equipement", nom: e.id }) }}><Popup maxWidth={320}><strong>{e.libelle}</strong><p>{e.type.replaceAll("_", " ")} · {libellePoste(p)}</p><p>{LIBELLE_ETAT[e.etat]}</p>{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de l’équipement</button>}</Popup></CircleMarker>;
+        return <CircleMarker key={`equip:${e.id}`} center={centre} radius={choisi("equipement", e.id) ? 7 : 4.5} pathOptions={{ color: couleur, weight: choisi("equipement", e.id) ? 3 : 1.5, fillColor: couleur, fillOpacity: e.etat === "en_service" ? 0.3 : 0.85 }} eventHandlers={{ ...clavierOuvrage(`Consulter ${noms.texte(e.libelle)}`), click: () => onSelection({ type: "equipement", nom: e.id }) }}><Popup maxWidth={320}><strong>{noms.texte(e.libelle)}</strong><p>{e.type.replaceAll("_", " ")} · {noms.poste(p.nom)}</p><p>{LIBELLE_ETAT[e.etat]}</p>{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de l’équipement</button>}</Popup></CircleMarker>;
       })}
     </MapContainer>
-    {posteDeplie && <PosteSurCarte detail={detailPoste} erreur={erreurPoste} poste={posteDeplie} scenario={scenarioEffectif} situation={situation}
+    {posteDeplie && <PosteSurCarte detail={schemaPoste} erreur={erreurPoste} actualisation={actualisation || chargementPoste}
+      afficherActions={Boolean(onScenario) || actualisation} poste={posteDeplie} scenario={scenarioEffectif} situation={situation}
       choisi={choisiInterne} planPoste={plan?.postes[posteDeplie.nom]} onScenario={onScenario} onReduire={() => reduirePoste(posteDeplie.nom)} onDossier={ouvrirDossier}
       onSecours={onSecours && !plan && posteDeplie.statut === "sans_alimentation" ? () => { setPleinEcran(false); onSecours(posteDeplie.nom); } : undefined} />}
     </div>
@@ -482,21 +486,33 @@ export function Legende({ comparaison, couvert }: { comparaison: boolean; couver
   const trait = (style: React.CSSProperties) => <i style={{ borderTopWidth: 3, borderTopStyle: "solid", ...style }} />;
   return (
     <div className="legende">
-      {couvert ? <>
-        <span>{trait({ borderColor: C.gris })}En service</span>
-        <span>{trait({ borderColor: C.orange })}Critique (N-1)</span>
-        <span><svg width="22" height="6" aria-hidden><line x1="0" y1="3" x2="22" y2="3" stroke={C.sarcelle} strokeWidth="3" strokeDasharray="10 4 2 4" /></svg>Dégradée</span>
-      </> : <span>{trait({ borderColor: C.gris, borderTopStyle: "dashed" })}État inconnu (hors couverture)</span>}
-      <span>{trait({ borderColor: C.bleu, borderTopStyle: "dashed" })}Consignée</span>
-      <span>{trait({ borderColor: C.bleu, borderTopStyle: "dotted" })}Fictive</span>
-      <span>{trait({ borderColor: C.rouge, borderTopStyle: "dotted" })}Perte simulée</span>
-      <span>{trait({ borderColor: C.rouge })}Panne</span>
-      <span>{trait({ borderColor: C.texte, borderTopStyle: "dashed" })}Hors service</span>
-      {couvert && <>
-        <span><b className="rond" style={{ background: C.orange }} />Poste menacé</span>
-        <span><b className="rond grand" style={{ background: C.rouge }} />Sans alimentation</span>
-      </>}
-      <span><b className="bulle-legende">💬</b>Annotation</span>
+      <dl className="legende-reperes">
+        <div>
+          <dt>Lignes</dt>
+          <dd>
+            {couvert ? <>
+              <span>{trait({ borderColor: C.gris })}En service</span>
+              <span>{trait({ borderColor: C.orange })}Critique (N-1)</span>
+              <span><svg width="20" height="6" aria-hidden><line x1="0" y1="3" x2="20" y2="3" stroke={C.sarcelle} strokeWidth="3" strokeDasharray="10 4 2 4" /></svg>Dégradée</span>
+            </> : <span>{trait({ borderColor: C.gris, borderTopStyle: "dashed" })}État inconnu (hors couverture)</span>}
+            <span>{trait({ borderColor: C.bleu, borderTopStyle: "dashed" })}Consignée</span>
+            <span>{trait({ borderColor: C.bleu, borderTopStyle: "dotted" })}Consignation fictive</span>
+            <span>{trait({ borderColor: C.rouge, borderTopStyle: "dotted" })}Perte simulée</span>
+            <span>{trait({ borderColor: C.rouge })}Panne</span>
+            <span>{trait({ borderColor: C.texte, borderTopStyle: "dashed" })}Hors service</span>
+          </dd>
+        </div>
+        <div>
+          <dt>Symboles</dt>
+          <dd>
+            {couvert && <>
+              <span><b className="rond" style={{ background: C.orange }} />Poste menacé</span>
+              <span><b className="rond grand" style={{ background: C.rouge }} />Sans alimentation</span>
+            </>}
+            <span><b className="bulle-legende" aria-hidden="true">💬</b>Annotation</span>
+          </dd>
+        </div>
+      </dl>
       {comparaison && <span className="discret">Estompé = identique sur l'autre carte</span>}
     </div>
   );

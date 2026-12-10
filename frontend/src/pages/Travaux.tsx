@@ -1,6 +1,7 @@
 import { useId, useState, type KeyboardEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { instantParDefaut, LIBELLE_ETAT, lisible, useChargement, usePeriodeEtat, invaliderPeriode, rafraichir } from "../api";
+import { useNomsPostes } from "../composants/noms-postes";
 import Importer from "./Importer";
 import { debutSemaine, decalerJours, positionCalendrier } from "../planning";
 import "../work-reports.css";
@@ -16,6 +17,7 @@ type Conflit = { instant: string; score: number; niveau: string; message: string
 export default function Travaux() {
   const [url, setUrl] = useSearchParams();
   const id = useId();
+  const noms = useNomsPostes();
   const { periode, erreur: erreurPeriode } = usePeriodeEtat();
   const [recherche, setRecherche] = useState("");
   const [filtre, setFiltre] = useState("tous");
@@ -50,7 +52,11 @@ export default function Travaux() {
     if (e.nom) n.set("sel", `ligne:${e.nom}`);
     return `/?${n}`;
   }
-  const lignes = (evenements.donnees ?? []).filter(e => (filtre === "tous" || e.etat === filtre) && `${e.nom} ${e.motif ?? ""}`.toLocaleLowerCase("fr").includes(recherche.toLocaleLowerCase("fr")));
+  const terme = recherche.trim().toLocaleLowerCase("fr");
+  const lignes = (evenements.donnees ?? [])
+    .map(e => ({ ...e, libelle: noms.texte(e.nom) }))
+    .filter(e => (filtre === "tous" || e.etat === filtre)
+      && `${e.nom} ${e.libelle} ${e.motif ?? ""}`.toLocaleLowerCase("fr").includes(terme));
   const jours = debut ? Array.from({ length: 7 }, (_, i) => decalerJours(debut, i)!) : [];
   const dateCourte = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
   const dernierJour = fin ? decalerJours(fin, -1) : null;
@@ -69,12 +75,12 @@ export default function Travaux() {
         <div className="wr-week"><button aria-label="Semaine précédente" disabled={!debut} onClick={() => debut && mettre("semaine", decalerJours(debut, -7))}>←</button><strong>{libelleSemaine}</strong><button aria-label="Semaine suivante" disabled={!debut} onClick={() => debut && mettre("semaine", decalerJours(debut, 7))}>→</button></div>
         <label className="wr-inline-field">Semaine du<input type="date" value={debut?.slice(0, 10) ?? ""} onChange={e => e.target.value && mettre("semaine", `${e.target.value}T00:00`)} /></label>
         <label className="wr-inline-field">État<select value={filtre} onChange={e => setFiltre(e.target.value)}><option value="tous">Tous les événements</option>{Object.entries(ETATS_EVENEMENT).map(([v, libelle]) => <option key={v} value={v}>{libelle}</option>)}</select></label>
-        <input aria-label="Rechercher dans le planning" placeholder="Ligne ou motif…" value={recherche} onChange={e => setRecherche(e.target.value)} />
+        <input aria-label="Rechercher dans le planning" placeholder="Ville, ligne ou motif…" value={recherche} onChange={e => setRecherche(e.target.value)} />
       </div>
       {erreurDate && <p className="erreur" role="alert">{erreurDate}{periode && <button onClick={() => mettre("semaine", instantParDefaut(periode))}>Choisir une semaine couverte</button>}</p>}
       {(erreurPeriode || evenements.erreur) && <p className="erreur" role="alert">{erreurPeriode || evenements.erreur} <button onClick={() => { invaliderPeriode(); rafraichir(); }}>Réessayer</button></p>}
       {evenements.chargement && <p role="status">Chargement du programme…</p>}
-      {evenements.donnees && <section className="wr-table-panel"><div className="wr-panel-title"><h2>Événements de la semaine</h2><span>{lignes.length} résultat{lignes.length > 1 ? "s" : ""}</span></div><div className="table-scroll"><table className="wr-table"><thead><tr><th>Ouvrage / intervention</th><th>Début</th><th>Fin</th><th>État</th><th>Source</th><th><span className="wr-sr-only">Consulter</span></th></tr></thead><tbody>{lignes.map(e => <tr key={e.id}><td><strong>{e.nom}</strong><small>{e.motif || "Motif non renseigné"}</small></td><td>{lisible(e.debut)}</td><td>{e.fin ? lisible(e.fin) : "Fin non renseignée"}</td><td><span className={`wr-state state-${e.etat}`}>{ETATS_EVENEMENT[e.etat] ?? e.etat}</span></td><td>{e.source}</td><td><Link to={lienCarte({ instant: e.debut, nom: e.nom })} aria-label={`Examiner ${e.nom} sur le réseau`}>Examiner →</Link></td></tr>)}</tbody></table></div>{!lignes.length && <p className="wr-empty">Aucun événement pour cette semaine et ces filtres.</p>}</section>}
+      {evenements.donnees && <section className="wr-table-panel"><div className="wr-panel-title"><h2>Événements de la semaine</h2><span>{lignes.length} résultat{lignes.length > 1 ? "s" : ""}</span></div><div className="table-scroll"><table className="wr-table"><thead><tr><th>Ouvrage / intervention</th><th>Début</th><th>Fin</th><th>État</th><th>Source</th><th><span className="wr-sr-only">Consulter</span></th></tr></thead><tbody>{lignes.map(e => <tr key={e.id}><td><strong>{e.libelle}</strong><small>{e.motif || "Motif non renseigné"}</small></td><td>{lisible(e.debut)}</td><td>{e.fin ? lisible(e.fin) : "Fin non renseignée"}</td><td><span className={`wr-state state-${e.etat}`}>{ETATS_EVENEMENT[e.etat] ?? e.etat}</span></td><td>{e.source}</td><td><Link to={lienCarte({ instant: e.debut, nom: e.nom })} aria-label={`Examiner ${e.libelle} sur le réseau`}>Examiner →</Link></td></tr>)}</tbody></table></div>{!lignes.length && <p className="wr-empty">Aucun événement pour cette semaine et ces filtres.</p>}</section>}
       <section className="wr-conflict" aria-label="Contraintes de coordination"><div><h2>Points de vigilance N-1</h2>{conflits.chargement ? <p role="status">Analyse du planning…</p> : conflits.erreur ? <p className="erreur" role="alert">{conflits.erreur}</p> : conflits.donnees?.length ? <><p>{conflits.donnees.length} situation{conflits.donnees.length > 1 ? "s" : ""} à examiner sur cette semaine.</p><ul>{conflits.donnees.slice(0, tousLesConflits ? undefined : 5).map(c => <li key={c.instant}>
           <span className={`badge ${c.niveau}`}>{c.score}/100</span>{" "}
           <Link to={lienCarte({ instant: c.instant })}>{lisible(c.instant)}</Link> · {c.message}
@@ -83,7 +89,7 @@ export default function Travaux() {
       {evenements.donnees && debut && fin && <section className="wr-calendar"><div className="wr-panel-title"><h2>Répartition sur la semaine</h2><span>Bornes de fin exclusives</span></div><div className="table-scroll"><div className="wr-calendar-grid"><div className="wr-calendar-head"><span>Ouvrage</span>{jours.map(j => <span key={j}>{new Date(j).toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit" })}</span>)}</div>{lignes.map(e => {
         const position = positionCalendrier(e.debut, e.fin, debut, fin);
         if (!position) return null;
-        return <div className="wr-calendar-row" key={e.id}><Link to={lienCarte({ instant: e.debut, nom: e.nom })}>{e.nom}</Link><div className="wr-calendar-track"><Link className={`wr-calendar-bar state-${e.etat}`} to={lienCarte({ instant: e.debut, nom: e.nom })} style={{ left: `${position.left}%`, width: `${position.width}%` }} title={`${e.nom} · ${lisible(e.debut)} — ${lisible(e.fin)}`} aria-label={`${e.nom} : ${ETATS_EVENEMENT[e.etat]}, du ${lisible(e.debut)} au ${lisible(e.fin)}`} /></div></div>;
+        return <div className="wr-calendar-row" key={e.id}><Link to={lienCarte({ instant: e.debut, nom: e.nom })} title={e.libelle}>{e.libelle}</Link><div className="wr-calendar-track"><Link className={`wr-calendar-bar state-${e.etat}`} to={lienCarte({ instant: e.debut, nom: e.nom })} style={{ left: `${position.left}%`, width: `${position.width}%` }} title={`${e.libelle} · ${lisible(e.debut)} — ${lisible(e.fin)}`} aria-label={`${e.libelle} : ${ETATS_EVENEMENT[e.etat]}, du ${lisible(e.debut)} au ${lisible(e.fin)}`} /></div></div>;
       })}</div></div>{!lignes.length && <p className="wr-empty">Aucune plage à afficher.</p>}</section>}
       <p className="wr-footnote">Le planning affiche les événements enregistrés. Pour tester une intervention, ouvrez la fiche de la ligne puis ses outils de préparation.</p>
     </div>

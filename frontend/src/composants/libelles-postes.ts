@@ -4,17 +4,19 @@ import { CORSE_BOUNDS } from "./limites-corse.ts";
 // Découpage administratif (champ mairie), arrondies au centième de degré.
 // https://geo.api.gouv.fr/decoupage-administratif/communes
 const SECTEURS = [
-  { libelle: "Secteur d’Ajaccio", lat: 41.92, lon: 8.74 },
-  { libelle: "Secteur de Bastia", lat: 42.70, lon: 9.45 },
-  { libelle: "Secteur de Calvi", lat: 42.57, lon: 8.76 },
-  { libelle: "Secteur de Corte", lat: 42.31, lon: 9.15 },
-  { libelle: "Secteur de Porto-Vecchio", lat: 41.59, lon: 9.28 },
+  { nom: "Ajaccio", lat: 41.92, lon: 8.74 },
+  { nom: "Bastia", lat: 42.70, lon: 9.45 },
+  { nom: "Calvi", lat: 42.57, lon: 8.76 },
+  { nom: "Corte", lat: 42.31, lon: 9.15 },
+  { nom: "Porto-Vecchio", lat: 41.59, lon: 9.28 },
 ];
 
-export function libellePoste({ nom, lat, lon }: { nom: string; lat?: number | null; lon?: number | null }): string {
+type PositionPoste = { nom: string; lat?: number | null; lon?: number | null };
+
+function villeRepere({ lat, lon }: PositionPoste): string | null {
   const [[sud, ouest], [nord, est]] = CORSE_BOUNDS;
   if (typeof lat !== "number" || typeof lon !== "number" ||
-      !(lat >= sud && lat <= nord && lon >= ouest && lon <= est)) return nom;
+      !(lat >= sud && lat <= nord && lon >= ouest && lon <= est)) return null;
 
   // Distance dans le plan tangent local, suffisante à l’échelle de l’île.
   const echelleLongitude = Math.cos(lat * Math.PI / 180);
@@ -27,5 +29,46 @@ export function libellePoste({ nom, lat, lon }: { nom: string; lat?: number | nu
       secteur = candidat;
     }
   }
-  return `${secteur.libelle} · ${nom}`;
+  return secteur.nom;
+}
+
+function complementVille(ville: string): string {
+  return ville === "Ajaccio" ? "d’Ajaccio" : `de ${ville}`;
+}
+
+function etiquettePoste(nom: string, ville: string | null): string {
+  return ville ? `Secteur ${complementVille(ville)} · ${nom}` : nom;
+}
+
+export function libellePoste(poste: PositionPoste): string {
+  return etiquettePoste(poste.nom, villeRepere(poste));
+}
+
+export function creerNomsPostes(postes: PositionPoste[]) {
+  const villes = new Map(postes.map(p => [p.nom, villeRepere(p)]));
+  const annotations = new Map<string, string>();
+
+  // Reconnaître d'abord les libellés complets protège leurs villes et les
+  // références longues avant de substituer les noms encore sans annotation.
+  const formes: string[] = [];
+  for (const [nom, ville] of villes) {
+    if (!nom) continue;
+    formes.push(nom);
+    if (!ville) continue;
+    const annote = `${nom} (secteur ${complementVille(ville)})`;
+    annotations.set(nom, annote);
+    formes.push(annote, etiquettePoste(nom, ville));
+  }
+  formes.sort((a, b) => b.length - a.length);
+  const echapper = (nom: string) => nom.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const references = formes.length
+    ? new RegExp("(?<![\\p{L}\\p{N}\\p{M}])(?:" + formes.map(echapper).join("|") + ")(?![\\p{L}\\p{N}\\p{M}])", "gu") : null;
+
+  return {
+    ville: (nom: string) => villes.get(nom) ?? null,
+    poste: (nom: string) => etiquettePoste(nom, villes.get(nom) ?? null),
+    texte: (libelle: string) => references
+      ? libelle.replace(references, forme => annotations.get(forme) ?? forme)
+      : libelle,
+  };
 }

@@ -3,6 +3,7 @@
 // entre les deux jeux de barres. Chaque jeu de barres et chaque disjoncteur est cliquable pour le consigner.
 import { C, type DetailPoste, type EtatOuvrage } from "../api";
 import { ENTETE_POSTE, dispositionPoste } from "./geometrie-poste";
+import { useNomsPostes } from "./noms-postes";
 
 const COULEUR: Record<EtatOuvrage, string> = {
   en_service: C.encre, consigne: C.bleu, consigne_fictif: C.bleu, perte: C.rouge, ouverte: C.bleu, inconnu: C.gris, degrade: C.sarcelle, panne: C.rouge, hors_service: C.gris,
@@ -13,8 +14,9 @@ type Props = { schema: DetailPoste["schema"]; choisi: string | null; onOuvrage: 
 
 // Carré plein : fermé ; vide : ouvert ; gris pointillé : état inconnu.
 function Disjoncteur({ id, etat, x, y, choisi, onOuvrage }: { id: string; etat: EtatOuvrage; x: number; y: number; choisi: string | null; onOuvrage: Props["onOuvrage"] }) {
+  const noms = useNomsPostes();
   return (
-    <g className="cliquable" role="button" tabIndex={0} aria-label={`Disjoncteur ${id}`} onClick={() => onOuvrage(id)}
+    <g className="cliquable" role="button" tabIndex={0} aria-label={`Disjoncteur ${noms.texte(id)}`} onClick={() => onOuvrage(id)}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOuvrage(id); } }}>
       {choisi === id && <rect x={x - 12} y={y - 12} width={24} height={24} fill="none" stroke={C.encre} strokeOpacity={0.35} strokeWidth={4} rx={3} />}
       <rect x={x - 7} y={y - 7} width={14} height={14} rx={1.5} strokeWidth={2}
@@ -24,6 +26,7 @@ function Disjoncteur({ id, etat, x, y, choisi, onOuvrage }: { id: string; etat: 
 }
 
 export default function SchemaPoste({ schema, choisi, onOuvrage, integre = false }: Props) {
+  const noms = useNomsPostes();
   const nbJdb = schema.jeux_de_barres.length;
   const { pas, gauche, largeur: L, hauteur: H, yJdb, yBas } = dispositionPoste(schema);
 
@@ -34,13 +37,21 @@ export default function SchemaPoste({ schema, choisi, onOuvrage, integre = false
       {/* départs de lignes */}
       {schema.departs.map((d, i) => {
         const x = gauche + i * pas + pas / 2, y = yJdb(d.jeu_de_barres);
+        const ville = noms.ville(d.vers);
+        const circuit = d.ligne.match(/_([AB])$/)?.[1];
+        const reference = [ville ? d.vers : null, circuit].filter(Boolean).join(" · ");
         const etatTrait: EtatOuvrage = d.etat_ligne === "en_service" ? "en_service" : d.etat_ligne;
         return (
           <g key={d.ligne}>
             <line x1={x} x2={x} y1={integre ? -ENTETE_POSTE : 14} y2={y} stroke={COULEUR[etatTrait]} strokeWidth={2} strokeDasharray={TIRETS[etatTrait]} />
             <circle cx={x} cy={y} r={3} fill={C.encre} />
-            <text x={integre ? x + 5 : x} y={10} textAnchor={integre ? "start" : "middle"} className="schema-texte">{integre ? d.vers : `→ ${d.vers}`}</text>
-            <text x={x + 5} y={26} className="schema-petit">{d.ligne.match(/_[AB]$/)?.[0].slice(1) ?? ""}</text>
+            <g>
+              <title>{`Vers ${noms.poste(d.vers)}${circuit ? ` · circuit ${circuit}` : ""}`}</title>
+              <svg x={x - pas / 2 + 1} width={pas - 2} height={32} overflow="hidden" textAnchor="middle">
+                <text x="50%" y={12} className="schema-texte schema-destination">{ville ?? d.vers}</text>
+                {reference && <text x="50%" y={26} className="schema-petit schema-destination">{reference}</text>}
+              </svg>
+            </g>
             <Disjoncteur id={d.disjoncteur.id} etat={d.disjoncteur.etat} x={x} y={48} choisi={choisi} onOuvrage={onOuvrage} />
           </g>
         );
@@ -50,7 +61,7 @@ export default function SchemaPoste({ schema, choisi, onOuvrage, integre = false
       {schema.jeux_de_barres.map((j, k) => {
         const y = yJdb(j.id);
         return (
-          <g key={j.id} className="cliquable" role="button" tabIndex={0} aria-label={j.libelle} onClick={() => onOuvrage(j.id)}
+          <g key={j.id} className="cliquable" role="button" tabIndex={0} aria-label={noms.texte(j.libelle)} onClick={() => onOuvrage(j.id)}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOuvrage(j.id); } }}>
             {choisi === j.id && <line x1={gauche - 6} x2={L - 14} y1={y} y2={y} stroke={C.encre} strokeOpacity={0.25} strokeWidth={12} />}
             <line x1={gauche} x2={L - 20} y1={y} y2={y} strokeWidth={5} strokeLinecap="round"

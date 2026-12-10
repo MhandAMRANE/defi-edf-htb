@@ -1,13 +1,16 @@
 import { useState } from "react";
 import CarteReseau, { Legende, type Vue } from "./CarteReseau";
+import { useNomsPostes } from "./noms-postes";
 import DateScenario from "./DateScenario";
 import Frise from "./Frise";
+import { prochainInstantLecture } from "../lecture-temporelle";
 import SimulationOuvrages from "./SimulationOuvrages";
-import { lienExport, type FondCarte, type Scenario, type Selection, type Situation } from "../api";
+import { lienExport, usePeriode, type FondCarte, type Scenario, type Selection, type Situation } from "../api";
 
 type Props = {
   nom: "A" | "B" | null;
   scenario: Scenario; onScenario: (s: Scenario) => void;
+  onInstant: (instant: string) => void; preparer: (scenario: Scenario, signal: AbortSignal) => Promise<void>;
   situation: Situation | null; autre: Situation | null; erreur: string;
   selection: Selection; onSelection: (s: Selection) => void;
   cadrageLigne?: { nom: string };
@@ -38,7 +41,12 @@ function Indicateur({ titre, valeur, autre, alerte, unite }: {
 // La carte et ses commandes temporelles restent montées pendant la consultation du dossier.
 // La comparaison utilise exactement le même panneau et le même moteur de scénario.
 export default function PanneauCarte(p: Props) {
+  const noms = useNomsPostes();
   const s = p.situation;
+  const [lecture, setLecture] = useState(false);
+  const periode = usePeriode();
+  const pas = prochainInstantLecture(p.scenario.instant, periode);
+  if (lecture && (p.erreur || !pas)) setLecture(false);
   const [simulationConsultee, setSimulationConsultee] = useState(false);
   const [derniereSituation, setDerniereSituation] = useState(s);
   if (s && s !== derniereSituation) setDerniereSituation(s);
@@ -50,7 +58,7 @@ export default function PanneauCarte(p: Props) {
   return (
     <section className={`network-map-panel ${p.nom ? "network-map-panel-compare" : ""}`} aria-label={p.nom ? `Situation ${p.nom}` : "Carte du réseau"}>
       {p.nom && <header className="network-scenario-header">
-        <div className="network-scenario-title"><span className="lettre">{p.nom}</span><div><DateScenario instant={p.scenario.instant} libelle={`Situation ${p.nom}`} afficherLibelle onValider={instant => p.onScenario({ ...p.scenario, instant })} /><span>{s?.donnees.libelle ?? "Chargement…"}</span></div></div>
+        <div className="network-scenario-title"><span className="lettre">{p.nom}</span><div><DateScenario instant={p.scenario.instant} libelle={`Situation ${p.nom}`} afficherLibelle onEdition={() => setLecture(false)} onValider={p.onInstant} /><span>{s?.donnees.libelle ?? "Chargement…"}</span></div></div>
         {p.onFermer && <button className="lien" onClick={p.onFermer}>Fermer ×</button>}
       </header>}
       {p.nom && s && <dl className="network-scenario-summary">
@@ -63,9 +71,9 @@ export default function PanneauCarte(p: Props) {
       {(p.nom || p.afficherSimulation) && <details className="network-panel-simulation" onToggle={e => { if (e.currentTarget.open) setSimulationConsultee(true); }}><summary>Simulation {p.nom}{simulations > 0 ? ` · ${simulations} modification(s)` : " · ajouter un ouvrage"}</summary>{simulationConsultee && <SimulationOuvrages scenario={p.scenario} onScenario={p.onScenario} />}</details>}
       {p.nom && s && <details className="network-scenario-explanation"><summary>Lecture de la situation</summary><p>{s.message.probleme}</p><p>{s.message.action}</p></details>}
       {p.erreur && <div className="erreur" role="alert">{p.erreur}</div>}
-      {!s && !p.erreur && <p className="network-loading" role="status">Chargement de la situation…</p>}
+      {!situationCarte && !p.erreur && <p className="network-loading" role="status">Chargement de la situation…</p>}
       {situationCarte && <div className="network-map-surface" aria-busy={!s}>
-          <CarteReseau posteReduit={p.posteReduit} onPosteReduit={p.onPosteReduit} cadrageLigne={p.cadrageLigne} situation={situationCarte} scenario={p.scenario} onScenario={s ? p.onScenario : undefined} autre={p.differences && comparable ? p.autre : null} selection={p.selection} onSelection={p.onSelection}
+          <CarteReseau actualisation={!s} posteReduit={p.posteReduit} onPosteReduit={p.onPosteReduit} cadrageLigne={p.cadrageLigne} situation={situationCarte} scenario={p.scenario} onScenario={s ? p.onScenario : undefined} autre={p.differences && comparable ? p.autre : null} selection={p.selection} onSelection={p.onSelection}
             transits={p.transits} afficherEquipements={p.equipements} afficherFond={p.fond} afficherRisques={p.risques} vue={p.vue} onVue={p.onVue} recentrage={p.recentrage} hauteur={p.nom ? "auto" : "100%"} onDossier={p.onDossier} onSecours={p.onSecours} />
           {!s && <p className="network-map-refresh" role="status">Actualisation du réseau…</p>}
         </div>}
@@ -74,8 +82,9 @@ export default function PanneauCarte(p: Props) {
           {s.avertissements.length > 0 && <details className="network-data-warning"><summary>Limites des données ({s.avertissements.length})</summary><ul>{s.avertissements.map((avertissement, i) => <li key={i}>{avertissement}</li>)}</ul></details>}
         </div>}
         <div className="network-time-console">
-          <Frise afficherDate={!p.nom} scenario={p.scenario} attendre={!s} onInstant={(instant) => p.onScenario({ ...p.scenario, instant })} />
-          {(p.scenario.restitues?.length ?? 0) > 0 && <p className="restitues">Plan appliqué : {p.scenario.restitues!.join(", ")} <button className="lien" onClick={() => p.onScenario({ ...p.scenario, restitues: [] })}>Annuler les restitutions</button></p>}
+          <Frise afficherDate={!p.nom} scenario={p.scenario} attendre={!s} periode={periode} pas={pas}
+            lecture={lecture} onLecture={setLecture} onInstant={p.onInstant} preparer={p.preparer} />
+          {(p.scenario.restitues?.length ?? 0) > 0 && <p className="restitues">Plan appliqué : {p.scenario.restitues!.map(noms.texte).join(", ")} <button className="lien" onClick={() => p.onScenario({ ...p.scenario, restitues: [] })}>Annuler les restitutions</button></p>}
           {s && <div className="network-map-footer">
             <div className="network-legend" role="group" aria-label="Légende du réseau"><Legende comparaison={p.differences && comparable} couvert={s.donnees.couvert} /></div>
             <details className="network-quick-exports"><summary>Exporter cette situation</summary><div className="exports">

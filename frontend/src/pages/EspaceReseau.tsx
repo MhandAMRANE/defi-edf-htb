@@ -1,28 +1,32 @@
 // Les scénarios, les simulations, la sélection et les plans de secours sont conservés dans l’URL.
 // La vue réseau présente un dossier latéral ; la comparaison réutilise le même panneau deux fois.
 // Les fiches, annotations, graphiques et analyses restent fournis par les composants métier.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import PanneauCarte from "../composants/PanneauCarte";
-import { libellePoste } from "../composants/libelles-postes";
+import { useNomsPostes } from "../composants/noms-postes";
 import { usePreferences } from "../preferences";
 import { anneePrecedente, initialiserComparaison, lireScenarioUrl, instantLocal } from "../scenario-url";
 import "../network-workspace.css";
 import { type Colonne } from "../composants/Details";
 import DossierReseau, { type OngletDossier } from "../reseau/DossierReseau";
+import RechercheOuvrage from "../reseau/RechercheOuvrage";
 import ComparaisonDetaillee from "../composants/ComparaisonDetaillee";
 import PanneauSecours from "../composants/PanneauSecours";
 import { type Vue } from "../composants/CarteReseau";
 import { FONDS, type FondCarte, lisible, mw, decaler, instantParDefaut, invaliderPeriode, usePeriodeEtat, useSituation, type OptionsSecours, type Scenario, type Selection } from "../api";
 
 const liste = (v: string | null) => (v ? v.split(",").filter(Boolean) : []);
-const normaliserRecherche = (valeur: string) => valeur.trim().normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("fr");
 
 export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "comparaison" }) {
   const navigate = useNavigate();
+  const noms = useNomsPostes();
   const { preferences, setPreferences } = usePreferences();
   const { fond, transits, equipements, risques } = preferences;
   const [url, setUrl] = useSearchParams();
+  // Deux frises peuvent avancer avant le prochain rendu du routeur.
+  const urlCourante = useRef(url);
+  useLayoutEffect(() => { urlCourante.current = url; }, [url]);
   const [deploiement, setDeploiement] = useState<{ selection: string | null; posteReduit: string | null }>({ selection: null, posteReduit: null });
   const [dossier, setDossier] = useState<{ selection: string | null; onglet: OngletDossier }>({ selection: url.get("sel"), onglet: url.get("sel") ? "ouvrage" : "synthese" });
   const { periode, erreur: erreurPeriode } = usePeriodeEtat();
@@ -31,7 +35,6 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
   const [recentrage, setRecentrage] = useState(0);
   const espace = useRef<HTMLDivElement>(null);
   const [differences, setDifferences] = useState(true);
-  const [recherche, setRecherche] = useState("");
 
   // Première visite : on se place sur une date parlante du prévisionnel
   const instantA = url.get("a") || url.get("instant")?.slice(0, 16);
@@ -40,19 +43,21 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
   }, [instantA, periode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function majUrl(changements: Record<string, string | null>) {
-    const n = new URLSearchParams(url);
-    if (!n.get("a") && instantA) n.set("a", instantA);
+    const n = new URLSearchParams(urlCourante.current);
+    const ancienInstant = n.get("instant")?.slice(0, 16);
+    if (!n.get("a") && ancienInstant) n.set("a", ancienInstant);
     n.delete("instant");
     for (const [k, v] of Object.entries(changements)) {
       if (v) n.set(k, v);
       else n.delete(k);
     }
+    urlCourante.current = n;
     setUrl(n, { replace: true });
   }
 
   const ca = lireScenarioUrl(url, "a"), cb = lireScenarioUrl(url, "b");
   const scenarioA = ca.scenario, scenarioB = cb.scenario;
-  const ecrire = (cote: "a" | "b") => (s: Scenario) =>
+  const ecrire = (cote: "a" | "b", s: Scenario) =>
     majUrl({ [cote]: s.instant, [`f${cote}`]: s.fictifs.join(",") || null, [`p${cote}`]: s.pertes.join(",") || null, [`c${cote}`]: s.consignations.length ? JSON.stringify(s.consignations) : null, [`r${cote}`]: s.restitues?.join(",") || null });
 
   // Plan de secours (panneau de gauche) : ses réglages sont aussi dans l'adresse
@@ -143,24 +148,17 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
     <div className="erreur" role="alert">{ca.erreur || erreurPeriode} {ca.erreur ? <button onClick={() => corriger("a", periode ? instantParDefaut(periode) : null)}>Corriger le scénario A</button> : <button onClick={invaliderPeriode}>Réessayer</button>}</div>
   ) : <p className="discret" role="status">Chargement des données…</p>;
   const compare = scenarioB !== null && !secoursOuvert;
-  const colonnes: Colonne[] = [{ nom: compare ? "A" : null, scenario: scenarioA, situation: A.situation, erreur: ca.erreur || A.erreur, onScenario: ecrire("a") }];
-  if (scenarioB && compare) colonnes.push({ nom: "B", scenario: scenarioB, situation: B.situation, erreur: cb.erreur || B.erreur, onScenario: ecrire("b") });
-  const postes = (A.situation ?? B.situation)?.postes ?? [];
-  const candidatsPostes = postes.map(p => ({
-    label: libellePoste(p), selection: { type: "poste" as const, nom: p.nom },
-  }));
-  const candidats: { label: string; selection: Exclude<Selection, null> }[] = [
-    ...candidatsPostes,
-    ...(A.situation?.lignes ?? []).map((l) => ({ label: `Ligne · ${l.nom}`, selection: { type: "ligne" as const, nom: l.nom } })),
-    ...(A.situation?.equipements ?? []).map((e) => ({ label: `Équipement · ${e.libelle}`, selection: { type: "equipement" as const, nom: e.id } })),
+  const colonnes: Colonne[] = [
+    { nom: compare ? "A" : null, scenario: scenarioA, situation: A.situation, erreur: ca.erreur || A.erreur, onScenario: s => ecrire("a", s) },
+    ...(scenarioB && compare ? [{ nom: "B" as const, scenario: scenarioB, situation: B.situation, erreur: cb.erreur || B.erreur, onScenario: (s: Scenario) => ecrire("b", s) }] : []),
   ];
-  const terme = normaliserRecherche(recherche);
-  const exact = terme ? candidats.find(c => normaliserRecherche(c.label) === terme || normaliserRecherche(c.selection.nom) === terme) : undefined;
-  const correspondances = terme && !exact ? candidatsPostes.filter(c => normaliserRecherche(c.label).includes(terme)) : [];
-  const resultat = exact ?? (correspondances.length === 1 ? correspondances[0] : undefined);
   const titreSelection = selection?.type === "poste"
-    ? candidatsPostes.find(c => c.selection.nom === selection.nom)?.label ?? selection.nom
-    : selection?.nom;
+    ? noms.poste(selection.nom)
+    : selection?.type === "equipement"
+      ? noms.texte(A.situation?.equipements?.find(e => e.id === selection.nom)?.libelle
+        ?? B.situation?.equipements?.find(e => e.id === selection.nom)?.libelle
+        ?? selection.nom)
+      : selection ? noms.texte(selection.nom) : undefined;
 
   const s = A.situation;
   const secours = (poste: string) => majUrl({ secours: poste, sc: null, st: null, se: null, sb: null, sd: null });
@@ -176,12 +174,7 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
     <div ref={espace} className={`network-workspace ${compare ? "network-comparison" : ""} ${secoursOuvert ? "network-rescue-workspace" : ""}`}>
       <h1 className="platform-sr-only">{compare ? "Comparer deux situations du réseau HTB Corse" : "Carte du réseau HTB Corse"}</h1>
       <div className="network-toolbar">
-        <form className="network-search" onSubmit={(e) => { e.preventDefault(); if (resultat) { consulter(resultat.selection); setRecherche(""); } }}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg>
-          <input id="recherche-ouvrage" aria-label="Rechercher un ouvrage" list="ouvrages-recherche" placeholder="Ville, poste, ligne ou équipement…" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
-          <datalist id="ouvrages-recherche">{candidats.map((c) => <option key={`${c.selection.type}:${c.selection.nom}`} value={c.label} />)}</datalist>
-          <button disabled={!resultat}>Consulter</button>
-        </form>
+        <RechercheOuvrage situation={A.situation ?? B.situation} erreur={A.erreur || B.erreur} onConsulter={consulter} />
         <div className="network-toolbar-actions">
           <span className="network-territory">Corse · HTB</span>
           <details className="network-layers">
@@ -201,11 +194,11 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
 
       {selection && <button className="network-mobile-selection" onClick={() => montrerDossier("ouvrage")}>Sélection : {titreSelection}<span>Voir le dossier ↓</span></button>}
       {url.has("ligne_id") && A.situation && !A.situation.lignes.some(l => String(l.id) === url.get("ligne_id")) &&
-        <p className="erreur" role="alert">La ligne de ce lien est absente du jeu chargé. <button onClick={() => { majUrl({ ligne_id: null, historique: null }); document.getElementById("recherche-ouvrage")?.focus(); }}>Rechercher un autre ouvrage</button></p>}
+        <p className="erreur" role="alert">La ligne de ce lien est absente du jeu chargé. <button onClick={() => { majUrl({ ligne_id: null, historique: null }); document.getElementById("type-recherche-ouvrage")?.focus(); }}>Rechercher un autre ouvrage</button></p>}
       {cb.erreur && <div className="erreur" role="alert">Scénario B : {cb.erreur} <button onClick={() => corriger("b", decaler(scenarioA.instant, 24))}>Corriger le scénario B</button></div>}
       {scenarioB && !secoursOuvert && <div className="network-comparison-tools">
         <div><h2>Comparer deux situations</h2><p>Dates et simulations indépendantes · déplacements synchronisés</p></div>
-        <div className="network-comparison-shortcuts"><button onClick={permuter}>Permuter A / B</button><button onClick={() => ecrire("b")({ ...scenarioB, instant: decaler(scenarioA.instant, 24) })}>B = A + 1 jour</button><button onClick={() => ecrire("b")({ ...scenarioB, instant: decaler(scenarioA.instant, 168) })}>+ 1 semaine</button><button onClick={() => ecrire("b")({ ...scenarioB, instant: anneePrecedente(scenarioA.instant) })}>− 1 an</button></div>
+        <div className="network-comparison-shortcuts"><button onClick={permuter}>Permuter A / B</button><button onClick={() => ecrire("b", { ...scenarioB, instant: decaler(scenarioA.instant, 24) })}>B = A + 1 jour</button><button onClick={() => ecrire("b", { ...scenarioB, instant: decaler(scenarioA.instant, 168) })}>+ 1 semaine</button><button onClick={() => ecrire("b", { ...scenarioB, instant: anneePrecedente(scenarioA.instant) })}>− 1 an</button></div>
       </div>}
 
       <div className={compare || secoursOuvert ? "network-dual-body" : "network-single-body"}>
@@ -214,8 +207,8 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
             <div className="network-dossier-eyebrow"><span>Situation du réseau</span></div>
             <h2>{lisible(scenarioA.instant)}</h2>
             <div className="network-period-switch" role="group" aria-label="Période de consultation">
-              {periode?.historique && <button aria-pressed={!!s?.donnees.libelle.toLowerCase().includes("histor")} onClick={() => ecrire("a")({ ...scenarioA, instant: periode.historique!.debut.slice(0, 16) })}>Historique</button>}
-              {periode?.prevision && <button aria-pressed={!!s?.donnees.libelle.toLowerCase().includes("prévision")} onClick={() => ecrire("a")({ ...scenarioA, instant: periode.prevision!.debut.slice(0, 16) })}>Prévisionnel</button>}
+              {periode?.historique && <button aria-pressed={!!s?.donnees.libelle.toLowerCase().includes("histor")} onClick={() => ecrire("a", { ...scenarioA, instant: periode.historique!.debut.slice(0, 16) })}>Historique</button>}
+              {periode?.prevision && <button aria-pressed={!!s?.donnees.libelle.toLowerCase().includes("prévision")} onClick={() => ecrire("a", { ...scenarioA, instant: periode.prevision!.debut.slice(0, 16) })}>Prévisionnel</button>}
             </div>
             <p className="network-source-label">{s?.donnees.libelle ?? "Chargement…"}{s && ` · semaine ${s.semaine} · secours ${s.saison === "hiver" ? "hiver" : "été"}`}</p>
           </header>
@@ -240,8 +233,8 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
           </footer>
         </aside>}
         {secoursOuvert && <div className="network-rescue-scroll"><PanneauSecours key={posteSecours} poste={posteSecours!} scenario={scenarioA} situation={A.situation} options={optionsSecours} onOptions={ecrireSecours} onFermer={fermerSecours} selection={selection} onSelection={choisir} vue={vue} onVue={setVue} fond={fond} /></div>}
-        <PanneauCarte nom={compare && !secoursOuvert ? "A" : null} scenario={scenarioA} onScenario={ecrire("a")} situation={A.situation} erreur={ca.erreur || A.erreur} autre={B.situation} {...champsCarte} onSecours={secours} onDossier={() => montrerDossier("ouvrage")} afficherSimulation={secoursOuvert} />
-        {!secoursOuvert && scenarioB && <PanneauCarte nom="B" scenario={scenarioB} onScenario={ecrire("b")} situation={B.situation} erreur={cb.erreur || B.erreur} autre={A.situation} {...champsCarte} onFermer={fermerComparaison} onDossier={() => montrerDossier("ouvrage")} />}
+        <PanneauCarte nom={compare && !secoursOuvert ? "A" : null} scenario={scenarioA} onScenario={s => ecrire("a", s)} onInstant={instant => majUrl({ a: instant })} preparer={A.preparer} situation={A.situation} erreur={ca.erreur || A.erreur} autre={B.situation} {...champsCarte} onSecours={secours} onDossier={() => montrerDossier("ouvrage")} afficherSimulation={secoursOuvert} />
+        {!secoursOuvert && scenarioB && <PanneauCarte nom="B" scenario={scenarioB} onScenario={s => ecrire("b", s)} onInstant={instant => majUrl({ b: instant })} preparer={B.preparer} situation={B.situation} erreur={cb.erreur || B.erreur} autre={A.situation} {...champsCarte} onFermer={fermerComparaison} onDossier={() => montrerDossier("ouvrage")} />}
       </div>
       <DossierReseau colonnes={colonnes} selection={selection} titreSelection={titreSelection} onSelection={choisir} onglet={ongletDossier}
         onCadrerLigne={cadrerLigne} onOnglet={setOngletDossier} historiqueInitial={url.get("historique") === "1"} onSecours={secours} />

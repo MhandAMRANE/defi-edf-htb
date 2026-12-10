@@ -26,6 +26,7 @@
 .carte .poste-deploye-titre { font-family: inherit; font-size: 11px; font-weight: 600; fill: #001a70; }
 .carte .poste-deploye .schema-texte { font-size: 10px; }
 .carte .poste-deploye .schema-petit { font-size: 9px; }
+.schema .schema-destination { paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
 .carte .poste-deploye .cliquable { cursor: pointer; pointer-events: all; }
 .carte .poste-deploye .cliquable:focus-visible { outline: 2px solid #001a70; outline-offset: 3px; }
 .carte-inspecteur { position: relative; z-index: 1000; flex: 0 0 auto; max-height: 42%; overflow: auto; padding: 8px 14px; background: #fff; border-top: 1px solid #cbd4df; font-size: 12px; line-height: 1.4; }

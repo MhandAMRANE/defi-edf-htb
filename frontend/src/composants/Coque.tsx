@@ -1,10 +1,13 @@
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useMemo } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useChargement, usePeriode } from "../api";
 import { cibleNavigation } from "../navigation";
 import Icone from "./Icone";
+import { creerNomsPostes } from "./libelles-postes";
+import { ContexteNomsPostes } from "./noms-postes";
+import type { FeatureCollection } from "geojson";
 
-type Referentiel = { features: { properties: { objet: string } }[] };
+type Referentiel = FeatureCollection<GeoJSON.Geometry, { objet: string; nom: string }>;
 const NAVIGATION = [
   { path: "/", nom: "reseau", texte: "Réseau" },
   { path: "/comparaison", nom: "comparaison", texte: "Comparer" },
@@ -18,6 +21,10 @@ export default function Coque() {
   const { search, pathname } = useLocation();
   useEffect(() => { window.scrollTo({ top: 0, behavior: "auto" }); }, [pathname]);
   const { donnees: reseau } = useChargement<Referentiel>("/reseau", {});
+  const nomsPostes = useMemo(() => creerNomsPostes((reseau?.features ?? []).flatMap(({ properties, geometry }) =>
+    properties.objet === "poste" && geometry?.type === "Point"
+      ? [{ nom: properties.nom, lon: geometry.coordinates[0], lat: geometry.coordinates[1] }] : []
+  )), [reseau]);
   const postes = reseau?.features.filter(ouvrage => ouvrage.properties.objet === "poste").length;
   const lignes = reseau?.features.filter(ouvrage => ouvrage.properties.objet === "ligne").length;
   const cible = (path: string) => cibleNavigation(path, search);
@@ -48,7 +55,7 @@ export default function Coque() {
         <span className="platform-rail-label" aria-hidden="true">HTB<br />90 kV</span>
       </nav>
       <main id="contenu" className="platform-main" tabIndex={-1}>
-        <Suspense fallback={<div className="platform-loading" role="status">Chargement de l’espace…</div>}><Outlet /></Suspense>
+        <ContexteNomsPostes.Provider value={nomsPostes}><Suspense fallback={<div className="platform-loading" role="status">Chargement de l’espace…</div>}><Outlet /></Suspense></ContexteNomsPostes.Provider>
       </main>
     </div>
   </>;

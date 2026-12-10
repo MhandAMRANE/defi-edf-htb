@@ -1,17 +1,19 @@
 import { instantLocal, consignationActive } from "../scenario-url";
 import { useId, useState } from "react";
+import { useNomsPostes } from "./noms-postes";
 import { lisible, useChargement, type Ouvrage, type Scenario } from "../api";
 
 export default function SimulationOuvrages({ scenario, onScenario }: { scenario: Scenario; onScenario: (s: Scenario) => void }) {
   const { donnees, erreur, chargement } = useChargement<Ouvrage[]>("/ouvrages", {});
-  const ouvrages = donnees ?? [];
+  const noms = useNomsPostes();
+  const ouvrages = (donnees ?? []).map(ouvrage => ({ ...ouvrage, affichage: noms.texte(ouvrage.libelle) }));
   const listeId = useId();
   const [saisie, setSaisie] = useState("");
   const [debut, setDebut] = useState("");
   const [fin, setFin] = useState("");
   const [erreurDates, setErreurDates] = useState("");
-  const trouve = ouvrages.find((o) => o.libelle === saisie || o.id === saisie);
-  const libelle = (id: string) => ouvrages.find((o) => o.id === id)?.libelle ?? id;
+  const trouve = ouvrages.find((o) => o.affichage === saisie || o.libelle === saisie || o.id === saisie);
+  const libelle = (id: string) => ouvrages.find((o) => o.id === id)?.affichage ?? noms.texte(id);
 
   function consigner() {
     if (!trouve) return;
@@ -38,7 +40,7 @@ export default function SimulationOuvrages({ scenario, onScenario }: { scenario:
     <div className="simulation">
       <div className="ajout">
         <input list={listeId} aria-label="Ouvrage à simuler" disabled={chargement || !!erreur} placeholder={chargement ? "Chargement des ouvrages…" : "Ligne, disjoncteur, jeu de barres, transformateur…"} value={saisie} onChange={(e) => setSaisie(e.target.value)} />
-        <datalist id={listeId}>{ouvrages.map((o) => <option key={o.id} value={o.libelle}>{o.id}</option>)}</datalist>
+        <datalist id={listeId}>{ouvrages.map((o) => <option key={o.id} value={o.affichage}>{o.id}</option>)}</datalist>
         <button disabled={!trouve} onClick={consigner}>Consigner</button>
         <button disabled={!trouve} onClick={perdre}>Simuler une perte</button>
       </div>

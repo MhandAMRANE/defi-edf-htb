@@ -4,6 +4,7 @@
 // En bas : les conflits du planning et le journal des imports.
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { useNomsPostes } from "../composants/noms-postes";
 import {
   API,
   decaler,
@@ -67,6 +68,7 @@ async function envoyer(chemin: string, fichier: File, signal?: AbortSignal) {
 }
 
 export default function Importer({ actif = true }: { actif?: boolean }) {
+  const noms = useNomsPostes();
   const [fichier, setFichier] = useState<File | null>(null);
   const [apercu, setApercu] = useState<Apercu | null>(null);
   const [resultatImport, setResultatImport] = useState<ResultatImport | null>(null);
@@ -225,7 +227,7 @@ export default function Importer({ actif = true }: { actif?: boolean }) {
                   <td>{ICONES[l.statut]}</td>
                   <td>{l.numero}</td>
                   <td>{l.ligne}</td>
-                  <td>{l.nom_reconnu ?? "—"}</td>
+                  <td>{l.nom_reconnu ? noms.texte(l.nom_reconnu) : "—"}</td>
                   <td>{lisible(l.debut)}</td>
                   <td>{lisible(l.fin)}</td>
                   <td>{l.motif ?? "—"}</td>

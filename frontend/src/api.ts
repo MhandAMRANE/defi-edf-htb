@@ -61,21 +61,28 @@ export async function erreurAPI(reponse: Response): Promise<string> {
 
 // Une réponse n'est rendue que pour les paramètres qui l'ont produite.
 // Cela masque immédiatement l'ancien scénario et annule les requêtes devenues inutiles.
-export function useChargement<T>(chemin: string, params: Record<string, string | number> | null) {
+type ReponsePreparee<T> = { cle: string; donnees: T };
+function cleRequete(chemin: string, params: Record<string, string | number>, rev: number) {
+  return JSON.stringify([chemin, params, rev]);
+}
+export function useChargement<T>(chemin: string, params: Record<string, string | number> | null,
+  reserve?: readonly ReponsePreparee<T>[]) {
   const rev = useRevision();
-  const cle = params === null ? "" : JSON.stringify([chemin, params, rev]);
+  const cle = params === null ? "" : cleRequete(chemin, params, rev);
+  const preparee = reserve?.find(reponse => reponse.cle === cle)?.donnees ?? null;
   const [resultat, setResultat] = useState<{ cle: string; signal: AbortSignal; donnees: T | null; erreur: string } | null>(null);
   useEffect(() => {
-    if (!cle) return;
+    if (!cle || preparee !== null) return;
     const [route, valeurs] = JSON.parse(cle) as [string, Record<string, string | number>];
     const controleur = new AbortController();
     get<T>(route, valeurs, controleur.signal)
       .then((donnees) => { if (!controleur.signal.aborted) setResultat({ cle, signal: controleur.signal, donnees, erreur: "" }); })
       .catch((e) => { if (!controleur.signal.aborted) setResultat({ cle, signal: controleur.signal, donnees: null, erreur: e instanceof Error ? e.message : String(e) }); });
     return () => controleur.abort();
-  }, [cle]);
+  }, [cle, preparee]);
   const actuel = cle && resultat?.cle === cle && !resultat.signal.aborted ? resultat : null;
-  return { donnees: actuel?.donnees ?? null, erreur: actuel?.erreur ?? "", chargement: Boolean(cle && !actuel?.donnees && !actuel?.erreur) };
+  const donnees = preparee ?? actuel?.donnees ?? null;
+  return { donnees, erreur: actuel?.erreur ?? "", chargement: Boolean(cle && donnees === null && !actuel?.erreur) };
 }
 
 // ---------- Un scénario : une date + des consignations fictives + des pertes simulées ----------
@@ -187,9 +194,21 @@ export function scenarioApres(s: Scenario, sol: SolutionSecours): Scenario {
     restitues: [...new Set([...(s.restitues ?? []), ...reels])] };
 }
 
-export function useSituation(s: Scenario | null): { situation: Situation | null; erreur: string } {
-  const { donnees: situation, erreur } = useChargement<Situation>("/visualisation", s ? parametres(s) : null);
-  return { situation, erreur };
+export function useSituation(s: Scenario | null) {
+  // Deux places par panneau : la situation affichée et celle du prochain pas.
+  const [reserve, setReserve] = useState<ReponsePreparee<Situation>[]>([]);
+  const { donnees: situation, erreur } = useChargement<Situation>("/visualisation", s ? parametres(s) : null, reserve);
+  async function preparer(prochain: Scenario, signal: AbortSignal) {
+    const params = parametres(prochain);
+    const rev = revision;
+    const cle = cleRequete("/visualisation", params, rev);
+    const affichee = s && cleRequete("/visualisation", parametres(s), rev);
+    const donnees = await get<Situation>("/visualisation", params, signal);
+    if (signal.aborted) return;
+    if (revision !== rev) throw new Error("Les données ont été actualisées. Relancez la lecture.");
+    setReserve(actuelles => [...actuelles.filter(reponse => reponse.cle === affichee && reponse.cle !== cle), { cle, donnees }]);
+  }
+  return { situation, erreur, preparer };
 }
 
 // Fond de carte au choix : blanc et contour sont locaux (marchent hors connexion), OSM demande Internet
