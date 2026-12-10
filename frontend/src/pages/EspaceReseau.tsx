@@ -4,6 +4,7 @@
 //
 // Les dates, simulations et la sélection sont dans l'adresse de la page : on peut la copier, la partager,
 // revenir en arrière avec le navigateur.
+import { FILTRE_VIDE, MODES_LIGNES, MODES_POSTES, filtreActif, type FiltrePostes, type ModeLignes, type ModePostes } from "../modes";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import PanneauCarte from "../composants/PanneauCarte";
@@ -28,7 +29,7 @@ export default function EspaceReseau() {
   const { periode, erreur: erreurPeriode } = usePeriodeEtat();
   const [vue, setVue] = useState<Vue>({ centre: [42.15, 9.1], zoom: 7.75 });
   const [differences, setDifferences] = useState(true);
-  const [transits, setTransits] = useState(false);
+  const transits = false;   // épaisseur selon le transit mesuré : désormais un mode des lignes
   const [equipements, setEquipements] = useState(false);
   // fond de carte : mémorisé dans le navigateur ; par défaut le contour local (lisible et sans connexion)
   const [fond, setFondEtat] = useState<FondCarte>(() => {
@@ -37,6 +38,10 @@ export default function EspaceReseau() {
   });
   const setFond = (f: FondCarte) => { setFondEtat(f); localStorage.setItem("fond-carte", f); };
   const [risques, setRisques] = useState(true);
+  // Modes d'affichage : la carte s'ouvre toujours sur l'état du réseau (consignations, N-1)
+  const [modeLignes, setModeLignes] = useState<ModeLignes>("etat");
+  const [modePostes, setModePostes] = useState<ModePostes>("etat");
+  const [filtre, setFiltre] = useState<FiltrePostes>(FILTRE_VIDE);
   const [recherche, setRecherche] = useState("");
 
   // Première visite : on se place sur une date parlante du prévisionnel
@@ -120,7 +125,6 @@ export default function EspaceReseau() {
         <button disabled={!resultat}>Consulter</button>
       </form>
       <div className="options">
-        <label><input type="checkbox" checked={transits} onChange={(e) => setTransits(e.target.checked)} /> Épaisseur des lignes selon le transit (historique)</label>
         <label><input type="checkbox" checked={equipements} onChange={(e) => setEquipements(e.target.checked)} /> Équipements</label>
         <label>Fond de carte{" "}
           <select value={fond} onChange={(e) => setFond(e.target.value as FondCarte)}>
@@ -130,6 +134,27 @@ export default function EspaceReseau() {
         <label><input type="checkbox" checked={risques} onChange={(e) => setRisques(e.target.checked)} /> Alertes N-1</label>
         {compare && <label><input type="checkbox" checked={differences} onChange={(e) => setDifferences(e.target.checked)} /> Estomper ce qui ne change pas</label>}
       </div>
+      <fieldset className="modes-carte">
+        <legend>Afficher sur la carte</legend>
+        <label>Lignes{" "}
+          <select value={modeLignes} onChange={(e) => setModeLignes(e.target.value as ModeLignes)}>
+            {MODES_LIGNES.map((m) => <option key={m.valeur} value={m.valeur}>{m.libelle}</option>)}
+          </select>
+        </label>
+        <label>Postes{" "}
+          <select value={modePostes} onChange={(e) => setModePostes(e.target.value as ModePostes)}>
+            {MODES_POSTES.map((m) => <option key={m.valeur} value={m.valeur}>{m.libelle}</option>)}
+          </select>
+        </label>
+        <span className="modes-filtre">Ne montrer que les postes :
+          <label><input type="checkbox" checked={filtre.producteurs} onChange={(e) => setFiltre({ ...filtre, producteurs: e.target.checked })} /> producteurs</label>
+          <label><input type="checkbox" checked={filtre.couplage} onChange={(e) => setFiltre({ ...filtre, couplage: e.target.checked })} /> à plusieurs jeux de barres</label>
+          <label><input type="checkbox" checked={filtre.transfos3} onChange={(e) => setFiltre({ ...filtre, transfos3: e.target.checked })} /> à 3 transformateurs ou plus</label>
+        </span>
+        {(modeLignes !== "etat" || modePostes !== "etat" || filtreActif(filtre)) && (
+          <button type="button" className="lien" onClick={() => { setModeLignes("etat"); setModePostes("etat"); setFiltre(FILTRE_VIDE); }}>Revenir à l'état du réseau</button>
+        )}
+      </fieldset>
       <p className="discret">N-1 : évaluer la tenue du réseau après la perte d’un ouvrage supplémentaire. Les mesures de transit ne sont pas recalculées en simulation.</p>
       {scenarioB && <div className="raccourcis-comparaison">Comparer A avec : <button onClick={() => ecrire("b")({ ...scenarioB, instant: decaler(scenarioA.instant, 24) })}>A + 1 jour</button> <button onClick={() => ecrire("b")({ ...scenarioB, instant: decaler(scenarioA.instant, 168) })}>A + 1 semaine</button> <button onClick={() => ecrire("b")({ ...scenarioB, instant: decaler(scenarioA.instant, -8760) })}>A − 1 an</button></div>}
       <div className={secoursOuvert ? "cartes secours" : compare ? "cartes deux" : "cartes"}>
@@ -139,14 +164,14 @@ export default function EspaceReseau() {
         )}
         <PanneauCarte nom={compare ? "A" : null} scenario={scenarioA} onScenario={ecrire("a")} situation={A.situation} erreur={ca.erreur || A.erreur}
           autre={B.situation} selection={selection} onSelection={choisir} vue={compare || secoursOuvert ? vue : undefined} onVue={setVue}
-          differences={differences} transits={transits} equipements={equipements} fond={fond} risques={risques}
+          differences={differences} transits={transits} equipements={equipements} fond={fond} risques={risques} modeLignes={modeLignes} modePostes={modePostes} filtre={filtre}
           onSecours={(poste) => majUrl({ secours: poste, sc: null, b: null, fb: null, pb: null, cb: null, rb: null })}
           onComparer={(s) => majUrl({ b: s.instant, fb: s.fictifs.join(",") || null, pb: s.pertes.join(",") || null,
             cb: s.consignations.length ? JSON.stringify(s.consignations) : null, rb: s.restitues?.join(",") || null, secours: null })} />
         {secoursOuvert ? null : scenarioB ? (
           <PanneauCarte nom="B" scenario={scenarioB} onScenario={ecrire("b")} situation={B.situation} erreur={cb.erreur || B.erreur}
             autre={A.situation} selection={selection} onSelection={choisir} vue={vue} onVue={setVue}
-            differences={differences} transits={transits} equipements={equipements} fond={fond} risques={risques} onFermer={() => majUrl({ b: null, fb: null, pb: null, cb: null, rb: null })} />
+            differences={differences} transits={transits} equipements={equipements} fond={fond} risques={risques} modeLignes={modeLignes} modePostes={modePostes} filtre={filtre} onFermer={() => majUrl({ b: null, fb: null, pb: null, cb: null, rb: null })} />
         ) : (
           <button className="ajout-comparaison" onClick={comparer}>
             <span>+</span>Comparer avec une autre date ou une autre simulation

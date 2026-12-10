@@ -423,3 +423,21 @@ def test_constat_refuse_les_saisies_invalides(client):
     assert client.post("/constats", data=base).status_code == 400                     # ni texte ni fichier
     assert client.post("/constats", data=base, files={"fichier": ("x.exe", b"MZ", "application/octet-stream")}).status_code == 400
     assert client.post("/constats", data={**base, "texte": "x", "instant": "2030-01-01T10:00"}).status_code == 409
+
+
+def test_grandeurs_electriques_pour_les_modes_de_la_carte(client):
+    t = {"instant": "2027-01-04T10:00"}
+    g = client.get("/grandeurs", params=t)
+    assert g.status_code == 200, g.text
+    g = g.json()
+    situ = client.get("/visualisation", params=t).json()
+    assert set(g["lignes"]) == {l["nom"] for l in situ["lignes"]} and set(g["postes"]) == {p["nom"] for p in situ["postes"]}
+    en_service = [x for x in g["lignes"].values() if x["en_service"]]
+    assert en_service and all(x["courant_a"] > 0 and x["charge_pct"] >= 0 for x in en_service if abs(x["p_mw"]) > 0.5)
+    assert all(x["u_kv"] is None or 70 < x["u_kv"] < 110 for x in g["postes"].values())
+    assert any(x["producteur"] for x in g["postes"].values())
+    # une ligne en perte simulée n'a plus de transit
+    perdue = next(n for n, x in g["lignes"].items() if x["en_service"])
+    g2 = client.get("/grandeurs", params={**t, "pertes": f"L:{perdue}"}).json()
+    assert g2["lignes"][perdue]["en_service"] is False and g2["lignes"][perdue]["p_mw"] is None
+    assert client.get("/grandeurs", params={"instant": "2031-01-01T00:00"}).status_code in (409, 422)

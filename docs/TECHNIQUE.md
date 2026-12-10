@@ -139,6 +139,7 @@ supporté par la construction SQLAlchemy de l'URL à partir des variables sépar
 | GET /reseau | Postes/lignes GeoJSON |
 | GET /periode | Couverture historique et future |
 | GET /visualisation?instant=... | Nouvelle interface A/B, scénarios `fictifs`, `pertes` et `consignations` |
+| GET /grandeurs?instant=... | Grandeurs calculées pour les modes de la carte : transit, courant, charge et pose des lignes ; tension, consommation, production et équipement des postes (mêmes paramètres de simulation) |
 | GET /detail/poste et /detail/ligne | Détails, schémas hypothétiques et historiques |
 | GET /frise | Segments temporels de disponibilité et risque |
 | GET /rapport et /export/carte | Rapports HTML/DOCX et carte SVG/PNG de la nouvelle interface |

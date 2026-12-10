@@ -135,6 +135,7 @@ est créé : [données enrichies](docs/DONNEES_ENRICHIES.md).
 - [Données enrichies : réelles ou créées](docs/DONNEES_ENRICHIES.md)
 - [Solutions de secours : algorithme et physique](docs/SECOURS.md)
 - [Constats de réunion : retrouver une situation déjà analysée](docs/CONSTATS.md)
+- [Modes d'affichage de la carte : charge, courant, tension, production…](docs/MODES_CARTE.md)
 - [Les 89 exigences et leur réalisation](docs/EXIGENCES.md)
 - [Architecture, données, API et configuration](docs/TECHNIQUE.md)
 - [Limites explicites du prototype](docs/LIMITES.md)

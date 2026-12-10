@@ -334,3 +334,9 @@ a.bouton { padding: 5px 10px; border: 1px solid var(--edf-bordure); border-radiu
 a.bouton:hover { background: var(--edf-ciel); border-color: var(--edf-bleu); }
 .constat-case { display: flex !important; align-items: center; gap: 6px; }
 .frise-fenetre .constat-formulaire { border: none; padding: 0; }
+.modes-carte { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; border: 1px solid var(--edf-bordure); border-radius: 6px; padding: 6px 12px 8px; margin: 0 0 8px; font-size: 13px; color: var(--texte); }
+.modes-carte legend { font-weight: 600; color: var(--edf-marine); padding: 0 4px; font-size: 12px; }
+.modes-filtre { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.legende-mode { margin-top: 4px; }
+.legende-mode b { color: var(--encre, #2B2B2A); font-weight: 600; }
+.legende-mode svg { vertical-align: middle; margin-right: 3px; }

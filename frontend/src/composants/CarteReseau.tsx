@@ -12,9 +12,10 @@
 // En comparaison, ce qui est identique sur l'autre carte est estompé (figure / fond) : seules les différences ressortent.
 import { Fragment, useEffect, useRef } from "react";
 import { divIcon } from "leaflet";
+import { FILTRE_VIDE, filtreActif, retenu, styleLigneMode, stylePosteMode, texteLigne, textePoste, type FiltrePostes, type ModeLignes, type ModePostes } from "../modes";
 import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { C, LIBELLE_ETAT, duree, mw, type FondCarte, type RepriseHTA, type Annotation, type LigneSituation, type PosteSituation, type Selection, type Situation, type SolutionSecours } from "../api";
+import { C, LIBELLE_ETAT, duree, mw, type FondCarte, type Grandeurs, type RepriseHTA, type Annotation, type LigneSituation, type PosteSituation, type Selection, type Situation, type SolutionSecours } from "../api";
 import FondCorse from "./FondCorse";
 
 export type Vue = { centre: [number, number]; zoom: number };
@@ -158,9 +159,13 @@ type Props = {
   discret?: boolean;                  // réseau APRÈS le plan : couleurs habituelles, le chemin de l'électricité en simple filet
   reprise?: RepriseHTA | null;        // reprise par le 20 kV : le réseau 90 kV passe au second plan, les liaisons 20 kV en avant
   onSecours?: (poste: string) => void; // bouton « chercher un secours » dans la fenêtre d'un poste coupé
+  modeLignes?: ModeLignes; modePostes?: ModePostes; filtre?: FiltrePostes;
+  grandeurs?: Grandeurs | null;       // valeurs calculées pour les modes autres que « État »
 };
 
-export default function CarteReseau({ situation, autre, selection, onSelection, transits = false, afficherEquipements = false, afficherFond = "contour", afficherRisques = true, vue, onVue, hauteur, plan, discret = false, reprise, onSecours }: Props) {
+export default function CarteReseau({ situation, autre, selection, onSelection, transits = false, afficherEquipements = false, afficherFond = "contour", afficherRisques = true, vue, onVue, hauteur, plan, discret = false, reprise, onSecours, modeLignes = "etat", modePostes = "etat", filtre = FILTRE_VIDE, grandeurs = null }: Props) {
+  const mode = !plan && !reprise;   // les modes ne s'appliquent pas aux cartes du panneau Secours
+  const filtrer = mode && filtreActif(filtre);
   const postes = Object.fromEntries(situation.postes.map((p) => [p.nom, p]));
   // avec un plan de secours, on cadre sur ce qui compte : la source, le chemin, le poste et ses liaisons 20 kV
   const voisins = new Set(reprise?.liens.map((l) => l.secours).filter((x): x is string => !!x) ?? []);
@@ -192,7 +197,9 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
         const etape = plan?.origine?.chemin.find((c) => c.ligne === l.nom);
         // sur le chemin de secours, la ligne est dessinée dans le sens du courant (les tirets avancent avec lui)
         const pos = etape && etape.de === l.arrivee ? positions(l, postes).reverse() : positions(l, postes);
-        const fond = estompee(l);
+        const gl = grandeurs?.lignes[l.nom];
+        const sm = mode && l.etat === "en_service" ? styleLigneMode(modeLignes, gl) : null;   // hors service : dessin d'état
+        const fond = estompee(l) && !sm;
         const secours = reprise ? { style: styleLigne(l, false, false), opacite: 0.3 } : plan && !discret ? styleLigneSecours(l, plan) : null;
         const info = plan?.lignes[l.nom];
         const action = discret ? undefined : plan?.actions.find((a) => a.ligne === l.nom);
@@ -200,7 +207,7 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
           <Fragment key={l.nom}>
             {choisi("ligne", l.nom) && <Polyline positions={pos} interactive={false} pathOptions={{ color: C.encre, weight: 12, opacity: 0.25 }} />}
             {action && <Polyline positions={pos} interactive={false} pathOptions={{ color: C.secours, weight: 14, opacity: 0.2 }} />}
-            <Polyline positions={pos} interactive={false} pathOptions={secours ? { ...secours.style, opacity: secours.opacite } : { ...styleLigne(l, transits, afficherRisques), opacity: fond ? 0.2 : 1 }} />
+            <Polyline positions={pos} interactive={false} pathOptions={secours ? { ...secours.style, opacity: secours.opacite } : { ...(sm ?? styleLigne(l, transits || (mode && modeLignes === "mesure"), afficherRisques && (!mode || modeLignes === "etat"))), opacity: fond ? 0.2 : filtrer ? 0.6 : 1 }} />
             {etape && discret && <Polyline positions={pos} interactive={false} pathOptions={{ color: C.secours, weight: 2, opacity: 0.9 }} />}
             {etape && <Marker position={[(pos[0][0] + pos[1][0]) / 2, (pos[0][1] + pos[1][1]) / 2]} icon={fleche(pos[0], pos[1], discret)} interactive={false} />}
             {action && <Marker position={[pos[0][0] * 0.3 + pos[1][0] * 0.7, pos[0][1] * 0.3 + pos[1][1] * 0.7]} icon={badge(`⏱ ${duree(action.fin_h)}`)} interactive={false} />}
@@ -212,7 +219,8 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
                 <p>{l.depart} → {l.arrivee}</p>
                 {etape && <p><strong>Chemin de secours : {etape.mw.toLocaleString("fr-FR")} MW de {etape.de} vers {etape.vers}</strong></p>}
                 {info && <p>Avec ce plan : {Math.abs(info.p_mw).toLocaleString("fr-FR")} MW, charge {info.charge_pct.toLocaleString("fr-FR")} % de {info.s_max_mva} MVA{info.delta_mw ? ` (${info.delta_mw > 0 ? "+" : ""}${info.delta_mw.toLocaleString("fr-FR")} MW)` : ""}</p>}
-                {l.transit_mw !== null && <p>Transit : {mw(l.transit_mw)}</p>}
+                {l.transit_mw !== null && <p>Transit mesuré : {mw(l.transit_mw)}</p>}
+                {!plan && texteLigne(gl).map((t) => <p key={t}>{t}</p>)}
                 {l.ouverte_par && <p>Ouverte par {l.ouverte_par}</p>}
                 {l.annotations?.length > 0 && <ListeNotes notes={l.annotations} />}
                 {l.motif && <p>{l.motif}</p>}
@@ -247,8 +255,11 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
 
       {situation.postes.map((p) => {
         const sp = reprise ? stylePosteHta(p, reprise.poste, voisins) : plan && !discret ? stylePosteSecours(p, plan) : null;
-        const s = sp ?? stylePoste(p, afficherRisques);
-        const fond = sp ? sp.opacite < 1 : estompe(p);
+        const gp = grandeurs?.postes[p.nom];
+        const sm = mode ? stylePosteMode(modePostes, gp) : null;
+        const s = sp ?? sm ?? stylePoste(p, afficherRisques && (!mode || modePostes === "etat"));
+        const hors = filtrer && !retenu(filtre, gp);
+        const fond = sp ? sp.opacite < 1 : hors || (estompe(p) && !sm);
         const role = plan?.postes[p.nom]?.role;
         return (
           <Fragment key={p.nom}>
@@ -275,6 +286,7 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
                 )}
                 {p.equipements_indisponibles.length > 0 && <p>Équipements indisponibles : {p.equipements_indisponibles.join(", ")}</p>}
                 <p>Consommation : {mw(p.secours.conso_mw)} · secours : {mw(p.secours.reprise_mw)}</p>
+                {!plan && textePoste(gp).map((t) => <p key={t}>{t}</p>)}
                 {p.annotations?.length > 0 && <ListeNotes notes={p.annotations} />}
                 <p>Le détail de ce poste est affiché sous la carte.</p>
               </Popup>

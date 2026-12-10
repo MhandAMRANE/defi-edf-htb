@@ -5,7 +5,9 @@ import CarteReseau, { Legende, type Vue } from "./CarteReseau";
 import Constats from "./Constats";
 import Frise from "./Frise";
 import SimulationOuvrages from "./SimulationOuvrages";
-import { C, lienExport, type FondCarte, type Scenario, type Selection, type Situation } from "../api";
+import { C, lienExport, parametres, useChargement, type FondCarte, type Grandeurs, type Scenario, type Selection, type Situation } from "../api";
+import LegendeModes from "./ModesCarte";
+import { filtreActif, type FiltrePostes, type ModeLignes, type ModePostes } from "../modes";
 
 // Un indicateur : gris quand tout va bien, coloré seulement s'il signale un problème.
 // En comparaison, l'écart avec l'autre scénario est affiché à côté.
@@ -30,6 +32,7 @@ type Props = {
   selection: Selection; onSelection: (s: Selection) => void;
   vue?: Vue; onVue?: (v: Vue) => void;
   differences: boolean; transits: boolean; equipements: boolean; fond: FondCarte; risques: boolean;
+  modeLignes: ModeLignes; modePostes: ModePostes; filtre: FiltrePostes;
   onFermer?: () => void;
   onComparer?: (s: Scenario) => void;  // constat de réunion : comparer la date regardée avec celle du constat
   onSecours?: (poste: string) => void;  // ouvre le panneau « Plan de secours » pour un poste coupé (clic sur un point rouge)
@@ -39,6 +42,9 @@ export default function PanneauCarte(p: Props) {
   const s = p.situation;
   const comparable = !!s?.donnees.couvert && !!p.autre?.donnees.couvert;
   const k = s?.kpis, ka = p.autre?.kpis;
+  // grandeurs électriques : chargées seulement si un mode autre que « État » ou un filtre de postes est choisi
+  const besoin = (p.modeLignes !== "etat" && p.modeLignes !== "mesure") || p.modePostes !== "etat" || filtreActif(p.filtre);
+  const g = useChargement<Grandeurs>("/grandeurs", besoin && s?.donnees.couvert ? parametres(p.scenario) : null);
   const couleurMessage = s ? { vert: C.gris, orange: C.orange, rouge: C.rouge }[s.message.niveau] : C.gris;
 
   return (
@@ -81,9 +87,16 @@ export default function PanneauCarte(p: Props) {
           )}
           <p className="discret">Cliquez sur un poste ou une ligne pour afficher ses informations et son détail.</p>
           <CarteReseau situation={s} autre={p.differences && comparable ? p.autre : null} selection={p.selection} onSelection={p.onSelection}
-            transits={p.transits} afficherEquipements={p.equipements} afficherFond={p.fond} afficherRisques={p.risques} vue={p.vue} onVue={p.onVue} hauteur={p.nom ? 540 : 600} onSecours={p.onSecours} />
+            transits={p.transits} afficherEquipements={p.equipements} afficherFond={p.fond} afficherRisques={p.risques} vue={p.vue} onVue={p.onVue} hauteur={p.nom ? 540 : 600} onSecours={p.onSecours}
+            modeLignes={p.modeLignes} modePostes={p.modePostes} filtre={p.filtre} grandeurs={g.donnees} />
+          {besoin && g.chargement && <p className="discret" role="status">Calcul des grandeurs électriques…</p>}
+          {besoin && g.erreur && <div className="erreur" role="alert">{g.erreur}</div>}
+          {besoin && !s.donnees.couvert && <p className="discret">Date hors couverture : les grandeurs électriques ne peuvent pas être calculées.</p>}
           <div className="sous-carte">
-            <Legende comparaison={p.differences && comparable} couvert={s.donnees.couvert} />
+            <div>
+              <Legende comparaison={p.differences && comparable} couvert={s.donnees.couvert} />
+              <LegendeModes lignes={p.modeLignes} postes={p.modePostes} filtre={p.filtre} grandeurs={g.donnees} />
+            </div>
             <div className="exports">
               Exporter :
               <a href={lienExport("/rapport", p.scenario)} target="_blank" rel="noreferrer">Rapport (HTML / PDF)</a>

@@ -25,7 +25,7 @@ from fastapi.responses import (
 from pydantic import BaseModel, Field, TypeAdapter, model_validator, AfterValidator
 from sqlalchemy import text
 
-from backend import analyse, annotations, constats, secours, stats, travaux, situation, visualisation, rapport
+from backend import analyse, annotations, constats, grandeurs, secours, stats, travaux, situation, visualisation, rapport
 from backend.modele import CONSIGNABLES
 from commun.configuration import configuration
 from commun.db import get_engine
@@ -730,6 +730,27 @@ def supprimer_annotation(annotation_id: int):
     with engine.begin() as conn:
         if not annotations.supprimer(conn, annotation_id):
             raise HTTPException(404, "Annotation introuvable")
+
+
+# =============================================================== grandeurs électriques (modes de la carte)
+@app.get("/grandeurs", tags=["Situation du réseau"])
+def grandeurs_reseau(
+    instant: Instant,
+    fictifs: OuvragesQuery = None,
+    pertes: OuvragesQuery = None,
+    consignations: ConsignationsQuery = None,
+    restitues: OuvragesQuery = None,
+):
+    """Transit, courant, charge des lignes ; tension, consommation, production et équipement des postes.
+    Flux calculés pour la situation (simulation comprise) : sert aux modes d'affichage de la carte."""
+    with engine.connect() as conn:
+        f, p, c = _simulation(conn, fictifs, pertes, consignations, restitues)
+        topo = visualisation.topologie(conn)
+        if not visualisation.couverture(conn, instant)["couvert"]:
+            raise HTTPException(409, "Date hors couverture des disponibilités : état du réseau inconnu.")
+        reels = visualisation.etats_observes(conn, topo, instant)
+        hors = visualisation.ouvrages_hors(reels) | frozenset(f) | frozenset(x.id for x in c if x.active(instant)) | frozenset(p)
+        return grandeurs.calculer(topo, instant, hors, secours.charger_donnees(conn, topo, instant), secours.lire_config())
 
 
 # =============================================================== constats de réunion

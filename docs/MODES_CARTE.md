@@ -1,0 +1,50 @@
+# Modes d'affichage de la carte
+
+La carte s'ouvre toujours sur **l'état du réseau** : consignations, pannes, lignes critiques et postes menacés
+(N-1). Le cadre « Afficher sur la carte », au-dessus des cartes, propose d'autres lectures. Il s'applique aux
+deux cartes d'une comparaison. « Revenir à l'état du réseau » remet la vue de base.
+
+## Lignes
+
+| Mode | Ce qui est montré |
+|---|---|
+| État (par défaut) | consignations, pannes, lignes critiques N-1 |
+| Charge | puissance transitée / capacité de la saison, en % ; orange au-delà de 80 %, rouge au-delà de 100 % |
+| Transit calculé | puissance active transitée, en MW |
+| Courant | intensité, en A (la fenêtre de la ligne donne aussi l'intensité admissible) |
+| Aérien / souterrain | type de pose de la ligne |
+| Transit mesuré | épaisseur selon le transit relevé (historique 2025 seulement) |
+
+Pour la charge, le transit et le courant, la couleur va du bleu clair au bleu foncé et l'épaisseur augmente avec
+la valeur : on ne dépend pas de la couleur seule. **Une ligne hors service garde toujours son dessin d'état**
+(bleu tireté pour une consignation, rouge pour une panne…) : les consignations restent visibles dans tous les modes.
+
+## Postes
+
+| Mode | Ce qui est montré |
+|---|---|
+| État (par défaut) | alimenté, menacé (N-1), sans alimentation |
+| Tension | tension calculée : bleu en dessous de 90 kV, gris autour, rouge au-dessus |
+| Consommation | disque dont la surface suit la consommation (MW) |
+| Production | disque dont la surface suit la production injectée (MW) |
+
+**Filtre** : « Ne montrer que les postes producteurs / à plusieurs jeux de barres / à 3 transformateurs ou plus ».
+Les cases se cumulent ; les postes non retenus sont estompés.
+
+Un clic sur une ligne ou un poste affiche ses valeurs : MW, A, % de charge, pose et longueur ; tension, production,
+transformateurs et jeux de barres.
+
+## D'où viennent les valeurs
+
+Elles sont **calculées** par l'écoulement de charge (route `GET /grandeurs`, module `backend/grandeurs.py`), pas
+mesurées :
+
+- consommation de la semaine ;
+- production répartie sur les sites publics de l'île ;
+- caractéristiques des lignes de `config/secours.json`, ou des valeurs par défaut.
+
+La simulation affichée est prise en compte (consignations fictives, pertes, plan appliqué). Sous la légende, une
+ligne résume la production, la consommation, les pertes, la plage de tension et la charge maximale.
+
+L'architecture interne des postes (transformateurs, jeux de barres) est générée par hypothèse : le filtre
+correspondant suit cette hypothèse.

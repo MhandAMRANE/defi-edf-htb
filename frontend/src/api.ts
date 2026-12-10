@@ -371,3 +371,20 @@ export function duree(h: number): string {
   const heures = Math.floor(total / 60), minutes = total % 60;
   return heures === 0 ? `${minutes} min` : minutes ? `${heures} h ${String(minutes).padStart(2, "0")}` : `${heures} h`;
 }
+
+// ---------- Grandeurs électriques calculées (modes d'affichage de la carte) ----------
+export type GrandeurLigne = {
+  en_service: boolean; p_mw: number | null; s_mva: number | null; charge_pct: number | null;
+  courant_a: number | null; courant_max_a: number; s_max_mva: number; type_pose: string; longueur_km: number;
+};
+export type GrandeurPoste = {
+  u_kv: number | null; u_pu: number | null; conso_mw: number | null; production_mw: number;
+  producteur: boolean; noms_production: string[]; transformateurs: number; puissance_transfo_mva: number;
+  jeux_de_barres: number; couplage: boolean;
+};
+export type Grandeurs = {
+  saison: string; semaine: number; converge: boolean;
+  lignes: Record<string, GrandeurLigne>; postes: Record<string, GrandeurPoste>;
+  resume: { production_mw: number; conso_mw: number; pertes_mw: number; tension_min_kv: number | null; tension_max_kv: number | null; charge_max_pct: number | null };
+  avertissements: string[]; source: string;
+};
