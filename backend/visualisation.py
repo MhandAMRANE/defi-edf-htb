@@ -8,7 +8,9 @@ Ce module fait le lien entre la base de données et le moteur d'analyse (backend
 """
 
 import math
+from dataclasses import dataclass
 from datetime import datetime, timedelta
+from threading import RLock
 
 from sqlalchemy import text
 
@@ -17,61 +19,116 @@ from backend.modele import CONSIGNABLES, Topologie
 
 _topologie: Topologie | None = None
 _contraintes: dict[str, list[str]] | None = None
+_verrou = RLock()
 
 
 # ============================================================================ chargement (une seule fois)
 def topologie(conn) -> Topologie:
     global _topologie
     params = modele.lire_parametres()
-    if _topologie is None or _topologie.params != params:
-        invalider()
-        _topologie = modele.charger(conn, params)
-    return _topologie
+    with _verrou:
+        if _topologie is None or _topologie.params != params:
+            invalider()
+            _topologie = modele.charger(conn, params)
+        return _topologie
 
 
 def invalider():
     """À appeler après un import de données ou un changement de paramètres."""
     global _topologie, _contraintes
-    _topologie, _contraintes = None, None
+    with _verrou:
+        _topologie, _contraintes = None, None
 
 
 def contraintes(conn) -> dict[str, list[str]]:
     """Textes de contraintes associés à la consignation de chaque ligne (feuille EDF contraintes_texte)."""
     global _contraintes
-    if _contraintes is None:
-        _contraintes = {}
-        for r in conn.execute(
-            text("""SELECT l.nom, c.numero, c.texte FROM contraintes c
-                                      JOIN lignes l ON l.id = c.ligne_id ORDER BY l.nom, c.numero""")
-        ):
-            _contraintes.setdefault(r.nom, []).append(r.texte)
-    return _contraintes
+    with _verrou:
+        if _contraintes is None:
+            valeurs = {}
+            for r in conn.execute(
+                text("""SELECT l.nom, c.numero, c.texte FROM contraintes c
+                                          JOIN lignes l ON l.id = c.ligne_id ORDER BY l.nom, c.numero""")
+            ):
+                valeurs.setdefault(r.nom, []).append(r.texte)
+            _contraintes = valeurs
+        return _contraintes
 
 
 def lire_ids(topo: Topologie, texte: str | None) -> list[str]:
     """'L:Poste10-Poste24,JDB:Poste10:1' -> liste d'ouvrages, en vérifiant qu'ils existent et sont consignables."""
     ids = [i.strip() for i in (texte or "").split(",") if i.strip()]
-    for i in ids:
-        o = topo.ouvrages.get(i)
-        if o is None or o.type not in CONSIGNABLES:
-            raise ValueError(f"Ouvrage inconnu ou non consignable : {i}")
-    return ids
+    return list(dict.fromkeys(resoudre_id(topo, i) for i in ids))
+
+
+def resoudre_id(topo: Topologie, identifiant: str) -> str:
+    i = topo.aliases.get(identifiant, identifiant)
+    o = topo.ouvrages.get(i)
+    if o is None or o.type not in CONSIGNABLES:
+        raise ValueError(f"Ouvrage inconnu ou non consignable : {identifiant}")
+    return i
+
+
+@dataclass(frozen=True)
+class Consignation:
+    id: str
+    debut: datetime | None = None
+    fin: datetime | None = None
+    motif: str = "Consignation fictive"
+
+    def active(self, instant: datetime) -> bool:
+        return (self.debut is None or self.debut <= instant) and (
+            self.fin is None or instant < self.fin
+        )
+
+
+def actif(periode: dict, instant: datetime) -> bool:
+    debut, fin = periode.get("debut"), periode.get("fin")
+    return (not debut or datetime.fromisoformat(str(debut)) <= instant) and (
+        not fin or instant < datetime.fromisoformat(str(fin))
+    )
 
 
 # ============================================================================ données de la base
-def indisponibilites_reelles(conn, instant: datetime) -> dict[str, dict]:
+def etats_observes(conn, topo: Topologie, instant: datetime) -> dict[str, dict]:
     """Les lignes consignées à cet instant d'après l'historique ou le prévisionnel."""
     lignes = conn.execute(
-        text(
-            "SELECT nom, etat, source, motif, fin FROM etat_reseau(:t) WHERE etat NOT IN ('en_service', 'inconnu', 'degrade')"
-        ),
+        text("SELECT nom, etat, source, motif, fin FROM etat_reseau(:t)"),
         {"t": instant},
     )
-    return {
-        f"L:{r.nom}": {"origine": r.source, "motif": r.motif, "fin": r.fin}
+    etats = {
+        f"L:{r.nom}": {
+            "etat": r.etat,
+            "origine": r.source,
+            "motif": r.motif,
+            "fin": r.fin,
+        }
         for r in lignes
-        if r.etat not in ("en_service", "inconnu", "degrade")
     }
+    etats.update(etats_equipements(topo, instant))
+    return etats
+
+
+def etats_equipements(topo: Topologie, instant: datetime) -> dict:
+    return {
+        topo.aliases[str(e["id"])]: {**periode, "origine": "configuration"}
+        for e in topo.params.get("configuration", {}).get("equipements", [])
+        for periode in e.get("periodes", [])
+        if actif(periode, instant)
+    }
+
+
+def ouvrages_hors(etats: dict) -> frozenset:
+    return frozenset(
+        i
+        for i, e in etats.items()
+        if e["etat"]
+        not in (
+            "en_service",
+            "inconnu",
+            "degrade",
+        )
+    )
 
 
 def couverture(conn, instant: datetime) -> dict:
@@ -125,7 +182,8 @@ def etat_ouvrage(i: str, reels: dict, fictifs: list[str], pertes: list[str]) -> 
     if i in fictifs:
         return "consigne_fictif"
     if i in reels:
-        return "consigne"
+        etat = reels[i]["etat"]
+        return "consigne" if etat == "travaux" else etat
     return "en_service"
 
 
@@ -165,10 +223,6 @@ def avertissements(topo: Topologie, donnees: dict) -> list[str]:
         textes.append(
             "Sources non renseignées : connectivité à une référence stable du réseau complet ; alimentation électrique non démontrée."
         )
-    if topo.params.get("configuration", {}).get("equipements"):
-        textes.append(
-            "Les équipements du référentiel existant ne décrivent pas les jeux de barres du modèle généré ; leurs états restent disponibles dans la simulation détaillée historique."
-        )
     if not donnees["couvert"]:
         textes.append(donnees["libelle"])
     return textes + donnees.get("hypotheses", [])
@@ -179,10 +233,7 @@ def annotation_ligne(topo: Topologie, nom: str, instant: datetime) -> dict | Non
     for a in topo.params.get("configuration", {}).get("annotations", []):
         if str(a.get("ligne_id")) != str(ligne.id_db):
             continue
-        debut, fin = a.get("debut"), a.get("fin")
-        if (not debut or datetime.fromisoformat(str(debut)) <= instant) and (
-            not fin or instant < datetime.fromisoformat(str(fin))
-        ):
+        if actif(a, instant):
             return a
     return None
 
@@ -193,19 +244,39 @@ def total_connu(details: list[dict], cle: str) -> float | None:
 
 
 # ============================================================================ la situation complète
-def situation(conn, instant: datetime, fictifs: list[str], pertes: list[str]) -> dict:
+def situation(
+    conn,
+    instant: datetime,
+    fictifs: list[str],
+    pertes: list[str],
+    consignations: tuple[Consignation, ...] = (),
+) -> dict:
     topo = topologie(conn)
-    donnees = couverture(conn, instant)
-    reels = indisponibilites_reelles(conn, instant)
-    hors = frozenset(reels) | frozenset(fictifs) | frozenset(pertes)
+    return construire_situation(
+        topo,
+        instant,
+        fictifs,
+        pertes,
+        couverture(conn, instant),
+        etats_observes(conn, topo, instant),
+        transits(conn, instant),
+        contraintes(conn),
+        consignations,
+    )
+
+
+def construire_situation(
+    topo, instant, fictifs, pertes, donnees, reels, flux, textes, consignations=()
+) -> dict:
+    actives = {c.id: c for c in consignations if c.active(instant)}
+    fictifs = list(dict.fromkeys([*fictifs, *actives]))
+    hors = ouvrages_hors(reels) | frozenset(fictifs) | frozenset(pertes)
     alimentes = (
         moteur.postes_alimentes(topo, hors) if donnees["couvert"] else frozenset()
     )
     nouveaux = moteur.risques_nouveaux(topo, hors) if donnees["couvert"] else {}
     structurels = moteur.risques_structurels(topo) if donnees["couvert"] else {}
     semaine, saison = moteur.semaine_et_saison(instant, topo.params)
-    flux = transits(conn, instant)
-    textes = contraintes(conn)
     reprise = lambda p: moteur.reprise_poste(topo, p, semaine, saison)
 
     # ---- ouvrages indisponibles (réels, fictifs, pertes simulées)
@@ -213,6 +284,7 @@ def situation(conn, instant: datetime, fictifs: list[str], pertes: list[str]) ->
     for i in sorted(hors):
         o = topo.ouvrages[i]
         r = reels.get(i, {})
+        simulation = actives.get(i)
         indisponibles.append(
             {
                 "id": i,
@@ -221,9 +293,11 @@ def situation(conn, instant: datetime, fictifs: list[str], pertes: list[str]) ->
                 "poste": o.poste,
                 "ligne": o.ligne,
                 "etat": etat_ouvrage(i, reels, fictifs, pertes),
-                "origine": r.get("origine", "simulation"),
-                "motif": r.get("motif"),
-                "fin": r.get("fin"),
+                "origine": "simulation"
+                if i in fictifs or i in pertes
+                else r.get("origine"),
+                "motif": simulation.motif if simulation else r.get("motif"),
+                "fin": simulation.fin if simulation else r.get("fin"),
                 "contraintes": textes.get(o.ligne, []) if o.type == "ligne" else [],
             }
         )
@@ -232,15 +306,16 @@ def situation(conn, instant: datetime, fictifs: list[str], pertes: list[str]) ->
     menaces_par_ouvrage = {o: sorted(p) for o, p in nouveaux.items()}
     lignes = []
     for l in topo.lignes.values():
-        etat = etat_ouvrage(l.ouvrage, reels, fictifs, pertes)
-        cause = cause_ouverture(topo, l.nom, hors) if etat == "en_service" else None
-        if cause:
-            etat = "ouverte"
         annotation = annotation_ligne(topo, l.nom, instant)
-        if etat == "en_service" and annotation and annotation.get("degrade"):
-            etat = "degrade"
-        if not donnees["couvert"]:
-            etat, cause = "inconnu", None
+        etat, cause = etat_ligne(
+            topo, l.nom, reels, fictifs, pertes, hors, annotation, donnees["couvert"]
+        )
+        contr = (
+            textes.get(l.nom, [])
+            if etat not in ("en_service", "inconnu", "degrade")
+            else []
+        )
+        consigne = actives.get(l.ouvrage)
         lignes.append(
             {
                 "id": l.id_db,
@@ -254,6 +329,10 @@ def situation(conn, instant: datetime, fictifs: list[str], pertes: list[str]) ->
                 if etat in ("en_service", "degrade")
                 else None,
                 "annotation": annotation.get("texte") if annotation else None,
+                "motif": consigne.motif
+                if consigne
+                else reels.get(l.ouvrage, {}).get("motif"),
+                "contraintes": contr,
                 "critique": l.ouvrage in nouveaux,
                 "postes_menaces": menaces_par_ouvrage.get(l.ouvrage, []),
                 "fragile_par_construction": l.ouvrage in structurels,
@@ -273,6 +352,7 @@ def situation(conn, instant: datetime, fictifs: list[str], pertes: list[str]) ->
         )
         postes.append(
             {
+                "id": p.id_db,
                 "nom": p.nom,
                 "lat": p.lat,
                 "lon": p.lon,
@@ -356,6 +436,26 @@ def situation(conn, instant: datetime, fictifs: list[str], pertes: list[str]) ->
         "message": resume,
         "indisponibles": indisponibles,
         "lignes": lignes,
+        "contraintes_actives": [
+            {
+                "ligne": l["nom"],
+                "etat": l["etat"],
+                "ouverte_par": l["ouverte_par"],
+                "textes": l["contraintes"],
+            }
+            for l in lignes
+            if l["contraintes"]
+        ],
+        "equipements": [
+            {
+                **vars(o),
+                "etat": etat_ouvrage(i, reels, fictifs, pertes)
+                if donnees["couvert"]
+                else "inconnu",
+            }
+            for i, o in topo.ouvrages.items()
+            if o.type != "ligne"
+        ],
         "postes": postes,
         "coupes": coupes,
         "risques": risques,
@@ -421,22 +521,52 @@ def message(
 
 # ============================================================================ détails (panneau du bas)
 def detail_poste(
-    conn, nom: str, instant: datetime, fictifs: list[str], pertes: list[str]
+    conn,
+    nom: str,
+    instant: datetime,
+    fictifs: list[str],
+    pertes: list[str],
+    consignations: tuple[Consignation, ...] = (),
 ) -> dict:
     topo = topologie(conn)
+    return detail_poste_etat(
+        topo,
+        nom,
+        instant,
+        fictifs,
+        pertes,
+        couverture(conn, instant),
+        etats_observes(conn, topo, instant),
+        consignations,
+    )
+
+
+def detail_poste_etat(
+    topo, nom, instant, fictifs, pertes, donnees, reels, consignations=()
+) -> dict:
     if nom not in topo.postes:
         raise KeyError(nom)
     p = topo.postes[nom]
-    donnees = couverture(conn, instant)
     couvert = donnees["couvert"]
-    reels = indisponibilites_reelles(conn, instant)
-    hors = frozenset(reels) | frozenset(fictifs) | frozenset(pertes)
-    sous_tension = moteur.jdb_sous_tension(topo, moteur.graphe(topo, hors))
+    fictifs = [*fictifs, *(c.id for c in consignations if c.active(instant))]
+    hors = ouvrages_hors(reels) | frozenset(fictifs) | frozenset(pertes)
+    sous_tension = (
+        moteur.jdb_sous_tension(topo, moteur.graphe(topo, hors)) if couvert else set()
+    )
     semaine, saison = moteur.semaine_et_saison(instant, topo.params)
     etat = lambda i: etat_ouvrage(i, reels, fictifs, pertes) if couvert else "inconnu"
     situ_lignes = {
-        l["nom"]: l["etat"] if couvert else "inconnu"
-        for l in situation_lignes(topo, reels, fictifs, pertes, hors, instant)
+        l: etat_ligne(
+            topo,
+            l,
+            reels,
+            fictifs,
+            pertes,
+            hors,
+            annotation_ligne(topo, l, instant),
+            couvert,
+        )[0]
+        for l in p.lignes
     }
 
     schema = {
@@ -516,21 +646,26 @@ def detail_poste(
     }
 
 
-def situation_lignes(topo, reels, fictifs, pertes, hors, instant=None) -> list[dict]:
-    res = []
-    for l in topo.lignes.values():
-        etat = etat_ouvrage(l.ouvrage, reels, fictifs, pertes)
-        if etat == "en_service" and cause_ouverture(topo, l.nom, hors):
-            etat = "ouverte"
-        annotation = annotation_ligne(topo, l.nom, instant) if instant else None
-        if etat == "en_service" and annotation and annotation.get("degrade"):
-            etat = "degrade"
-        res.append({"nom": l.nom, "etat": etat})
-    return res
+def etat_ligne(topo, nom, reels, fictifs, pertes, hors, annotation, couvert) -> tuple:
+    if not couvert:
+        return "inconnu", None
+    etat = etat_ouvrage(topo.lignes[nom].ouvrage, reels, fictifs, pertes)
+    if etat in ("en_service", "degrade"):
+        cause = cause_ouverture(topo, nom, hors)
+        if cause:
+            return "ouverte", cause
+        if annotation and annotation.get("degrade"):
+            return "degrade", None
+    return etat, None
 
 
 def detail_ligne(
-    conn, nom: str, instant: datetime, fictifs: list[str], pertes: list[str]
+    conn,
+    nom: str,
+    instant: datetime,
+    fictifs: list[str],
+    pertes: list[str],
+    consignations: tuple[Consignation, ...] = (),
 ) -> dict:
     topo = topologie(conn)
     if nom not in topo.lignes:
@@ -538,23 +673,23 @@ def detail_ligne(
     l = topo.lignes[nom]
     donnees = couverture(conn, instant)
     couvert = donnees["couvert"]
-    reels = indisponibilites_reelles(conn, instant)
-    hors = frozenset(reels) | frozenset(fictifs) | frozenset(pertes)
-    etat = next(
-        x["etat"]
-        for x in situation_lignes(topo, reels, fictifs, pertes, hors)
-        if x["nom"] == nom
+    reels = etats_observes(conn, topo, instant)
+    actives = {c.id: c for c in consignations if c.active(instant)}
+    fictifs = [*fictifs, *actives]
+    hors = ouvrages_hors(reels) | frozenset(fictifs) | frozenset(pertes)
+    annotation = annotation_ligne(topo, nom, instant)
+    etat, cause = etat_ligne(
+        topo, nom, reels, fictifs, pertes, hors, annotation, couvert
     )
     semaine, saison = moteur.semaine_et_saison(instant, topo.params)
 
     # Conséquence si la ligne tombait (ou, si elle est déjà hors service, ce qu'elle coupe déjà)
     if not couvert:
         perdus = frozenset()
-    elif (
-        l.ouvrage in hors
-    ):  # déjà hors service : les postes qu'elle coupe en ce moment (qu'elle seule réalimenterait)
+    elif l.ouvrage in hors or cause:
+        # Postes qui seraient réalimentés par le seul rétablissement de l'ouvrage ouvert.
         perdus = moteur.postes_alimentes(
-            topo, hors - {l.ouvrage}
+            topo, hors - {cause or l.ouvrage}
         ) - moteur.postes_alimentes(topo, hors)
     else:
         perdus = moteur.analyse_n1(topo, hors).get(l.ouvrage, frozenset())
@@ -563,11 +698,6 @@ def detail_ligne(
         if couvert
         else frozenset()
     )
-    annotation = annotation_ligne(topo, nom, instant)
-    if etat == "en_service" and annotation and annotation.get("degrade"):
-        etat = "degrade"
-    if not couvert:
-        etat = "inconnu"
 
     debut, fin = instant - timedelta(hours=72), instant + timedelta(hours=72)
     courbe = [
@@ -587,6 +717,12 @@ def detail_ligne(
             {"id": l.id_db},
         )
     ]
+    periodes.extend(
+        {"debut": c.debut, "fin": c.fin, "source": "simulation", "motif": c.motif}
+        for c in consignations
+        if c.id == l.ouvrage and c.debut is not None
+    )
+    periodes.sort(key=lambda p: p["debut"])
     precedente = next(
         (p for p in reversed(periodes) if p["fin"] and p["fin"] <= instant), None
     )
@@ -608,7 +744,7 @@ def detail_ligne(
         "arrivee": l.arrivee,
         "etat": etat,
         "annotation": annotation.get("texte") if annotation else None,
-        "ouverte_par": cause_ouverture(topo, nom, hors) if couvert else None,
+        "ouverte_par": cause,
         "longueur_km": longueur_km(topo, nom),
         "transit_mw": transits(conn, instant).get(nom)
         if etat in ("en_service", "degrade")
@@ -631,40 +767,59 @@ def detail_ligne(
 
 
 # ============================================================================ frise des risques
-def frise(
-    conn, debut: datetime, fin: datetime, fictifs: list[str], pertes: list[str]
-) -> list[dict]:
-    """Le niveau de risque du réseau tout au long d'une période, par segments où la configuration ne change pas.
-    Sert à colorer la barre du temps : on voit d'un coup d'œil les périodes où les travaux fragilisent le réseau."""
-    topo = topologie(conn)
+def instants_de_changement(conn, topo, debut, fin, consignations=()):
     periodes = [
-        (r.nom, r.debut, r.fin)
+        (r.debut, r.fin)
         for r in conn.execute(
             text("""
-        SELECT l.nom, e.debut, e.fin FROM etats_lignes e JOIN lignes l ON l.id = e.ligne_id
-        WHERE e.etat NOT IN ('en_service', 'inconnu', 'degrade') AND e.debut < :f AND coalesce(e.fin, :f) > :d"""),
+            SELECT debut, fin FROM etats_lignes
+            WHERE etat NOT IN ('en_service', 'inconnu', 'degrade')
+              AND debut < :f AND coalesce(fin, :f) > :d
+            """),
             {"d": debut, "f": fin},
         )
     ]
-    bornes = [
-        t
+    periodes.extend(
+        (r.debut, r.fin)
         for r in conn.execute(
             text("SELECT debut, fin FROM couvertures WHERE debut < :f AND fin > :d"),
             {"d": debut, "f": fin},
         )
-        for t in (r.debut, r.fin)
-        if debut < t < fin
-    ]
-    instants = sorted(
-        {debut}
-        | set(bornes)
-        | {t for _, d, f in periodes for t in (d, f) if t and debut < t < fin}
     )
+    periodes.extend(
+        tuple(
+            datetime.fromisoformat(p[cle]) if p.get(cle) else None
+            for cle in ("debut", "fin")
+        )
+        for e in topo.params.get("configuration", {}).get("equipements", [])
+        for p in e.get("periodes", [])
+    )
+    periodes.extend((c.debut, c.fin) for c in consignations)
+    return sorted(
+        {debut} | {t for d, f in periodes for t in (d, f) if t and debut < t < fin}
+    )
+
+
+def frise(
+    conn,
+    debut: datetime,
+    fin: datetime,
+    fictifs: list[str],
+    pertes: list[str],
+    consignations: tuple[Consignation, ...] = (),
+) -> list[dict]:
+    """Niveau de risque par segment temporel, avec les bornes des simulations datées."""
+    topo = topologie(conn)
+    instants = instants_de_changement(conn, topo, debut, fin, consignations)
     simules = frozenset(fictifs) | frozenset(pertes)
     segments = []
     for k, t in enumerate(instants):
         couvert = couverture(conn, t)["couvert"]
-        hors = frozenset(indisponibilites_reelles(conn, t)) | simules
+        hors = (
+            ouvrages_hors(etats_observes(conn, topo, t))
+            | simules
+            | {c.id for c in consignations if c.active(t)}
+        )
         alim = moteur.postes_alimentes(topo, hors) if couvert else frozenset()
         nouveaux = moteur.risques_nouveaux(topo, hors) if couvert else {}
         menaces = (set().union(*nouveaux.values()) if nouveaux else set()) & alim

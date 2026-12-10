@@ -12,7 +12,7 @@ import json
 from datetime import datetime, timedelta
 
 import pandas as pd
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import (
     RedirectResponse,
@@ -21,11 +21,12 @@ from fastapi.responses import (
     FileResponse,
     HTMLResponse,
 )
-from pydantic import BaseModel, Field, model_validator, AfterValidator
+from pydantic import BaseModel, Field, TypeAdapter, model_validator, AfterValidator
 from sqlalchemy import text
 
-from backend import analyse, stats, travaux, situation, rapports, visualisation, rapport
+from backend import analyse, stats, travaux, situation, visualisation, rapport
 from backend.modele import CONSIGNABLES
+from commun.configuration import configuration
 from commun.db import get_engine
 
 
@@ -251,6 +252,7 @@ def periode():
     par_source = {l["source"]: {"debut": l["debut"], "fin": l["fin"]} for l in lignes}
     return {
         **par_source,
+        "jeu_fictif": bool(configuration().get("jeu_fictif")),
         "debut": min((l["debut"] for l in lignes), default=None),
         "fin": max((l["fin"] for l in lignes), default=None),
     }
@@ -439,8 +441,18 @@ def simulation(s: Scenario):
 
 @app.post("/export/rapport", tags=["Export"])
 def export_rapport(s: Scenario, format: Literal["html", "svg"] = "html"):
-    donnees = calcul_scenario(s)
-    contenu = rapports.schema(donnees) if format == "svg" else rapports.rapport(donnees)
+    with engine.connect() as conn:
+        try:
+            _, c = situation.parametres_scenario(
+                conn,
+                [x.model_dump(mode="json", exclude_none=True) for x in s.consignations],
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        visuel, details = donnees_rapport(conn, s.instant, [], [], c, format == "html")
+    contenu = (
+        rapport.carte(visuel) if format == "svg" else rapport.en_html(visuel, details)
+    )
     nom = f"reseau_{s.instant:%Y%m%d_%H%M}.{format}"
     return Response(
         contenu,
@@ -451,11 +463,13 @@ def export_rapport(s: Scenario, format: Literal["html", "svg"] = "html"):
 
 @app.get("/postes/{poste_id}/schema", tags=["Carte"])
 def sous_schema(poste_id: int, instant: Instant):
-    s = calcul_scenario(Scenario(instant=instant))
-    poste = next((p for p in s["postes"] if p["id"] == poste_id), None)
-    if poste is None:
-        raise HTTPException(404, "Poste introuvable")
-    return Response(rapports.schema(s, poste["nom"]), media_type="image/svg+xml")
+    with engine.connect() as conn:
+        topo = visualisation.topologie(conn)
+        poste = next((p for p in topo.postes.values() if p.id_db == poste_id), None)
+        if poste is None:
+            raise HTTPException(404, "Poste introuvable")
+        detail = visualisation.detail_poste(conn, poste.nom, instant, [], [])
+    return Response(rapport.schema_poste(detail), media_type="image/svg+xml")
 
 
 @app.get("/sante", tags=["Application"])
@@ -469,68 +483,136 @@ def sante():
 # Une situation = l'état connu à une date (historique ou prévisionnel)
 #               + des consignations fictives (fictifs) + des pertes simulées (pertes).
 # fictifs et pertes : identifiants d'ouvrages séparés par des virgules, ex. "L:Poste10-Poste24,JDB:Poste20:1".
-def _simulation(
-    conn, fictifs: str | None, pertes: str | None
-) -> tuple[list[str], list[str]]:
+class ConsignationDatee(BaseModel):
+    id: str = Field(min_length=1, max_length=100)
+    debut: Instant
+    fin: Instant
+    motif: str = Field(default="Consignation fictive", max_length=1000)
+
+    @model_validator(mode="after")
+    def intervalle(self):
+        if self.fin <= self.debut:
+            raise ValueError("La fin doit être après le début")
+        return self
+
+
+ListeConsignations = TypeAdapter(
+    Annotated[list[ConsignationDatee], Field(max_length=100)]
+)
+OuvragesQuery = Annotated[str | None, Query(max_length=6000)]
+ConsignationsQuery = Annotated[str | None, Query(max_length=12000)]
+
+
+def _simulation(conn, fictifs, pertes, consignations):
     try:
         topo = visualisation.topologie(conn)
-        return visualisation.lire_ids(topo, fictifs), visualisation.lire_ids(
-            topo, pertes
+        f = visualisation.lire_ids(topo, fictifs)
+        p = visualisation.lire_ids(topo, pertes)
+        dates = ListeConsignations.validate_json(consignations) if consignations else []
+        c = tuple(
+            visualisation.Consignation(
+                visualisation.resoudre_id(topo, x.id), x.debut, x.fin, x.motif
+            )
+            for x in dates
         )
-    except ValueError as e:
-        raise HTTPException(400, str(e))
+        return f, p, c
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+def donnees_rapport(conn, instant, fictifs, pertes, consignations, avec_details=True):
+    topo = visualisation.topologie(conn)
+    couverture = visualisation.couverture(conn, instant)
+    etats = visualisation.etats_observes(conn, topo, instant)
+    situ = visualisation.construire_situation(
+        topo,
+        instant,
+        fictifs,
+        pertes,
+        couverture,
+        etats,
+        visualisation.transits(conn, instant),
+        visualisation.contraintes(conn),
+        consignations,
+    )
+    details = (
+        [
+            visualisation.detail_poste_etat(
+                topo, nom, instant, fictifs, pertes, couverture, etats, consignations
+            )
+            for nom in rapport.postes_concernes(situ)
+        ]
+        if avec_details
+        else []
+    )
+    return situ, details
 
 
 @app.get("/visualisation", tags=["Situation du réseau"])
 def situation_reseau(
-    instant: Instant, fictifs: str | None = None, pertes: str | None = None
+    instant: Instant,
+    fictifs: OuvragesQuery = None,
+    pertes: OuvragesQuery = None,
+    consignations: ConsignationsQuery = None,
 ):
     """Tout ce qu'il faut pour afficher le réseau à un instant : état de chaque ligne et de chaque poste,
     ouvrages indisponibles (avec leurs contraintes), risques N-1, capacités de secours, indicateurs et résumé.
     Exemple : /visualisation?instant=2027-05-10T10:00&fictifs=L:Poste10-Poste24"""
     with engine.connect() as conn:
-        f, p = _simulation(conn, fictifs, pertes)
-        return visualisation.situation(conn, instant, f, p)
+        f, p, c = _simulation(conn, fictifs, pertes, consignations)
+        return visualisation.situation(conn, instant, f, p, c)
 
 
 @app.get("/detail/poste", tags=["Situation du réseau"])
 def detail_poste(
-    nom: str, instant: Instant, fictifs: str | None = None, pertes: str | None = None
+    nom: str,
+    instant: Instant,
+    fictifs: OuvragesQuery = None,
+    pertes: OuvragesQuery = None,
+    consignations: ConsignationsQuery = None,
 ):
     """Le détail d'un poste : schéma interne (jeux de barres, disjoncteurs, transformateurs), chemins
     d'alimentation, consommation de l'année et limites de reprise, ouvrages dont la perte le couperait."""
     with engine.connect() as conn:
-        f, p = _simulation(conn, fictifs, pertes)
+        f, p, c = _simulation(conn, fictifs, pertes, consignations)
         try:
-            return visualisation.detail_poste(conn, nom, instant, f, p)
+            return visualisation.detail_poste(conn, nom, instant, f, p, c)
         except KeyError:
             raise HTTPException(404, f"Poste {nom} introuvable")
 
 
 @app.get("/detail/ligne", tags=["Situation du réseau"])
 def detail_ligne(
-    nom: str, instant: Instant, fictifs: str | None = None, pertes: str | None = None
+    nom: str,
+    instant: Instant,
+    fictifs: OuvragesQuery = None,
+    pertes: OuvragesQuery = None,
+    consignations: ConsignationsQuery = None,
 ):
     """Le détail d'une ligne : état, transit (historique), contraintes, consignations précédente / en cours /
     suivante, et les postes qui seraient coupés si elle tombait."""
     with engine.connect() as conn:
-        f, p = _simulation(conn, fictifs, pertes)
+        f, p, c = _simulation(conn, fictifs, pertes, consignations)
         try:
-            return visualisation.detail_ligne(conn, nom, instant, f, p)
+            return visualisation.detail_ligne(conn, nom, instant, f, p, c)
         except KeyError:
             raise HTTPException(404, f"Ligne {nom} introuvable")
 
 
 @app.get("/frise", tags=["Situation du réseau"])
 def frise(
-    debut: Instant, fin: Instant, fictifs: str | None = None, pertes: str | None = None
+    debut: Instant,
+    fin: Instant,
+    fictifs: OuvragesQuery = None,
+    pertes: OuvragesQuery = None,
+    consignations: ConsignationsQuery = None,
 ):
     """Le niveau de risque (vert / orange / rouge) sur une période, par segments : colore la barre du temps."""
     if fin <= debut:
         raise HTTPException(400, "La fin doit être après le début")
     with engine.connect() as conn:
-        f, p = _simulation(conn, fictifs, pertes)
-        return visualisation.frise(conn, debut, fin, f, p)
+        f, p, c = _simulation(conn, fictifs, pertes, consignations)
+        return visualisation.frise(conn, debut, fin, f, p, c)
 
 
 @app.get("/ouvrages", tags=["Situation du réseau"])
@@ -552,40 +634,42 @@ def parametres():
 @app.get("/rapport", tags=["Export"])
 def rapport_situation(
     instant: Instant,
-    fictifs: str | None = None,
-    pertes: str | None = None,
+    fictifs: OuvragesQuery = None,
+    pertes: OuvragesQuery = None,
+    consignations: ConsignationsQuery = None,
     format: str = "html",
 ):
     """Rapport complet d'une situation : carte, état, alertes et leur description.
     format = html (imprimable en PDF depuis le navigateur) ou docx (Word)."""
     with engine.connect() as conn:
-        f, p = _simulation(conn, fictifs, pertes)
-        situ = visualisation.situation(conn, instant, f, p)
+        f, p, c = _simulation(conn, fictifs, pertes, consignations)
+        situ, details = donnees_rapport(conn, instant, f, p, c)
     nom = f"rapport_reseau_{instant:%Y%m%d_%H%M}"
     if format == "docx":
         return Response(
-            rapport.en_word(situ),
+            rapport.en_word(situ, details),
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             headers={"Content-Disposition": f'attachment; filename="{nom}.docx"'},
         )
     if format == "html":
-        return HTMLResponse(rapport.en_html(situ))
+        return HTMLResponse(rapport.en_html(situ, details))
     raise HTTPException(400, "format doit valoir html ou docx")
 
 
 @app.get("/export/carte", tags=["Export"])
 def export_carte(
     instant: Instant,
-    fictifs: str | None = None,
-    pertes: str | None = None,
+    fictifs: OuvragesQuery = None,
+    pertes: OuvragesQuery = None,
+    consignations: ConsignationsQuery = None,
     format: str = "svg",
 ):
     """La carte du réseau dans l'état de la situation, en image vectorielle (svg) ou matricielle (png)."""
     if format not in ("svg", "png"):
         raise HTTPException(400, "format doit valoir svg ou png")
     with engine.connect() as conn:
-        f, p = _simulation(conn, fictifs, pertes)
-        situ = visualisation.situation(conn, instant, f, p)
+        f, p, c = _simulation(conn, fictifs, pertes, consignations)
+        situ = visualisation.situation(conn, instant, f, p, c)
     return Response(
         rapport.carte(situ, format),
         media_type="image/svg+xml" if format == "svg" else "image/png",

@@ -1,4 +1,5 @@
 {
+  "jeu_fictif": true,
   "sources": ["Poste01"],
   "mois_ete": [5,6,7,8,9,10],
   "equipements": [
@@ -7,5 +8,11 @@
     {"id":"DJL01","nom":"DJ ligne fictif A","type":"disjoncteur_ligne","poste":"Poste01","ligne_id":1},
     {"id":"JB02","nom":"Jeu de barres fictif 90 kV","type":"jeu_barres","poste":"Poste02"}
   ],
-  "annotations": [{"ligne_id":4,"texte":"Annotation fictive : capacité à confirmer avant intervention.","degrade":true,"debut":"2027-01-01T00:00","fin":"2027-02-01T00:00"}]
+  "annotations": [{"ligne_id":4,"texte":"Annotation fictive : capacité à confirmer avant intervention.","degrade":true,"debut":"2027-01-01T00:00","fin":"2027-02-01T00:00"}],
+  "secours": {
+    "Poste03": [
+      {"id":"source-mobile-demo","libelle":"Production mobile fictive","hiver":12,"ete":9},
+      {"id":"report-charge-demo","libelle":"Transfert HTA fictif par un réseau voisin","hiver":22,"ete":16}
+    ]
+  }
 }

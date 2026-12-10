@@ -283,3 +283,56 @@ def test_exports_de_la_nouvelle_interface(client):
     assert docx.status_code == 200, docx.text[:100]
     document = Document(io.BytesIO(docx.content))
     assert document.tables and document.inline_shapes
+
+
+def test_meme_consignation_datee_sur_carte_detail_et_frise(client):
+    import json
+
+    nom = "Poste01-Poste02_B"
+    debut, fin = "2027-01-04T09:00:00", "2027-01-04T11:00:00"
+    c = json.dumps([{"id": f"L:{nom}", "debut": debut, "fin": fin}])
+    params = {"instant": "2027-01-04T10:00", "consignations": c}
+    carte = client.get("/visualisation", params=params)
+    assert carte.status_code == 200
+    assert (
+        next(l for l in carte.json()["lignes"] if l["nom"] == nom)["etat"]
+        == "consigne_fictif"
+    )
+    detail = client.get("/detail/ligne", params={**params, "nom": nom}).json()
+    assert detail["etat"] == "consigne_fictif"
+    assert detail["consignations"]["en_cours"]["source"] == "simulation"
+    frise = client.get(
+        "/frise",
+        params={
+            "debut": "2027-01-04T08:30",
+            "fin": "2027-01-04T11:30",
+            "consignations": c,
+        },
+    ).json()
+    assert [(s["debut"], s["niveau"]) for s in frise] == [
+        ("2027-01-04T08:30:00", "orange"),
+        (debut, "rouge"),
+        (fin, "orange"),
+    ]
+    assert (
+        client.get(
+            "/detail/ligne", params={**params, "instant": fin, "nom": nom}
+        ).json()["etat"]
+        == "en_service"
+    )
+    html = client.get("/rapport", params=params).text
+    assert "Sous-schémas des postes concernés" in html
+    assert nom in html and "Contrainte fictive" in html
+
+
+def test_disponibilite_hors_couverture_inconnue(client):
+    r = client.get(
+        "/lignes/1/disponibilite",
+        params={
+            "debut": "2026-03-01T00:00",
+            "fin": "2026-04-01T00:00",
+        },
+    )
+    assert r.status_code == 200
+    assert r.json()["disponibilite_pct"] is None
+    assert r.json()["par_mois"] == [{"mois": "2026-03", "disponibilite_pct": None}]

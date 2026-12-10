@@ -262,8 +262,14 @@ def score_minimum(
     pire = None
     for t in analyse.instants_de_changement(conn, debut, fin):
         a = analyse.analyser(conn, t, coupees_en_plus)
-        if pire is None or a["score"] < pire["score"]:
+        if (
+            pire is None
+            or a["conclusion"] == "indeterminee"
+            or a["score"] < pire["score"]
+        ):
             pire = {**a, "instant": t}
+        if a["conclusion"] == "indeterminee":
+            break
     return pire
 
 
@@ -300,17 +306,18 @@ def meilleures_dates(
                                        AND debut < :f AND coalesce(fin, :f) > :d"""),
             {"id": ligne_id, "d": jour, "f": f},
         ).scalar()
-        if not occupee:  # on ne propose pas un créneau où la ligne est déjà coupée
+        if not occupee:
             pire = score_minimum(conn, jour, f, frozenset({ligne_id}))
-            candidats.append(
-                {
-                    "debut": jour,
-                    "fin": f,
-                    "score_minimum": pire["score"],
-                    "niveau": pire["niveau"],
-                    "message": pire["message"],
-                }
-            )
+            if pire["conclusion"] != "indeterminee":
+                candidats.append(
+                    {
+                        "debut": jour,
+                        "fin": f,
+                        "score_minimum": pire["score"],
+                        "niveau": pire["niveau"],
+                        "message": pire["message"],
+                    }
+                )
         jour += timedelta(days=1)
     return sorted(candidats, key=lambda c: (-c["score_minimum"], c["debut"]))[:nb]
 

@@ -3,22 +3,25 @@
 Les vérifications ont été faites sur `dev`, avec des bases PostGIS isolées de
 celles de l'utilisateur. Aucun document source ni classeur EDF n'a été ajouté au dépôt.
 
-## Tests et compilation
+## Prototype unifié
 
-- `DATABASE_URL="$TEST_DATABASE_URL" python -m pytest -q` : **26 tests réussis**, aucun ignoré lors de la passe avec PostGIS.
-- `VITE_API_URL= npm --prefix frontend run build` : TypeScript et Vite réussis.
-- `npm --prefix frontend run lint` : aucune erreur ni avertissement.
-- `ruff check --select F backend commun ingestion scripts tests` : réussi.
-- `git diff --check` : réussi.
+- `DATABASE_URL="$TEST_DATABASE_URL" python -m pytest -q tests demo/test_donnees_demo.py` a réussi sur une base PostGIS jetable. **66 tests**, aucun ignoré.
+- `VITE_API_URL= npm --prefix frontend run build` et `npm --prefix frontend run lint` ont réussi.
+- `ruff check --select F backend commun ingestion scripts tests demo` et `git diff --check` ont réussi.
+- L'instance Docker de démonstration a chargé 5 postes, 6 lignes, 22 événements,
+  12 contraintes et 52 560 mesures horaires fictives. Le script de vérification
+  a résolu les références de 43 ouvrages dans ce modèle.
+- Dans le navigateur, une ouverture de circuit a affiché les contraintes au clic.
+  La simulation de la perte de B a isolé quatre postes, et la comparaison A/B
+  a affiché un tableau des différences. L'historique et la disponibilité ont
+  chargé depuis la fiche de ligne. Le contour local est resté visible après
+  désactivation des tuiles OpenStreetMap.
+- Les requêtes HTTP ont vérifié le retour en service à la borne exclusive,
+  les alternatives de secours et les exports SVG et PNG. Le rapport Word
+  du scénario daté a été ouvert et rendu en sept pages, avec la carte et
+  cinq sous-schémas. La base EDF a conservé son instance séparée.
 
-Les tests couvrent les circuits parallèles, les pertes N-1, la référence aux
-sources, les équipements, les bornes temporelles, les déficits hiver/été, les
-données manquantes/non finies, la cohérence simulation/rapport, les transits,
-les identifiants invalides, l'échappement HTML, les lacunes horaires et l'import
-sans indisponibilité. Ils vérifient également le planning importé hors couverture
-initiale et les douze mois d'une disponibilité annuelle.
-
-## Classeur de référence
+## Vérification précédente du classeur de référence
 
 Import complet dans une base de vérification distincte :
 
@@ -38,7 +41,7 @@ Les situations, comparaisons, statistiques et rapports ont répondu correctement
 sur le classeur importé. Cette vérification établit le fonctionnement de l'import,
 pas la validité métier de l'alias ni des données techniques absentes.
 
-## Interface et Linux
+## Vérification précédente de l'interface et de Linux
 
 Parcours vérifié dans un navigateur : circuit A consigné, perte supplémentaire
 de B, quatre postes isolés, reprise partielle avec déficit de 5 MW, réinitialisation,

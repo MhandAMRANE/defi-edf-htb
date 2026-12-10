@@ -5,38 +5,40 @@ consigner plusieurs ouvrages, analyser les contingences N-1 et exporter un rappo
 Les données de démonstration sont fictives. Les résultats ne doivent pas guider
 une manœuvre réelle.
 
-## Interface intégrée depuis `origin/dev`
+## Démarrer avec le jeu fictif
 
-La vue **Réseau** reprend le nouvel habillage EDF : carte à une date donnée,
-comparaison A/B dans la même page, frise des risques, détails des lignes et postes,
-consommations et schémas internes. Cliquer sur un ouvrage ouvre une fenêtre ;
-les noms ne sont pas superposés en permanence sur la carte.
+Docker avec Compose suffit pour lancer le prototype et PostgreSQL dans un projet
+dédié. Depuis la racine :
 
-Les dates et simulations A/B sont partageables dans l'URL. Les commandes
-**Consigner** et **Simuler la perte** restent virtuelles. Les transits historiques
-peuvent régler l'épaisseur des lignes. Rapports HTML/Word et exports SVG/PNG sont
-accessibles depuis chaque panneau.
+```bash
+docker compose -p htb-demo --env-file .env.demo.example up -d --build
+docker compose -p htb-demo --env-file .env.demo.example exec api python -m scripts.demo
+docker compose -p htb-demo --env-file .env.demo.example exec api python -m scripts.verifier_configuration --base
+```
 
-Les schémas internes générés sont des hypothèses affichées comme telles : ils ne
-complètent pas les données techniques absentes du classeur. Les paramètres de ces
-schémas se trouvent dans `config/parametres.json`, tandis que les sources et saisons
-utilisent `HTB_CONFIG`. Sans sources validées, les résultats décrivent la connectivité.
+Ouvrir [Réseau HTB en démonstration](http://localhost:8026/app/). Suivre le
+[parcours de cinq minutes](docs/DEMONSTRATION.md) pour afficher l'incident
+historique, comparer deux scénarios et générer un rapport Word. Les données
+fictives et leurs références sont décrites dans [Données de démonstration](docs/DONNEES_DEMO.md).
 
-L'onglet **Outils initiaux** conserve les écrans précédents : simulation datée
-avec début/fin et équipements configurés, lecture automatique du temps,
-comparaison détaillée, recherche de lignes, disponibilité mensuelle, historique
-complet et recherche de créneaux de travaux. Il donne aussi accès aux rapports
-initiaux et au CSV de l'état de référence. Ces outils utilisent le même réseau EDF
-importé et gardent les informations de carte uniquement au clic.
+## Utiliser l'espace Réseau
 
-La nouvelle vue utilise `GET /visualisation`, `/detail/poste`, `/detail/ligne`,
-`/frise`, `/ouvrages`, `/parametres`, `/rapport` et `/export/carte`.
-Les contrats historiques `/situation`, `POST /simulation` et `/export/rapport`
-restent disponibles, notamment pour les consignations datées et les équipements
-explicitement configurés. Chaque famille de rapports reprend son propre scénario.
-Voir [le plan d'intégration](docs/INTEGRATION_DEV.md).
+L'interface TRK réunit les deux situations A/B, la frise des risques, les
+simulations datées, les détails d'ouvrages et les exports. Cliquer sur un ouvrage
+pour consulter sa popup. La recherche de ligne ouvre aussi son historique, sa
+disponibilité et les outils de préparation de travaux. Le lien de la page
+conserve les dates, les ouvrages simulés et les intervalles des deux scénarios.
 
-## Installation locale
+Les rapports HTML et Word reprennent la carte, les contraintes actives et les
+sous-schémas des postes concernés. La carte se télécharge en SVG ou en PNG. Le CSV
+est un export de référence de la base à la date sélectionnée.
+
+La configuration et les hypothèses du graphe sont éditables par JSON. Le script
+`python -m scripts.verifier_configuration --base` vérifie les fichiers et leurs
+références contre le jeu importé. Les mêmes calculs alimentent la carte, les fiches,
+les rapports et les anciennes routes d'API.
+
+## Installation locale pour le développement
 
 Prérequis : Python 3.12+, Node.js 24+, Docker avec Compose. Depuis la racine :
 
@@ -117,6 +119,7 @@ inclusives des événements du classeur EDF (converties à l'import).
 
 ## Documentation et vérification
 
+- [Données de démonstration et sources](docs/DONNEES_DEMO.md)
 - [Les 89 exigences et leur réalisation](docs/EXIGENCES.md)
 - [Architecture, données, API et configuration](docs/TECHNIQUE.md)
 - [Limites explicites du prototype](docs/LIMITES.md)
@@ -126,7 +129,7 @@ inclusives des événements du classeur EDF (converties à l'import).
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest -q
+python -m pytest -q tests demo/test_donnees_demo.py
 npm --prefix frontend run build
 npm --prefix frontend run lint
 ```

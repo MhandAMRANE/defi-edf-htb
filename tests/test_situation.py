@@ -138,10 +138,11 @@ def test_la_limite_ete_est_selectionnee_par_la_date(reseau):
 
 
 def test_le_rapport_echappe_les_textes_externes(reseau):
-    from backend.rapports import rapport
+    from backend.rapport import en_html
 
     reseau["contraintes"] = [{"ligne_id": 3, "texte": "<script>alert(1)</script>"}]
-    html = rapport(evaluer(reseau, T, [{"type": "ligne", "id": "3"}]))
+    scenario = evaluer(reseau, T, [{"type": "ligne", "id": "3"}])
+    html = en_html(scenario["_visuel"])
     assert "<script>" not in html
     assert "&lt;script&gt;" in html
 

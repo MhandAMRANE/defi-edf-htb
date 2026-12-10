@@ -4,33 +4,32 @@
 
 ```mermaid
 flowchart LR
-    X[Classeur EDF externe : 8 feuilles] --> I[Ingestion et contrôles]
-    D[Jeu fictif JSON] --> S[Script de démonstration]
+    X[Classeur EDF externe ou planning CSV/XLSX] --> I[Ingestion et contrôles]
+    D[Jeu de démonstration fictif] --> S[Script demo]
     I --> P[(PostgreSQL et PostGIS)]
     S --> P
-    P --> F[API FastAPI]
-    C[Configuration JSON : sources, équipements, annotations, saisons] --> M[Moteur de situations et multigraphe]
-    F --> M
-    F --> V[Modèle de postes détaillés et moteur N-1]
-    C --> V
-    V --> R
-    V --> W[Rapports HTML et Word, cartes SVG et PNG]
-    M --> R[React et Leaflet : carte et simulations]
-    M --> E[Rapport HTML et schéma SVG]
-    E --> N[Conversion PNG dans le navigateur]
+    P --> V[Assemblage de la situation]
+    C[Configuration JSON] --> V
+    V --> M[Modèle de postes et moteur MultiGraph]
+    M --> V
+    V --> F[API FastAPI]
+    F --> R[Espace Réseau React et Leaflet]
+    F --> W[Rapports HTML et Word et cartes SVG et PNG]
+    F --> A[Contrats historiques et préparation des travaux]
 ```
 
-La nouvelle interface utilise `backend/visualisation.py`, le modèle de postes
-`backend/modele.py`, les calculs `backend/moteur.py` et les exports
-`backend/rapport.py`. Elle reprend le contrat de la version distante. Les schémas
-internes sont générés et signalés comme hypothèses ; les sources et saisons
-restent cohérentes avec `HTB_CONFIG`.
+`backend/modele.py` construit le graphe de référence. `backend/moteur.py` calcule
+la connectivité, les contingences et les reprises. `backend/visualisation.py`
+assemble ces résultats avec les états datés, les mesures et les textes.
+`backend/situation.py` adapte les contrats historiques à ce même moteur.
+`backend/rapport.py` partage les données des tableaux entre HTML et Word, ainsi
+que la géométrie des schémas entre SVG et PNG.
 
-`backend/situation.py` conserve le moteur historique des situations datées,
-simulations JSON, analyses et rapports de compatibilité. `backend/analyse.py` conserve les services de périodes et de chemins.
-`backend/travaux.py` gère les imports et leur journal ; `backend/stats.py` calcule
-la disponibilité. `commun/` contient connexion et configuration. `ingestion/`
-prépare le classeur ; `scripts/` initialise la base et la démonstration.
+`backend/travaux.py` contrôle les imports, conserve leur journal et exploite les
+changements de situation pour évaluer un créneau. `backend/stats.py` traite les
+statistiques de disponibilité. `commun/` contient connexion et configuration.
+`ingestion/` valide le classeur de référence. `scripts/` initialise la base,
+charge les données synthétiques et vérifie la configuration.
 
 ## Tables et conventions
 
@@ -67,11 +66,11 @@ transaction après validation ; un échec annule l'opération. La confirmation
 
 Le réseau est un `networkx.MultiGraph` : chaque circuit est une arête distincte.
 Les lignes consignées sont retirées. Un disjoncteur de ligne retire sa ligne ;
-un jeu de barres retire les liaisons incidentes au poste. Un disjoncteur de
-transformateur rend son transformateur indisponible. Sans transformateur
-configuré disponible, la desserte locale est déclarée perdue même si le poste
-reste traversant en HTB. Ce modèle à un jeu de barres logique par poste doit être
-remplacé par un modèle interne détaillé avant toute utilisation technique.
+un jeu de barres retire ses liaisons incidentes. Le couplage relie les deux
+barres lorsqu'il est disponible. L'ouverture du disjoncteur d'un transformateur
+supprime sa contribution à la desserte locale, même si le poste reste traversant
+en HTB. Les identifiants configurés sont des alias d'ouvrages du même graphe.
+Les schémas générés restent des hypothèses à valider avant tout usage technique.
 
 Le moteur recherche un chemin vers une des sources configurées, puis retire
 chaque ouvrage encore disponible, un à un. Une contingence signale les postes
@@ -87,8 +86,10 @@ Il ne mesure pas une probabilité.
 Le bilan de secours prend la consommation de la semaine ISO et la limite de la
 saison configurée. `déficit=max(0,consommation-capacité)`. Il distingue suffisant,
 partiel, insuffisant et inconnu. Les scénarios indiquent la reprise théorique et
-le besoin complémentaire à faire valider ; ils ne constituent pas une procédure
-de manœuvre et ne modélisent pas les ressources partagées entre postes.
+le besoin complémentaire à faire valider. Lorsque des alternatives sont
+renseignées, le moteur les classe par déficit résiduel. Chaque alternative est
+évaluée séparément. Le modèle ignore la disponibilité simultanée de ressources
+communes.
 
 ## Configuration sans changement du code
 
@@ -112,8 +113,16 @@ de manœuvre et ne modélisent pas les ressources partagées entre postes.
 
 Les équipements peuvent recevoir `periodes`, liste de `{debut,fin,etat,motif}`.
 Les états sont `en_service`, `travaux`, `panne`, `hors_service` ou `degrade`.
-Chaque DJ transformateur doit référencer un transformateur du même poste.
-Les `ligne_id` sont ceux de `/lignes` après import. Les compléments de postes
+Chaque DJ transformateur référence un transformateur du même poste. Les
+barres et les transformateurs explicites sont associés aux positions du modèle
+dans l'ordre du fichier. Les disjoncteurs de ligne ciblent la ligne via son ID
+interne de `/lignes`. Une association ambiguë ou inconnue est rejetée.
+`secours` associe à chaque poste une liste d'alternatives `{id,libelle,hiver,ete}`
+avec des capacités saisonnières en MW. Les annotations restent visibles pendant
+l'intervalle déclaré. Ces références se valident avec
+`python -m scripts.verifier_configuration --config config/demo.json --base`.
+Les règles de génération se configurent avec `HTB_PARAMETRES`, dont le défaut
+est `config/parametres.json`. Les compléments de postes
 acceptent `alias_de` ou `latitude`/`longitude` dans
 `config/postes_complements.local.json` (ignoré par Git) ou le fichier indiqué par `HTB_COMPLEMENTS`. Le fichier versionné ne contient aucun identifiant réel. Valider ces correspondances métier avant usage.
 
@@ -128,7 +137,7 @@ supporté par la construction SQLAlchemy de l'URL à partir des variables sépar
 | --- | --- |
 | GET /reseau | Postes/lignes GeoJSON |
 | GET /periode | Couverture historique et future |
-| GET /visualisation?instant=... | Nouvelle interface A/B, scénarios `fictifs` et `pertes` |
+| GET /visualisation?instant=... | Nouvelle interface A/B, scénarios `fictifs`, `pertes` et `consignations` |
 | GET /detail/poste et /detail/ligne | Détails, schémas hypothétiques et historiques |
 | GET /frise | Segments temporels de disponibilité et risque |
 | GET /rapport et /export/carte | Rapports HTML/DOCX et carte SVG/PNG de la nouvelle interface |
@@ -154,9 +163,12 @@ Exemple de corps de simulation ou d'export :
 Sans dates, la consignation s'applique à toute la navigation de la simulation.
 Avec dates, elle s'applique uniquement dans cet intervalle. Les identifiants et
 intervalles invalides sont refusés. Les exports reprennent exactement le même
-corps. Le PNG est produit depuis le SVG sur un canvas local sans tuiles distantes.
-Le rapport est autonome, imprimable en PDF, avec état, contraintes, alertes,
-chemins, secours, équipements et sous-schémas. Le contrat historique ne génère pas de DOCX/PPTX ; la nouvelle interface propose un export Word via `/rapport?format=docx`.
+corps. Pour les GET de l'espace Réseau, passer `consignations` comme tableau JSON
+encodé dans la query string. Chaque entrée comporte `id` (par exemple
+`L:Poste01-Poste02_B`), `debut` et `fin`. Le serveur génère le SVG et le PNG
+depuis le même schéma autonome. Les rapports HTML et DOCX incluent les
+contraintes, alertes, chemins, secours, équipements et sous-schémas pertinents.
+L'impression du HTML permet de générer un PDF.
 
 ## Exploitation et vérification
 

@@ -16,6 +16,7 @@ Risque N-1 : pour chaque ouvrage encore en service, on le retire et on regarde q
 """
 
 from datetime import datetime
+from functools import lru_cache
 
 import networkx as nx
 
@@ -26,13 +27,6 @@ from backend.modele import Topologie
 TYPES_N1_DEFAUT = ("ligne", "disjoncteur_transfo")
 
 
-def _cache(topo: Topologie) -> dict:
-    """Petit cache attaché au modèle : une même configuration n'est calculée qu'une fois."""
-    if not hasattr(topo, "_cache"):
-        topo._cache = {}
-    return topo._cache
-
-
 # ============================================================================ graphe et alimentation
 def ligne_active(topo: Topologie, nom: str, hors: frozenset) -> bool:
     """Une ligne transporte l'électricité si elle-même et ses deux disjoncteurs sont en service."""
@@ -41,6 +35,7 @@ def ligne_active(topo: Topologie, nom: str, hors: frozenset) -> bool:
         return False
     return all(
         topo.postes[p].disjoncteurs_lignes[nom] not in hors
+        and topo.postes[p].lignes[nom] not in hors
         for p in (l.depart, l.arrivee)
     )
 
@@ -70,6 +65,12 @@ def jdb_sous_tension(topo: Topologie, g: nx.MultiGraph) -> set[str]:
     morceaux = list(nx.connected_components(g))
     if not morceaux:
         return set()
+    sources = noeuds_sources(topo)
+    return set().union(*(m for m in morceaux if m & sources))
+
+
+@lru_cache(maxsize=64)
+def noeuds_sources(topo: Topologie) -> set[str]:
     sources = topo.params.get("alimentation", {}).get("sources") or []
     inconnues = set(sources) - set(topo.postes)
     if inconnues:
@@ -77,59 +78,59 @@ def jdb_sous_tension(topo: Topologie, g: nx.MultiGraph) -> set[str]:
             f"Source inconnue dans la configuration : {', '.join(sorted(inconnues))}"
         )
     if sources:
-        noeuds_sources = {
+        return {
             j
             for s in sources
             if s in topo.postes
             for j in topo.postes[s].jeux_de_barres
         }
-        return set().union(*[m for m in morceaux if m & noeuds_sources])
     # L'ancre est choisie sur le réseau COMPLET et reste du même côté après une coupure.
-    cle = ("reference",)
-    if cle not in _cache(topo):
-        complet = graphe(topo, frozenset())
-        principal = max(
-            nx.connected_components(complet),
-            key=lambda m: (
-                len({complet.nodes[n]["poste"] for n in m}),
-                tuple(sorted(m)),
-            ),
-            default=set(),
-        )
-        poste = min((complet.nodes[n]["poste"] for n in principal), default=None)
-        _cache(topo)[cle] = set(topo.postes[poste].jeux_de_barres) if poste else set()
-    reference = _cache(topo)[cle]
-    return set().union(*(m for m in morceaux if m & reference))
+    complet = graphe(topo, frozenset())
+    principal = max(
+        nx.connected_components(complet),
+        key=lambda m: (
+            len({complet.nodes[n]["poste"] for n in m}),
+            tuple(sorted(m)),
+        ),
+        default=set(),
+    )
+    poste = min((complet.nodes[n]["poste"] for n in principal), default=None)
+    return set(topo.postes[poste].jeux_de_barres) if poste else set()
 
 
+@lru_cache(maxsize=4096)
 def postes_alimentes(topo: Topologie, hors: frozenset) -> frozenset:
-    cle = ("alim", hors)
-    cache = _cache(topo)
-    if cle not in cache:
-        sous_tension = jdb_sous_tension(topo, graphe(topo, hors))
-        ok = set()
-        for p in topo.postes.values():
-            if p.transformateurs:
-                if any(
-                    t.id not in hors
-                    and t.disjoncteur not in hors
-                    and t.jeu_de_barres in sous_tension
-                    for t in p.transformateurs
-                ):
-                    ok.add(p.nom)
-            elif any(j in sous_tension for j in p.jeux_de_barres):
+    sous_tension = jdb_sous_tension(topo, graphe(topo, hors))
+    ok = set()
+    for p in topo.postes.values():
+        if p.transformateurs:
+            if any(
+                t.id not in hors
+                and t.disjoncteur not in hors
+                and t.jeu_de_barres in sous_tension
+                for t in p.transformateurs
+            ):
                 ok.add(p.nom)
-        cache[cle] = frozenset(ok)
-    return cache[cle]
+        elif any(j in sous_tension for j in p.jeux_de_barres):
+            ok.add(p.nom)
+    return frozenset(ok)
 
 
 # ============================================================================ N-1
 def candidats_n1(topo: Topologie, hors: frozenset) -> list[str]:
     """Les ouvrages encore en service dont on va simuler la perte."""
-    types = topo.params.get("analyse_n1", {}).get("types_ouvrages") or TYPES_N1_DEFAUT
+    parametres = topo.params.get("analyse_n1", {})
+    types = parametres.get("types_ouvrages") or TYPES_N1_DEFAUT
+    explicites = set(topo.aliases.values())
     res = []
     for o in topo.ouvrages.values():
         if o.type not in types or o.id in hors:
+            continue
+        if (
+            parametres.get("equipements_explicites_seulement")
+            and o.type != "ligne"
+            and o.id not in explicites
+        ):
             continue
         if o.type == "ligne" and not ligne_active(topo, o.ligne, hors):
             continue  # déjà ouverte par un disjoncteur ou un jeu de barres
@@ -139,41 +140,36 @@ def candidats_n1(topo: Topologie, hors: frozenset) -> list[str]:
     return sorted(res)
 
 
+@lru_cache(maxsize=256)
 def analyse_n1(topo: Topologie, hors: frozenset) -> dict[str, frozenset]:
     """{ouvrage : postes qui perdraient leur alimentation si cet ouvrage tombait} (seulement les cas qui coupent)."""
-    cle = ("n1", hors)
-    cache = _cache(topo)
-    if cle not in cache:
-        base = postes_alimentes(topo, hors)
-        g = graphe(topo, hors)
-        sous_tension = jdb_sous_tension(topo, g)
-        # Raccourci 1 : retirer une ligne qui n'est pas un « pont » du graphe ne change aucune composante connexe,
-        # donc ne coupe aucun poste. Seuls les ponts demandent un recalcul complet.
-        ponts = {k for u, v in nx.bridges(g) for k in g[u][v]}
-        res = {}
-        for o in candidats_n1(topo, hors):
-            ouvrage = topo.ouvrages[o]
-            if ouvrage.type == "ligne" and o not in ponts:
-                continue
-            if ouvrage.type == "disjoncteur_transfo":
-                # Raccourci 2 : un disjoncteur de transformateur ne concerne que son poste
-                p = topo.postes[ouvrage.poste]
-                reste = any(
-                    t.disjoncteur != o
-                    and t.id not in hors
-                    and t.disjoncteur not in hors
-                    and t.jeu_de_barres in sous_tension
-                    for t in p.transformateurs
-                )
-                perdus = (
-                    frozenset({p.nom}) if p.nom in base and not reste else frozenset()
-                )
-            else:
-                perdus = base - postes_alimentes(topo, hors | {o})
-            if perdus:
-                res[o] = perdus
-        cache[cle] = res
-    return cache[cle]
+    base = postes_alimentes(topo, hors)
+    g = graphe(topo, hors)
+    sous_tension = jdb_sous_tension(topo, g)
+    # Raccourci 1 : retirer une ligne qui n'est pas un « pont » du graphe ne change aucune composante connexe,
+    # donc ne coupe aucun poste. Seuls les ponts demandent un recalcul complet.
+    ponts = {k for u, v in nx.bridges(g) for k in g[u][v]}
+    res = {}
+    for o in candidats_n1(topo, hors):
+        ouvrage = topo.ouvrages[o]
+        if ouvrage.type == "ligne" and o not in ponts:
+            continue
+        if ouvrage.type == "disjoncteur_transfo":
+            # Raccourci 2 : un disjoncteur de transformateur ne concerne que son poste
+            p = topo.postes[ouvrage.poste]
+            reste = any(
+                t.disjoncteur != o
+                and t.id not in hors
+                and t.disjoncteur not in hors
+                and t.jeu_de_barres in sous_tension
+                for t in p.transformateurs
+            )
+            perdus = frozenset({p.nom}) if p.nom in base and not reste else frozenset()
+        else:
+            perdus = base - postes_alimentes(topo, hors | {o})
+        if perdus:
+            res[o] = perdus
+    return res
 
 
 def risques_structurels(topo: Topologie) -> dict[str, frozenset]:
@@ -220,6 +216,17 @@ def reprise_poste(topo: Topologie, poste: str, semaine: int, saison: str) -> dic
     reprise = (
         p.reprise[saison] if p.reprise and p.reprise.get(saison) is not None else None
     )
+    options = [
+        {
+            "id": o["id"],
+            "libelle": o["libelle"],
+            "reprise_mw": round(min(conso, o[saison]), 1),
+            "deficit_mw": round(max(0.0, conso - o[saison]), 1),
+        }
+        for o in topo.params.get("configuration", {}).get("secours", {}).get(poste, [])
+        if conso is not None
+    ]
+    options.sort(key=lambda o: (o["deficit_mw"], o["id"]))
     if conso is None:
         return {
             "poste": poste,
@@ -228,6 +235,7 @@ def reprise_poste(topo: Topologie, poste: str, semaine: int, saison: str) -> dic
             "deficit_mw": None,
             "statut": "inconnu",
             "texte": "consommation inconnue : secours non déterminé",
+            "options": options,
         }
     if reprise is None:
         return {
@@ -237,6 +245,7 @@ def reprise_poste(topo: Topologie, poste: str, semaine: int, saison: str) -> dic
             "deficit_mw": None,
             "statut": "inconnu",
             "texte": "capacité de reprise inconnue",
+            "options": options,
         }
     deficit = max(0.0, conso - reprise)
     statut = "total" if deficit == 0 else ("aucun" if reprise <= 0 else "partiel")
@@ -252,6 +261,7 @@ def reprise_poste(topo: Topologie, poste: str, semaine: int, saison: str) -> dic
         "deficit_mw": round(deficit, 1),
         "statut": statut,
         "texte": texte,
+        "options": options,
     }
 
 

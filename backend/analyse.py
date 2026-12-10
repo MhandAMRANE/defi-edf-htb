@@ -15,32 +15,7 @@ On peut alors répondre à trois questions :
 from datetime import datetime
 
 import networkx as nx
-from sqlalchemy import text
-
-
-def construire_graphe(
-    conn, instant: datetime, coupees_en_plus: frozenset = frozenset()
-) -> tuple[nx.Graph, dict]:
-    """Construit le graphe des lignes en service à l'instant donné.
-    coupees_en_plus : lignes à considérer comme coupées en plus (pour SIMULER un chantier)."""
-    from backend.situation import calculer
-
-    s = calculer(
-        conn, instant, [{"type": "ligne", "id": str(i)} for i in coupees_en_plus]
-    )
-    postes = {p["id"]: p["nom"] for p in s["postes"]}
-    g = nx.MultiGraph()
-    g.add_nodes_from(postes)
-    for l in s["lignes"]:
-        if l["connectee"] and l["etat"] in ("en_service", "degrade"):
-            g.add_edge(
-                l["poste_depart_id"],
-                l["poste_arrivee_id"],
-                key=l["id"],
-                ligne_id=l["id"],
-                nom=l["nom"],
-            )
-    return g, postes
+from backend import moteur, situation, visualisation
 
 
 def ponts(g: nx.Graph, postes: dict) -> tuple[set, list]:
@@ -67,39 +42,30 @@ def ponts(g: nx.Graph, postes: dict) -> tuple[set, list]:
 
 
 def postes_en_antenne(conn) -> set[str]:
-    """Les postes fragiles PAR CONSTRUCTION : même avec toutes les lignes en service,
-    une seule panne suffit à les couper (ils sont au bout d'une ligne unique, comme une impasse).
-    Ce n'est pas une alerte : EDF les couvre par des moyens de secours (capacités de reprise)."""
-    postes = {r.id: r.nom for r in conn.execute(text("SELECT id, nom FROM postes"))}
-    g = nx.MultiGraph()
-    g.add_nodes_from(postes)
-    for l in conn.execute(
-        text("SELECT id, nom, poste_depart_id AS d, poste_arrivee_id AS a FROM lignes")
-    ):
-        g.add_edge(l.d, l.a, key=l.id, ligne_id=l.id, nom=l.nom)
-    _, critiques = ponts(g, postes)
-    return {p for c in critiques for p in c["postes_qui_seraient_coupes"]}
+    structures = moteur.risques_structurels(visualisation.topologie(conn))
+    return set().union(*structures.values())
+
+
+def contexte(conn, instant, coupees_en_plus=frozenset()):
+    topo = visualisation.topologie(conn)
+    couvert = visualisation.couverture(conn, instant)["couvert"]
+    lignes = {l.ouvrage for l in topo.lignes.values() if l.id_db in coupees_en_plus}
+    hors = (
+        visualisation.ouvrages_hors(visualisation.etats_observes(conn, topo, instant))
+        | lignes
+    )
+    return topo, couvert, hors
 
 
 def analyser(conn, instant: datetime, coupees_en_plus: frozenset = frozenset()) -> dict:
-    from backend.situation import calculer
-
-    consignations = [{"type": "ligne", "id": str(i)} for i in coupees_en_plus]
-    return calculer(conn, instant, consignations)["analyse"]
+    topo, couvert, hors = contexte(conn, instant, coupees_en_plus)
+    return situation.analyse_compat(topo, hors, couvert)
 
 
 def instants_de_changement(conn, debut: datetime, fin: datetime) -> list[datetime]:
-    """Les moments où l'état du réseau change (début ou fin d'une panne ou d'un chantier)."""
-    instants = {debut} | {
-        r[0]
-        for r in conn.execute(
-            text("""
-        SELECT debut FROM etats_lignes WHERE debut > :d AND debut < :f
-        UNION SELECT fin FROM etats_lignes WHERE fin > :d AND fin < :f"""),
-            {"d": debut, "f": fin},
-        )
-    }
-    return sorted(instants)
+    return visualisation.instants_de_changement(
+        conn, visualisation.topologie(conn), debut, fin
+    )
 
 
 def robustesse(conn, debut: datetime, fin: datetime) -> dict:
@@ -133,21 +99,29 @@ def robustesse(conn, debut: datetime, fin: datetime) -> dict:
 
 def chemin(conn, instant: datetime, depart: str, arrivee: str) -> dict:
     """Chemin de secours : par quelles lignes l'électricité peut aller d'un poste à un autre à cet instant."""
-    g, postes = construire_graphe(conn, instant)
-    ids = {nom.lower(): i for i, nom in postes.items()}
-    a, b = ids.get(depart.lower()), ids.get(arrivee.lower())
+    topo, couvert, hors = contexte(conn, instant)
+    noms = {p.nom.casefold(): p for p in topo.postes.values()}
+    a, b = noms.get(depart.casefold()), noms.get(arrivee.casefold())
     if a is None or b is None:
         return {"trouve": False, "message": "Poste inconnu"}
-    if not nx.has_path(g, a, b):
-        return {
-            "trouve": False,
-            "message": f"Aucun chemin : {depart} et {arrivee} ne sont plus reliés",
-        }
-    noeuds = nx.shortest_path(g, a, b)
-    lignes = [next(iter(g[u][v].values()))["nom"] for u, v in zip(noeuds, noeuds[1:])]
+    if not couvert:
+        return {"trouve": False, "message": "Connectivité indéterminée hors couverture"}
+    g = moteur.graphe(topo, hors)
+    sources = set(a.jeux_de_barres) & set(g)
+    parcours = nx.multi_source_dijkstra_path(g, sources) if sources else {}
+    chemin = min(
+        (parcours[j] for j in b.jeux_de_barres if j in parcours), key=len, default=[]
+    )
+    if not chemin:
+        return {"trouve": False, "message": f"Aucun chemin entre {a.nom} et {b.nom}"}
+    postes = list(dict.fromkeys(g.nodes[j]["poste"] for j in chemin))
+    ouvrages = [min(g[u][v]) for u, v in zip(chemin, chemin[1:])]
+    lignes = [
+        topo.ouvrages[i].ligne for i in ouvrages if topo.ouvrages[i].type == "ligne"
+    ]
     return {
         "trouve": True,
-        "postes": [postes[n] for n in noeuds],
+        "postes": postes,
         "lignes": lignes,
-        "message": f"{len(lignes)} ligne(s) : " + " → ".join(postes[n] for n in noeuds),
+        "message": f"{len(lignes)} ligne(s) : " + " → ".join(postes),
     }

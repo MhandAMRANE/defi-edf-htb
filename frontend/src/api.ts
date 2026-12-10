@@ -47,13 +47,16 @@ export function useChargement<T>(chemin: string, params: Record<string, string |
 }
 
 // ---------- Un scénario : une date + des consignations fictives + des pertes simulées ----------
-export type Scenario = { instant: string; fictifs: string[]; pertes: string[] };
+export type ConsignationDatee = { id: string; debut: string; fin: string };
+export type Scenario = { instant: string; fictifs: string[]; pertes: string[]; consignations: ConsignationDatee[] };
+export type Ouvrage = { id: string; type: string; libelle: string; poste: string | null; ligne: string | null };
 
 // Les paramètres d'API d'un scénario (les listes vides ne sont pas envoyées)
 export function parametres(s: Scenario): Record<string, string> {
   const p: Record<string, string> = { instant: s.instant };
   if (s.fictifs.length) p.fictifs = s.fictifs.join(",");
   if (s.pertes.length) p.pertes = s.pertes.join(",");
+  if (s.consignations.length) p.consignations = JSON.stringify(s.consignations);
   return p;
 }
 
@@ -63,16 +66,18 @@ export function lienExport(chemin: string, s: Scenario, extra: Record<string, st
 }
 
 // ---------- La forme des données renvoyées par /visualisation ----------
-export type EtatOuvrage = "en_service" | "consigne" | "consigne_fictif" | "perte" | "ouverte" | "inconnu" | "degrade";
+export type EtatOuvrage = "en_service" | "consigne" | "consigne_fictif" | "perte" | "ouverte" | "inconnu" | "degrade" | "panne" | "hors_service";
 export type Secours = {
   poste: string; conso_mw: number | null; reprise_mw: number | null; deficit_mw: number | null;
   statut: "total" | "partiel" | "aucun" | "inconnu" | "sans_charge"; texte: string;
+  options?: { id: string; libelle: string; reprise_mw: number | null; deficit_mw: number | null }[];
 };
 export type LigneSituation = {
   id: number; ouvrage: string; nom: string; depart: string; arrivee: string; etat: EtatOuvrage;
   ouverte_par: string | null; transit_mw: number | null; critique: boolean; postes_menaces: string[];
   fragile_par_construction: boolean;
   annotation: string | null;
+  contraintes: string[]; motif: string | null;
 };
 export type PosteSituation = {
   nom: string; lat: number; lon: number; statut: "alimente" | "sans_alimentation" | "inconnu"; menace: boolean;
@@ -91,10 +96,12 @@ export type Situation = {
   instant: string; semaine: number; saison: "hiver" | "ete";
   donnees: { source: string | null; libelle: string; couvert: boolean };
   avertissements: string[];
+  conclusion?: string;
   fictifs: string[]; pertes: string[];
   kpis: { ouvrages_indisponibles: number; postes_sans_alimentation: number | null; postes_menaces: number | null; deficit_max_mw: number | null; ouvrages_critiques: number | null };
   message: { niveau: Niveau; situation: string; probleme: string; action: string };
   indisponibles: Indisponible[]; lignes: LigneSituation[]; postes: PosteSituation[]; coupes: Secours[]; risques: Risque[];
+  equipements: { id: string; libelle: string; type: string; poste: string | null; etat: EtatOuvrage }[];
 };
 
 export type Segment = { debut: string; fin: string; niveau: Niveau; couvert?: boolean; indisponibles: number; postes_sans_alimentation: number | null; postes_menaces: number | null };
@@ -124,7 +131,7 @@ export type DetailLigne = {
 };
 
 // Ce qui est sélectionné (clic sur la carte ou dans une liste)
-export type Selection = { type: "poste" | "ligne"; nom: string } | null;
+export type Selection = { type: "poste" | "ligne" | "equipement"; nom: string } | null;
 
 // Charge la situation d'un scénario (et la recharge quand il change)
 export function useSituation(s: Scenario | null): { situation: Situation | null; erreur: string } {
@@ -142,12 +149,13 @@ export const LIBELLE_ETAT: Record<EtatOuvrage, string> = {
   perte: "Perte simulée", ouverte: "Ouverte (disjoncteur ou jeu de barres)",
   inconnu: "État inconnu (hors couverture)",
   degrade: "Dégradée (annotation)",
+  panne: "Panne", hors_service: "Hors service",
 };
 export const COULEUR_NIVEAU: Record<Niveau, string> = { vert: C.gris, orange: C.orange, rouge: C.rouge };
 
 // ---------- Les dates couvertes par les données (EDF : historique 2025, prévisionnel 2027) ----------
 type Bornes = { debut: string; fin: string };
-export type Periode = { debut: string | null; fin: string | null; historique?: Bornes; prevision?: Bornes };
+export type Periode = { debut: string | null; fin: string | null; historique?: Bornes; prevision?: Bornes; jeu_fictif?: boolean };
 
 let periodeEnCache: Promise<Periode> | null = null;
 export function usePeriode(): Periode | null {
