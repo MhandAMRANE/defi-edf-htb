@@ -29,22 +29,28 @@ Elle compare deux instants et, surtout, **détecte les risques N-1** : les poste
 
 ## 1. Fonctionnalités
 
-| Écran | Ce qu'il permet |
-|---|---|
-| **Vue réseau** | Carte des postes et des lignes, colorées selon leur état à l'instant choisi. Curseur du temps (2025 → 2027), événement précédent / suivant, lecture animée. Indicateurs : lignes en service, lignes consignées, score de robustesse, postes isolés. Export de l'état en CSV. |
-| **Comparer** | Deux cartes synchronisées côte à côte, la liste des lignes qui changent d'état, et une phrase de résumé (« 3 lignes changent, Poste28 devient isolé »). |
-| **Détail d'une ligne** | Disponibilité sur l'année et mois par mois (graphique), historique et chantiers prévus, **simulateur « et si je consigne cette ligne ? »**, recherche des **meilleures dates** pour un chantier. |
-| **Importer des travaux** | Import d'un programme de travaux (CSV ou Excel) en deux temps : vérification **sans rien enregistrer**, puis import. Liste des **moments où le planning crée un risque N-1**. Journal des imports. |
+Un écran principal **Réseau**, lu de haut en bas (pyramide inversée) : les chiffres clés, la carte, puis le détail.
 
-**Le risque N-1, en une phrase :** on consigne une ligne pour travaux ; si une deuxième ligne tombe en panne, certains postes peuvent perdre leur alimentation. L'application calcule ces postes à chaque instant et les signale.
-
-Score de robustesse :
-
-| Couleur | Score | Signification |
+| Partie de l'écran | Ce qu'elle permet | Fonctions du cahier des charges |
 |---|---|---|
-| 🟢 Vert | 100 | Aucun risque N-1 créé par les consignations |
-| 🟠 Orange | 50 à 89 | Des postes ne tiennent plus qu'à une seule ligne |
-| 🔴 Rouge | 0 à 49 | Des postes sont déjà coupés du réseau |
+| **Barre du temps** | Choisir une date et une heure (historique 2025, prévisionnel 2027). L'année est colorée selon le risque (gris = rien, orange = risque N-1, rouge = postes coupés) : un clic s'y rend. Boutons ±1 h, changement d'état précédent / suivant, alerte suivante. | F5 |
+| **Simulation** | Consigner fictivement **n'importe quel ouvrage** (ligne, disjoncteur de ligne ou de transformateur, jeu de barres 90 kV, couplage) ou **simuler sa perte**. Les ajouts apparaissent en puces, retirables. | F2, F3, F5 |
+| **4 indicateurs** | Ouvrages indisponibles · postes sans alimentation · postes menacés (N-1) · pire déficit de secours. Gris à zéro, colorés seulement en cas de problème. | F3, F4 |
+| **Phrase de synthèse** | Le problème principal et l'action conseillée (« Si Poste20-Poste27 tombe, 18 postes perdent leur alimentation… »). | F3 |
+| **Carte** | Lignes en service (gris), critiques N-1 (orange), consignées (bleu tirets), fictives (bleu pointillés), pertes simulées (rouge pointillés). Postes menacés (orange) ou coupés (rouge), plus gros et nommés. Option : épaisseur selon le transit. | F1, F2, F3 |
+| **+ Comparer** | Fait venir une 2e carte (la 1re se décale à gauche) avec sa propre date et sa propre simulation. Cartes synchronisées ; **ce qui est identique sur les deux est estompé**, seules les différences ressortent ; écart des indicateurs ; tableau « seulement en A / seulement en B ». | F5 |
+| **Détail (sous les cartes)** | Sans sélection : ouvrages indisponibles avec leurs **contraintes**, classement des ouvrages critiques par déficit. Clic sur un **poste** : schéma interne cliquable (jeux de barres, disjoncteurs, transformateurs), consommation de la semaine face au **secours** (total / partiel, déficit), chemins d'alimentation indépendants, consommation de l'année. Clic sur une **ligne** : état, transit, contraintes, conséquences de sa perte, consignations précédente / suivante, transit ± 3 jours. En comparaison : une colonne A et une colonne B. | F1, F2, F4 |
+| **Exports** | Rapport HTML (imprimable en PDF), rapport **Word**, carte en **SVG**. Date passée : état et transits ; date future ou simulation : alertes et leur description. | F6 |
+
+Un second écran, **Planning des travaux**, importe un programme de travaux (CSV ou Excel) après vérification et liste
+les moments où le planning crée un risque N-1.
+
+**Le risque N-1, en une phrase :** des ouvrages sont consignés pour travaux ; si un ouvrage de plus tombe en panne,
+certains postes peuvent perdre leur alimentation. L'application calcule ces postes à chaque instant, chiffre ce que les
+secours peuvent reprendre (feuille `matrice_antenne`), et les signale.
+
+Toute la vue est dans l'adresse de la page (`?a=2027-03-01T10:00&fa=L:Poste17-Poste20&b=…&sel=poste:Poste20`) :
+on peut la partager ou y revenir.
 
 ---
 
@@ -55,8 +61,8 @@ flowchart TB
     A["1. Sources<br/>Fichier Excel EDF (8 feuilles)<br/>Programme de travaux (CSV / Excel)"]
     B["2. Ingestion — Python, pandas<br/>ingestion/importer_edf.py : le « traducteur »<br/>backend/travaux.py : import depuis l'écran"]
     C["3. Base de données — PostgreSQL + PostGIS (Docker)<br/>postes, lignes, etats_lignes, transits,<br/>contraintes, consommations, reprises<br/>fonction SQL etat_reseau(instant)"]
-    D["4. API — FastAPI (Python)<br/>une adresse par question (/etat, /analyse…)<br/>analyse du graphe avec networkx"]
-    E["5. Site web — React + Vite (TypeScript)<br/>carte Leaflet, graphiques Chart.js,<br/>4 écrans (react-router)"]
+    D["4. API — FastAPI (Python)<br/>modele.py : postes complétés (JdB, DJ, TR)<br/>moteur.py : N-1 sur multigraphe, secours<br/>situation.py : état + simulation · rapport.py"]
+    E["5. Site web — React + Vite (TypeScript)<br/>carte Leaflet, comparaison A / B,<br/>panneau de détail, graphiques SVG"]
     A -->|fichiers| B -->|écriture SQL| C -->|lecture SQL| D -->|JSON sur http://localhost:8000| E
 ```
 
@@ -65,10 +71,22 @@ flowchart TB
 (`source = prevision`) sont dans la même table. La fonction SQL `etat_reseau(instant)` donne l'état de chaque ligne à
 n'importe quel instant : une ligne sans période en cours est en service.
 
-**Le calcul N-1 :** le réseau est vu comme un graphe (postes = nœuds, lignes en service = liens). La bibliothèque
-`networkx` trouve les **ponts**, c'est-à-dire les lignes dont la perte couperait le réseau en deux. Les postes en
-**antenne** (au bout d'une seule ligne, même sur le réseau complet) sont fragiles par construction : ils ne déclenchent
-pas d'alerte, car EDF les couvre par des capacités de reprise.
+**Le modèle des postes (`backend/modele.py`) :** EDF ne fournit que les lignes. Chaque poste est complété selon des
+règles réglables (`config/parametres.json`) : 2 jeux de barres 90 kV reliés par un disjoncteur de couplage s'il a au
+moins 3 lignes (sinon 1), un disjoncteur par départ de ligne, et 2 transformateurs (avec leur disjoncteur) pour les
+postes qui ont une consommation. Les deux circuits d'une ligne double (`_A`, `_B`) arrivent sur des jeux de barres différents.
+
+**Le calcul N-1 (`backend/moteur.py`) :** le réseau est un **multigraphe** (jeux de barres = nœuds, lignes et couplages
+= liens). Les circuits `_A` et `_B` restent deux liens distincts : consigner l'un rend l'autre critique. Un poste est
+alimenté s'il est relié au morceau principal du réseau (ou à une source déclarée) par au moins un transformateur en
+service. Pour chaque ouvrage encore en service, on simule sa perte et on liste les postes coupés ; seules les lignes qui
+sont des **ponts** du graphe ont besoin d'un recalcul complet. On distingue :
+- les **fragilités permanentes** (postes en antenne sur le réseau complet), couvertes par EDF par la reprise : pas d'alerte ;
+- les **risques nouveaux**, créés par les indisponibilités du moment : alertes orange.
+
+Le **secours** d'un poste coupé compare sa pointe de consommation de la semaine (Q80 hebdomadaire) à sa limite de reprise
+de la saison (hiver de novembre à mars, été sinon) : total, partiel (avec le déficit en MW) ou aucun.
+Les **chemins d'alimentation indépendants** sont comptés par un calcul de flot maximal (chaque ouvrage ne sert qu'une fois).
 
 | Technologie | Rôle | Pourquoi |
 |---|---|---|
@@ -76,10 +94,12 @@ pas d'alerte, car EDF les couvre par des capacités de reprise.
 | Docker | Lance la base | Même installation sur tous les ordinateurs |
 | Python 3.12, pandas | Import des fichiers | Lit Excel et CSV en quelques lignes |
 | FastAPI | API | Documentation automatique sur `/docs` |
-| networkx | Analyse du réseau | Calcul des ponts et des composantes du graphe |
+| networkx | Analyse du réseau | Multigraphe, ponts, composantes, flot maximal |
+| matplotlib, python-docx | Rapports | Carte SVG / PNG et rapport Word générés côté serveur |
+| pytest | Tests | Le moteur est testé sur de petits réseaux inventés |
 | React + Vite, TypeScript | Site web | Écrans réutilisables, typage des données |
 | Leaflet + OpenStreetMap | Carte | Carte interactive libre |
-| Chart.js | Graphiques | Simple pour les courbes et les barres |
+| SVG fait main | Graphiques | Barres et courbes légères, codage visuel maîtrisé |
 
 ---
 
@@ -196,16 +216,17 @@ L'import se fait en une seule transaction : en cas d'erreur, la base reste comme
 |---|---|
 | `.env` | Connexion à la base (utilisateur, mot de passe, port) |
 | `config/postes_complements.json` | Postes cités dans un nom de ligne mais absents de la feuille `postes` |
+| `config/parametres.json` | Hypothèses de modélisation : sources d'alimentation, ouvrages testés en N-1, mois d'hiver, règles des postes (jeux de barres, transformateurs, puissances), exceptions poste par poste |
 
-Exemple : la ligne `LORETO-Poste34` cite le poste **LORETO**, absent de la liste des postes. Il s'agit du **Poste24**
-(un poste d'Ajaccio resté non anonymisé). La correspondance est déclarée dans la configuration :
-
-```json
-"LORETO": { "alias_de": "Poste24", "note": "LORETO correspond au Poste24" }
-```
-
+Exemple : un nom de ligne du fichier EDF cite un poste resté non anonymisé et absent de la liste des postes. La
+correspondance avec le poste anonymisé est déclarée dans `config/postes_complements.json` (`"alias_de": "Poste24"`).
 Un poste totalement nouveau peut aussi être placé à la main avec `"latitude"` et `"longitude"`.
 Après une modification, relancez `python -m ingestion.importer_edf`.
+
+Dans `config/parametres.json` (relancer l'API après modification) :
+- `alimentation.sources` : postes reliés aux centrales ou à l'interconnexion. Vide = le plus grand morceau du réseau est considéré comme alimenté ;
+- `analyse_n1.types_ouvrages` : ouvrages dont on simule la perte (par défaut lignes et disjoncteurs de transformateur) ;
+- `modele_postes` et `postes` : nombre de jeux de barres et de transformateurs, par défaut et poste par poste.
 
 ---
 
@@ -215,24 +236,25 @@ Après une modification, relancez `python -m ingestion.importer_edf`.
 defi-edf-htb/
 ├── backend/                 L'API (FastAPI)
 │   ├── main.py              Toutes les adresses de l'API
-│   ├── analyse.py           Graphe du réseau, risque N-1, score de robustesse
+│   ├── modele.py            Le modèle : postes complétés (jeux de barres, disjoncteurs, transformateurs)
+│   ├── moteur.py            Calculs purs (sans base) : alimentation, N-1, secours, chemins
+│   ├── situation.py         Une situation = date + consignations fictives + pertes simulées ; détails, frise
+│   ├── rapport.py           Carte SVG / PNG, rapport HTML (PDF) et Word
+│   ├── analyse.py           Score de robustesse utilisé par le planning (s'appuie sur moteur.py)
 │   ├── stats.py             Disponibilité des lignes, statistiques
 │   └── travaux.py           Import, vérification et simulation de chantiers
 ├── commun/db.py             Connexion à la base (lit le .env)
 ├── config/                  Paramétrage sans toucher au code
 ├── data/                    Fichiers de données (non versionnés)
-├── docker/
-│   ├── init.sql             Tables de base + fonction etat_reseau(instant)
-│   └── schema_edf.sql       Tables ajoutées pour les données EDF
-├── frontend/src/            Le site (React + TypeScript)
+├── docker/                  Schéma de la base + fonction etat_reseau(instant)
+├── frontend/src/
 │   ├── api.ts               Adresse de l'API, types, couleurs, dates
-│   ├── composants/          CarteReseau (la carte), CurseurTemps (le temps)
-│   └── pages/               Les 4 écrans
-├── ingestion/
-│   └── importer_edf.py      Le « traducteur » : fichier Excel EDF → base
+│   ├── composants/          CarteReseau, Frise, PanneauCarte, Details, SchemaPoste, Graphiques
+│   └── pages/               EspaceReseau (écran principal), Importer (planning des travaux)
+├── ingestion/importer_edf.py  Le « traducteur » : fichier Excel EDF → base
+├── tests/test_moteur.py     Tests du moteur sur de petits réseaux inventés (.venv/bin/pytest -q)
 ├── docker-compose.yml       Lance PostgreSQL + PostGIS
-├── requirements.txt         Bibliothèques Python
-└── .env.example             Modèle du fichier .env
+└── requirements.txt         Bibliothèques Python
 ```
 
 ---
@@ -243,6 +265,14 @@ Documentation interactive : **http://localhost:8000/docs** (on peut tester chaqu
 
 | Adresse | Rôle |
 |---|---|
+| `GET /situation?instant=&fictifs=&pertes=` | **Tout l'écran principal** : état des lignes et postes, indisponibilités et contraintes, risques N-1, secours, indicateurs, synthèse |
+| `GET /detail/poste?nom=&instant=…` | Schéma interne, chemins d'alimentation, consommation de l'année, menaces |
+| `GET /detail/ligne?nom=&instant=…` | État, transit, contraintes, consignations, conséquences de sa perte |
+| `GET /frise?debut=&fin=…` | Niveau de risque par période (colore la barre du temps) |
+| `GET /ouvrages` | Ouvrages consignables (identifiants `L:`, `DJL:`, `JDB:`, `DJC:`, `DJT:`) |
+| `GET /parametres` | Hypothèses de modélisation en vigueur |
+| `GET /rapport?instant=…&format=html\|docx` | Rapport complet (HTML imprimable en PDF, ou Word) |
+| `GET /export/carte?instant=…&format=svg\|png` | Carte de la situation en image |
 | `GET /reseau` | Postes et lignes en GeoJSON |
 | `GET /periode` | Dates couvertes par l'historique et le prévisionnel |
 | `GET /etat?instant=` | État de chaque ligne à un instant |
@@ -304,19 +334,21 @@ git push
 ## 11. Limites du prototype
 
 - **Données anonymisées** : les noms de postes et de lignes sont des identifiants (`Poste10`…) ; les textes de contraintes sont fictifs.
-- **Tracé des lignes** : EDF ne fournit pas le tracé réel ; chaque ligne est un trait droit entre ses deux postes.
-- **Origine de l'électricité** : les centrales et l'interconnexion ne sont pas dans les données. Un poste est considéré comme
-  « isolé » s'il n'est plus relié au **plus grand morceau** du réseau. Si le réseau se coupe en deux parties de taille proche,
-  la plus petite est signalée, même si elle contient une centrale.
+- **Architecture interne des postes inventée** : jeux de barres, disjoncteurs, couplages, transformateurs et leurs puissances
+  sont générés par des règles (`config/parametres.json`), faute de données EDF. Le schéma de poste l'indique.
+- **Tracé des lignes** : EDF ne fournit pas le tracé réel ; chaque ligne est un trait droit entre ses deux postes (longueur à vol d'oiseau).
+- **Origine de l'électricité** : les centrales et l'interconnexion ne sont pas dans les données. Sans source déclarée, un poste est
+  alimenté s'il est relié au **plus grand morceau** du réseau. Si le réseau se coupe en deux parties de taille proche,
+  la plus petite est signalée, même si elle contient une centrale. Les sources peuvent être déclarées dans la configuration.
 - **Capacités des lignes** : l'analyse N-1 est topologique (« existe-t-il encore un chemin ? »). Elle ne vérifie pas si les lignes
   restantes peuvent supporter le transit reporté.
-- **Postes en antenne** : ils ne déclenchent pas d'alerte N-1, car ils sont fragiles par construction et couverts par la reprise.
-- **Périodes couvertes** : historique 2025 et prévisionnel 2027 uniquement ; 2026 n'est pas dans les données.
-- **Convention horaire** : une valeur à 0 à 09:00 vaut pour toute l'heure 09:00–10:00 ; `duration_h` d'EDF compte l'heure de début et l'heure de fin.
-- **LORETO** est traité comme le Poste24 (voir `config/postes_complements.json`).
+- **Secours** : la consommation est la pointe hebdomadaire (Q80) de la feuille `matrice_antenne`, connue pour 28 postes ;
+  les autres sont des postes de transit (« pas de consommation connue »).
+- **Transits** : fournis seulement pour l'historique 2025.
+- **Périodes couvertes** : historique 2025 et prévisionnel 2027 ; une autre date est affichée avec toutes les lignes en service.
+- **Convention horaire** : une valeur à 0 à 09:00 vaut pour toute l'heure 09:00–10:00.
+- **Rapports** : HTML (PDF par l'impression du navigateur) et Word ; pas de PowerPoint.
 - **Pas d'authentification** : l'application est prévue pour un usage local ou sur un réseau interne.
-- **En cours de développement** : affichage des transits et des contraintes sur la carte, calcul du déficit de secours,
-  génération de rapports Word / PDF, export de la carte en SVG.
 
 ---
 

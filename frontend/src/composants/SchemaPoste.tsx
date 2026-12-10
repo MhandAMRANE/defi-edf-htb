@@ -1,0 +1,93 @@
+// Schéma unifilaire simplifié d'un poste : jeux de barres 90 kV (traits horizontaux), départs de lignes
+// au-dessus avec leur disjoncteur (carré), transformateurs en dessous avec leur disjoncteur, et le couplage
+// entre les deux jeux de barres. Chaque jeu de barres et chaque disjoncteur est cliquable pour le consigner.
+import { C, type DetailPoste, type EtatOuvrage } from "../api";
+
+const COULEUR: Record<EtatOuvrage, string> = {
+  en_service: C.encre, consigne: C.bleu, consigne_fictif: C.bleu, perte: C.rouge, ouverte: C.bleu,
+};
+const TIRETS: Partial<Record<EtatOuvrage, string>> = { consigne: "6 4", consigne_fictif: "1.5 4", perte: "1.5 4", ouverte: "3 3" };
+
+type Props = { schema: DetailPoste["schema"]; choisi: string | null; onOuvrage: (id: string) => void };
+
+export default function SchemaPoste({ schema, choisi, onOuvrage }: Props) {
+  const nbJdb = schema.jeux_de_barres.length;
+  const pas = 74, gauche = 70;
+  const colonnes = Math.max(schema.departs.length, schema.transformateurs.length, 2);
+  const L = gauche + colonnes * pas + 20;
+  const yJdb = (id: string) => 92 + schema.jeux_de_barres.findIndex((j) => j.id === id) * 44;
+  const yBas = 92 + (nbJdb - 1) * 44;
+  const H = yBas + 120;
+
+  // Un disjoncteur : petit carré, plein s'il est fermé (en service), vide s'il est ouvert (consigné)
+  const Disjoncteur = ({ id, etat, x, y }: { id: string; etat: EtatOuvrage; x: number; y: number }) => (
+    <g className="cliquable" onClick={() => onOuvrage(id)}>
+      <title>{`Disjoncteur ${id} — cliquez pour le consigner ou simuler sa perte`}</title>
+      {choisi === id && <rect x={x - 12} y={y - 12} width={24} height={24} fill="none" stroke={C.encre} strokeOpacity={0.35} strokeWidth={4} rx={3} />}
+      <rect x={x - 7} y={y - 7} width={14} height={14} rx={1.5} strokeWidth={2}
+        stroke={COULEUR[etat]} fill={etat === "en_service" ? COULEUR[etat] : "#fff"} />
+    </g>
+  );
+
+  return (
+    <svg viewBox={`0 0 ${L} ${H}`} width={L * 1.15} className="schema">
+      {/* départs de lignes */}
+      {schema.departs.map((d, i) => {
+        const x = gauche + i * pas + pas / 2, y = yJdb(d.jeu_de_barres);
+        const etatTrait: EtatOuvrage = d.etat_ligne === "en_service" ? "en_service" : d.etat_ligne;
+        return (
+          <g key={d.ligne}>
+            <line x1={x} x2={x} y1={14} y2={y} stroke={COULEUR[etatTrait]} strokeWidth={2} strokeDasharray={TIRETS[etatTrait]} />
+            <circle cx={x} cy={y} r={3} fill={C.encre} />
+            <text x={x} y={10} textAnchor="middle" className="schema-texte">→ {d.vers}</text>
+            <text x={x + 5} y={26} className="schema-petit">{d.ligne.match(/_[AB]$/)?.[0].slice(1) ?? ""}</text>
+            <Disjoncteur id={d.disjoncteur.id} etat={d.disjoncteur.etat} x={x} y={48} />
+          </g>
+        );
+      })}
+
+      {/* jeux de barres */}
+      {schema.jeux_de_barres.map((j, k) => {
+        const y = yJdb(j.id);
+        return (
+          <g key={j.id} className="cliquable" onClick={() => onOuvrage(j.id)}>
+            <title>{`${j.libelle} — ${j.sous_tension ? "sous tension" : "hors tension"} — cliquez pour le consigner`}</title>
+            {choisi === j.id && <line x1={gauche - 6} x2={L - 14} y1={y} y2={y} stroke={C.encre} strokeOpacity={0.25} strokeWidth={12} />}
+            <line x1={gauche} x2={L - 20} y1={y} y2={y} strokeWidth={5} strokeLinecap="round"
+              stroke={j.etat !== "en_service" ? COULEUR[j.etat] : j.sous_tension ? C.encre : C.gris}
+              strokeDasharray={TIRETS[j.etat] ?? (j.sous_tension ? undefined : "6 4")} />
+            <text x={4} y={y + 4} className="schema-texte">JdB {k + 1}</text>
+          </g>
+        );
+      })}
+
+      {/* couplage entre les deux jeux de barres */}
+      {schema.couplage && nbJdb === 2 && (
+        <g>
+          <line x1={gauche - 18} x2={gauche - 18} y1={yJdb(schema.jeux_de_barres[0].id)} y2={yBas}
+            stroke={COULEUR[schema.couplage.etat]} strokeWidth={2} strokeDasharray={TIRETS[schema.couplage.etat]} />
+          <line x1={gauche - 18} x2={gauche} y1={yJdb(schema.jeux_de_barres[0].id)} y2={yJdb(schema.jeux_de_barres[0].id)} stroke={C.encre} strokeWidth={2} />
+          <line x1={gauche - 18} x2={gauche} y1={yBas} y2={yBas} stroke={C.encre} strokeWidth={2} />
+          <Disjoncteur id={schema.couplage.id} etat={schema.couplage.etat} x={gauche - 18} y={(yJdb(schema.jeux_de_barres[0].id) + yBas) / 2} />
+        </g>
+      )}
+
+      {/* transformateurs 90 kV / HTA */}
+      {schema.transformateurs.map((t, i) => {
+        const x = gauche + i * pas + pas / 2, y = yJdb(t.jeu_de_barres);
+        const couleur = t.en_service ? C.encre : C.gris;
+        return (
+          <g key={t.id}>
+            <line x1={x} x2={x} y1={y} y2={yBas + 58} stroke={couleur} strokeWidth={2} />
+            <circle cx={x} cy={y} r={3} fill={C.encre} />
+            <Disjoncteur id={t.disjoncteur.id} etat={t.disjoncteur.etat} x={x} y={yBas + 30} />
+            <circle cx={x} cy={yBas + 66} r={9} fill="#fff" stroke={couleur} strokeWidth={2} />
+            <circle cx={x} cy={yBas + 78} r={9} fill="none" stroke={couleur} strokeWidth={2} />
+            <text x={x} y={yBas + 104} textAnchor="middle" className="schema-texte">TR{i + 1} · {t.puissance_mva} MVA</text>
+            {!t.en_service && <text x={x} y={yBas + 116} textAnchor="middle" className="schema-petit">hors service</text>}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}

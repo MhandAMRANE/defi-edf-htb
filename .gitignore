@@ -3,4 +3,4 @@ __pycache__/
 .env
 data/*
 !data/.gitkeep
-node_modules/
+node_modules/.pytest_cache/

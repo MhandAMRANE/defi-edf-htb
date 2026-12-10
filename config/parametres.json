@@ -1,0 +1,29 @@
+{
+  "_explication": "Hypothèses de modélisation, modifiables sans toucher au code. EDF ne fournit que les postes et les lignes : l'architecture interne des postes (jeux de barres, disjoncteurs, transformateurs) est générée à partir des règles ci-dessous. Après une modification, redémarrez l'API.",
+
+  "alimentation": {
+    "_note": "Postes où l'électricité est produite ou importée (centrales, interconnexion). Liste vide = on considère que la plus grande partie connexe du réseau est alimentée.",
+    "sources": []
+  },
+
+  "analyse_n1": {
+    "_note": "Ouvrages dont on simule automatiquement la perte (le « 2e défaut »). Types possibles : ligne, disjoncteur_transfo, jeu_de_barres, disjoncteur_couplage. Les défauts de jeu de barres sont rares : ils ne sont pas testés par défaut, mais restent consignables et simulables à la main.",
+    "types_ouvrages": ["ligne", "disjoncteur_transfo"]
+  },
+
+  "saisons": {
+    "_note": "Mois où s'applique la limite de reprise « hiver » de la matrice EDF ; les autres mois utilisent la limite « été ».",
+    "mois_hiver": [11, 12, 1, 2, 3]
+  },
+
+  "modele_postes": {
+    "_note": "Règles de génération des schémas de postes (schémas types des postes 90 kV).",
+    "nb_lignes_pour_double_jeu_de_barres": 3,
+    "transformateurs_par_poste": 2,
+    "puissances_transformateurs_mva": [20, 36, 40]
+  },
+
+  "postes": {
+    "_note": "Exceptions poste par poste. Exemple : \"Poste10\": {\"jeux_de_barres\": 1, \"transformateurs\": 3}"
+  }
+}

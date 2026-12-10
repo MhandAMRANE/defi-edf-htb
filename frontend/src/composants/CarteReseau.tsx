@@ -1,119 +1,176 @@
-// La carte du réseau, réutilisée par 3 écrans (Vue réseau, Comparer, Détail d'une ligne).
-// On lui donne l'état des lignes et elle colore chaque ligne ; elle ne fait aucun appel à l'API.
-import { useEffect } from "react";
-import { MapContainer, TileLayer, Polyline, CircleMarker, Tooltip, useMap, useMapEvents } from "react-leaflet";
+// La carte du réseau dans l'état d'une situation. Elle ne fait aucun appel à l'API : on lui donne la situation.
+//
+// Codage visuel (principe : 90 % de gris, la couleur seulement pour ce qui demande l'attention) :
+//   ligne en service        gris fin            (épaisseur ∝ transit si la couche « transits » est activée)
+//   ligne critique (N-1)    orange              sa perte couperait des postes
+//   consignée (travaux)     bleu, tirets        fictive : bleu, pointillés ; perte simulée : rouge, pointillés
+//   poste normal            petit rond blanc
+//   poste menacé (N-1)      rond orange, plus gros, nom affiché
+//   poste sans alimentation rond rouge, encore plus gros, nom affiché
+//   équipement interne consigné : contour bleu épais
+// En comparaison, ce qui est identique sur l'autre carte est estompé (figure / fond) : seules les différences ressortent.
+import { Fragment, useEffect, useRef } from "react";
+import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { COULEURS, LIBELLES, type EtatLigne, type Feature } from "../api";
+import { C, LIBELLE_ETAT, mw, type LigneSituation, type PosteSituation, type Selection, type Situation } from "../api";
 
-// Position d'une carte : son centre [lat, lon] et son niveau de zoom
 export type Vue = { centre: [number, number]; zoom: number };
 
-// Petit composant invisible, placé DANS la carte, qui la synchronise avec une position partagée :
-// - quand l'utilisateur bouge la carte, il prévient le parent (onVueChange) ;
-// - quand la position partagée change (l'autre carte a bougé), il déplace cette carte.
-function Synchro({ vue, onVueChange }: { vue: Vue; onVueChange: (v: Vue) => void }) {
+// Gère la vue de la carte :
+//  - au départ et quand la taille du conteneur change, on cadre sur l'ensemble des postes ;
+//  - en comparaison, quand l'utilisateur déplace une carte, l'autre suit (onVue / vue partagée).
+// Les déplacements faits par le programme ne sont pas renvoyés à l'autre carte (sinon elles se renverraient la balle).
+function GestionVue({ cadre, vue, onVue }: { cadre: [number, number][]; vue?: Vue; onVue?: (v: Vue) => void }) {
   const carte = useMap();
+  const auto = useRef(false);
+  const programme = (action: () => void) => { auto.current = true; action(); auto.current = false; };
   useMapEvents({
     moveend: () => {
+      if (auto.current || !onVue) return;
       const c = carte.getCenter();
-      const nouvelle: Vue = { centre: [c.lat, c.lng], zoom: carte.getZoom() };
-      // on ne prévient que si la position a vraiment changé (sinon les deux cartes se renverraient la balle)
-      if (nouvelle.zoom !== vue.zoom || Math.abs(nouvelle.centre[0] - vue.centre[0]) > 1e-6 || Math.abs(nouvelle.centre[1] - vue.centre[1]) > 1e-6) {
-        onVueChange(nouvelle);
-      }
+      onVue({ centre: [c.lat, c.lng], zoom: carte.getZoom() });
     },
   });
   useEffect(() => {
-    carte.setView(vue.centre, vue.zoom, { animate: false });
-  }, [carte, vue]);
-  return null;
-}
-
-// Petit composant invisible qui cadre la carte sur une liste de points (ex. la ligne choisie)
-function Cadrer({ points }: { points: [number, number][] }) {
-  const carte = useMap();
-  const cle = JSON.stringify(points);
+    const obs = new ResizeObserver(() => programme(() => {
+      carte.invalidateSize({ pan: false });
+      carte.fitBounds(cadre, { padding: [20, 20], animate: false });
+      // le calque des lignes et postes doit être recalé sur le fond après ce changement de taille
+      requestAnimationFrame(() => programme(() => carte.fire("viewreset").fire("moveend")));
+    }));
+    obs.observe(carte.getContainer());
+    return () => obs.disconnect();
+  }, [carte]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (points.length) carte.fitBounds(points, { padding: [24, 24], maxZoom: 10 });
-  }, [carte, cle]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!vue) return;
+    const c = carte.getCenter();
+    if (carte.getZoom() !== vue.zoom || Math.abs(c.lat - vue.centre[0]) > 1e-6 || Math.abs(c.lng - vue.centre[1]) > 1e-6)
+      programme(() => carte.setView(vue.centre, vue.zoom, { animate: false }));
+  }, [carte, vue]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }
 
-// Deux circuits entre les mêmes postes (« Poste11-Poste21_A » et « _B ») se superposeraient :
-// on écarte légèrement le A d'un côté et le B de l'autre, perpendiculairement à la ligne.
-function decaler2eCircuit(nom: string, points: [number, number][]): [number, number][] {
-  const sens = nom.endsWith("_A") ? 1 : nom.endsWith("_B") ? -1 : 0;
-  if (!sens || points.length < 2) return points;
-  const [[lat1, lon1], [lat2, lon2]] = [points[0], points.at(-1)!];
-  const longueur = Math.hypot(lat2 - lat1, lon2 - lon1) || 1;
-  const ecart = 0.006 * sens;   // environ 600 m
-  const [dLat, dLon] = [(-(lon2 - lon1) / longueur) * ecart, ((lat2 - lat1) / longueur) * ecart];
-  return points.map(([lat, lon]) => [lat + dLat, lon + dLon]);
+// Les deux circuits d'une ligne double (_A / _B) sont légèrement écartés pour ne pas se superposer
+function positions(l: LigneSituation, postes: Record<string, PosteSituation>): [number, number][] {
+  const a = postes[l.depart], b = postes[l.arrivee];
+  const sens = l.nom.endsWith("_A") ? 1 : l.nom.endsWith("_B") ? -1 : 0;
+  const long = Math.hypot(b.lat - a.lat, b.lon - a.lon) || 1;
+  const e = 0.005 * sens;
+  const [dLat, dLon] = [(-(b.lon - a.lon) / long) * e, ((b.lat - a.lat) / long) * e];
+  return [[a.lat + dLat, a.lon + dLon], [b.lat + dLat, b.lon + dLon]];
 }
+
+function styleLigne(l: LigneSituation, transits: boolean) {
+  const largeur = transits && l.transit_mw !== null ? 1.5 + l.transit_mw / 6 : 2.5;
+  switch (l.etat) {
+    case "consigne": return { color: C.bleu, weight: 4, dashArray: "9 6" };
+    case "consigne_fictif": return { color: C.bleu, weight: 4, dashArray: "1 7", lineCap: "round" as const };
+    case "perte": return { color: C.rouge, weight: 4, dashArray: "1 7", lineCap: "round" as const };
+    case "ouverte": return { color: C.bleu, weight: 2, dashArray: "3 5" };
+    default: return l.critique ? { color: C.orange, weight: Math.max(largeur, 3.5) } : { color: C.gris, weight: largeur };
+  }
+}
+
+function stylePoste(p: PosteSituation) {
+  const interne = p.equipements_indisponibles.length > 0;
+  const contour = { color: interne ? C.bleu : C.texte, weight: interne ? 3 : 1.2 };
+  if (p.statut === "sans_alimentation") return { rayon: 10, ...contour, fillColor: C.rouge };
+  if (p.menace) return { rayon: 7.5, ...contour, fillColor: C.orange };
+  return { rayon: 5, ...contour, fillColor: "#fff" };
+}
+
+// Ce qui compte pour la comparaison : une ligne ou un poste « a changé » si son état diffère sur l'autre carte
+const signatureLigne = (l: LigneSituation) => `${l.etat}|${l.critique}`;
+const signaturePoste = (p: PosteSituation) => `${p.statut}|${p.menace}|${p.equipements_indisponibles.join()}`;
 
 type Props = {
-  reseau: Feature[];                       // postes et lignes (GeoJSON de /reseau)
-  etats?: EtatLigne[];                     // état de chaque ligne à l'instant choisi
-  postesIsoles?: string[];                 // postes à dessiner en rouge
-  lignesSurlignees?: number[];             // lignes à mettre en évidence (comparaison, fiche)
-  onClicLigne?: (id: number) => void;      // que faire quand on clique sur une ligne
-  hauteur?: number;
-  vue?: Vue;                               // facultatif : position partagée avec une autre carte
-  onVueChange?: (v: Vue) => void;
+  situation: Situation;
+  autre?: Situation | null;           // l'autre situation (comparaison) : ce qui est identique est estompé
+  selection: Selection;
+  onSelection: (s: Selection) => void;
+  transits?: boolean;
+  vue?: Vue; onVue?: (v: Vue) => void;
+  hauteur: number;
 };
 
-export default function CarteReseau({ reseau, etats = [], postesIsoles = [], lignesSurlignees = [], onClicLigne, hauteur = 520, vue, onVueChange }: Props) {
-  const etatDe = (id: number) => etats.find((e) => e.ligne_id === id);
-  const lignes = reseau.filter((f) => f.properties.objet === "ligne");
-  const postes = reseau.filter((f) => f.properties.objet === "poste");
-  const surlignage = lignesSurlignees.length > 0;
+export default function CarteReseau({ situation, autre, selection, onSelection, transits = false, vue, onVue, hauteur }: Props) {
+  const postes = Object.fromEntries(situation.postes.map((p) => [p.nom, p]));
+  const cadre = situation.postes.map((p) => [p.lat, p.lon] as [number, number]);
+  const lignesAutre = autre ? Object.fromEntries(autre.lignes.map((l) => [l.nom, signatureLigne(l)])) : null;
+  const postesAutre = autre ? Object.fromEntries(autre.postes.map((p) => [p.nom, signaturePoste(p)])) : null;
+  const estompee = (l: LigneSituation) => lignesAutre !== null && lignesAutre[l.nom] === signatureLigne(l);
+  const estompe = (p: PosteSituation) => postesAutre !== null && postesAutre[p.nom] === signaturePoste(p);
+  const choisi = (type: "poste" | "ligne", nom: string) => selection?.type === type && selection.nom === nom;
+
+  // On dessine d'abord le fond (gris), puis ce qui ressort, pour que les alertes soient au-dessus
+  const ordre = (l: LigneSituation) => (l.etat !== "en_service" ? 2 : l.critique ? 1 : 0);
+  const lignes = [...situation.lignes].sort((a, b) => ordre(a) - ordre(b));
 
   return (
-    <MapContainer center={[42.15, 9.1]} zoom={8} zoomSnap={0.25} style={{ height: hauteur }} className="carte">
-      <TileLayer attribution="&copy; OpenStreetMap" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-      {vue && onVueChange && <Synchro vue={vue} onVueChange={onVueChange} />}
-      {/* Sans position imposée : on cadre la carte sur l'ensemble des postes */}
-      {!vue && lignesSurlignees.length !== 1 && (
-        <Cadrer points={postes.map((f) => [f.geometry.coordinates[1], f.geometry.coordinates[0]] as [number, number])} />
-      )}
-      {/* Une seule ligne mise en évidence (fiche d'une ligne) : on zoome dessus */}
-      {!vue && lignesSurlignees.length === 1 && (
-        <Cadrer points={(lignes.find((f) => f.properties.id === lignesSurlignees[0])?.geometry.coordinates ?? [])
-          .map(([lon, lat]: number[]) => [lat, lon])} />
-      )}
+    <MapContainer bounds={cadre} boundsOptions={{ padding: [20, 20] }}
+      zoomSnap={0.25} scrollWheelZoom={false} style={{ height: hauteur }} className="carte">
+      {/* Fond OpenStreetMap passé en gris clair (CSS .fond-carte) : il situe sans concurrencer les données */}
+      <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" className="fond-carte" attribution="&copy; OpenStreetMap" />
+      <GestionVue cadre={cadre} vue={vue} onVue={onVue} />
 
-      {lignes.map((f) => {
-        const id = f.properties.id;
-        const e = etatDe(id);
-        const etat = e?.etat ?? "en_service";
-        const enAvant = lignesSurlignees.includes(id);
-        // GeoJSON donne [longitude, latitude] ; Leaflet attend [latitude, longitude]
-        const points = decaler2eCircuit(f.properties.nom, f.geometry.coordinates.map(([lon, lat]: number[]) => [lat, lon]));
+      {lignes.map((l) => {
+        const pos = positions(l, postes);
+        const fond = estompee(l);
         return (
-          <Polyline key={id} positions={points}
-            eventHandlers={{ click: () => onClicLigne?.(id) }}
-            pathOptions={{
-              color: COULEURS[etat],
-              weight: enAvant ? 9 : etat === "en_service" ? 4 : 7,
-              // si on surligne certaines lignes, les autres deviennent pâles
-              opacity: surlignage && !enAvant ? 0.3 : 1,
-              dashArray: etat === "travaux" ? "10 8" : undefined,
-            }}>
-            <Tooltip>{f.properties.nom} : {LIBELLES[etat]}{e?.motif ? ` (${e.motif})` : ""}</Tooltip>
-          </Polyline>
+          <Fragment key={l.nom}>
+            {choisi("ligne", l.nom) && <Polyline positions={pos} pathOptions={{ color: C.encre, weight: 12, opacity: 0.25 }} />}
+            <Polyline positions={pos} pathOptions={{ ...styleLigne(l, transits), opacity: fond ? 0.2 : 1 }}
+              eventHandlers={{ click: () => onSelection({ type: "ligne", nom: l.nom }) }}>
+              <Tooltip sticky>
+                <strong>{l.nom}</strong> — {LIBELLE_ETAT[l.etat]}
+                {l.transit_mw !== null && <> · {mw(l.transit_mw)}</>}
+                {l.critique && <><br />⚠ Sa perte couperait : {l.postes_menaces.join(", ")}</>}
+              </Tooltip>
+            </Polyline>
+            {/* zone de clic plus large que le trait, pour viser facilement */}
+            <Polyline positions={pos} pathOptions={{ opacity: 0, weight: 14 }}
+              eventHandlers={{ click: () => onSelection({ type: "ligne", nom: l.nom }) }} />
+          </Fragment>
         );
       })}
 
-      {postes.map((f) => {
-        const [lon, lat] = f.geometry.coordinates;
-        const isole = postesIsoles.includes(f.properties.nom);
+      {situation.postes.map((p) => {
+        const s = stylePoste(p);
+        const fond = estompe(p);
+        const important = p.statut === "sans_alimentation" || p.menace || choisi("poste", p.nom);
         return (
-          <CircleMarker key={`p${f.properties.id}`} center={[lat, lon]} radius={isole ? 10 : 6}
-            pathOptions={{ color: isole ? "#E24B4A" : "#2C2C2A", fillColor: isole ? "#E24B4A" : "#fff", fillOpacity: 1 }}>
-            <Tooltip>{f.properties.nom} ({f.properties.tension_kv} kV){isole ? " : ISOLÉ" : ""}</Tooltip>
-          </CircleMarker>
+          <Fragment key={p.nom}>
+            {choisi("poste", p.nom) && (
+              <CircleMarker center={[p.lat, p.lon]} radius={s.rayon + 6} pathOptions={{ color: C.encre, weight: 2, fill: false }} />
+            )}
+            <CircleMarker center={[p.lat, p.lon]} radius={s.rayon}
+              pathOptions={{ color: s.color, weight: s.weight, fillColor: s.fillColor, fillOpacity: 1, opacity: fond ? 0.25 : 1 }}
+              eventHandlers={{ click: () => onSelection({ type: "poste", nom: p.nom }) }}>
+              {/* Les noms ne sont affichés en permanence que pour les postes à problème (moins de bruit) */}
+              <Tooltip permanent={important && !fond} direction="right" offset={[s.rayon, 0]} className={important ? "etiquette" : ""}>
+                {p.nom}{p.statut === "sans_alimentation" ? " · sans alimentation" : p.menace ? " · menacé" : ""}
+              </Tooltip>
+            </CircleMarker>
+          </Fragment>
         );
       })}
     </MapContainer>
+  );
+}
+
+// Légende compacte, sous la carte
+export function Legende({ comparaison }: { comparaison: boolean }) {
+  const trait = (style: React.CSSProperties) => <i style={{ borderTopWidth: 3, borderTopStyle: "solid", ...style }} />;
+  return (
+    <div className="legende">
+      <span>{trait({ borderColor: C.gris })}En service</span>
+      <span>{trait({ borderColor: C.orange })}Critique (N-1)</span>
+      <span>{trait({ borderColor: C.bleu, borderTopStyle: "dashed" })}Consignée</span>
+      <span>{trait({ borderColor: C.bleu, borderTopStyle: "dotted" })}Fictive</span>
+      <span>{trait({ borderColor: C.rouge, borderTopStyle: "dotted" })}Perte simulée</span>
+      <span><b className="rond" style={{ background: C.orange }} />Poste menacé</span>
+      <span><b className="rond grand" style={{ background: C.rouge }} />Sans alimentation</span>
+      {comparaison && <span className="discret">Estompé = identique sur l'autre carte</span>}
+    </div>
   );
 }
