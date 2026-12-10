@@ -5,6 +5,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import type { AdresseLecture } from "../reseau/useAdresseLecture";
 import PanneauCarte from "../composants/PanneauCarte";
+import IndicateurDossier from "../composants/IndicateurDossier";
+import PeriodesReseau from "../composants/PeriodesReseau";
+import Icone from "../composants/Icone";
 import { useNomsPostes } from "../composants/noms-postes";
 import { usePreferences } from "../preferences";
 import { anneePrecedente, initialiserComparaison, lireScenarioUrl, instantLocal } from "../scenario-url";
@@ -15,7 +18,7 @@ import RechercheOuvrage from "../reseau/RechercheOuvrage";
 import ComparaisonDetaillee from "../composants/ComparaisonDetaillee";
 import PanneauSecours from "../composants/PanneauSecours";
 import { type Vue } from "../composants/CarteReseau";
-import { FONDS, type FondCarte, lisible, mw, decaler, instantParDefaut, invaliderPeriode, usePeriodeEtat, useSituation, type OptionsSecours, type Scenario, type Selection } from "../api";
+import { C, FONDS, type FondCarte, lisible, mw, decaler, instantParDefaut, invaliderPeriode, usePeriodeEtat, useSituation, type OptionsSecours, type Scenario, type Selection } from "../api";
 
 const liste = (v: string | null) => (v ? v.split(",").filter(Boolean) : []);
 
@@ -211,33 +214,33 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
       <div className={compare || secoursOuvert ? "network-dual-body" : "network-single-body"}>
         {!compare && !secoursOuvert && <aside className="network-dossier" aria-label="Situation du réseau">
           <header className="network-dossier-header">
-            <div className="network-dossier-eyebrow"><span>Situation du réseau</span></div>
+            <div className="network-dossier-eyebrow"><Icone nom="reseau" /><span>Situation du réseau</span></div>
             <h2>{lisible(scenarioA.instant)}</h2>
-            <div className="network-period-switch" role="group" aria-label="Période de consultation">
-              {periode?.historique && <button aria-pressed={!!s?.donnees.libelle.toLowerCase().includes("histor")} onClick={() => ecrire("a", { ...scenarioA, instant: periode.historique!.debut.slice(0, 16) })}>Historique</button>}
-              {periode?.prevision && <button aria-pressed={!!s?.donnees.libelle.toLowerCase().includes("prévision")} onClick={() => ecrire("a", { ...scenarioA, instant: periode.prevision!.debut.slice(0, 16) })}>Prévisionnel</button>}
-            </div>
-            <p className="network-source-label">{s?.donnees.libelle ?? "Chargement…"}{s && ` · semaine ${s.semaine} · secours ${s.saison === "hiver" ? "hiver" : "été"}`}</p>
+            <PeriodesReseau periode={periode} instant={scenarioA.instant} onInstant={instant => ecrire("a", { ...scenarioA, instant })} />
+            <p className="network-source-label">{s?.donnees.libelle ?? (A.erreur ? "Données indisponibles" : "Chargement…")}{s && ` · semaine ${s.semaine} · secours ${s.saison === "hiver" ? "hiver" : "été"}`}</p>
           </header>
           <div className="network-dossier-scroll">
             {s && <div className="network-overview">
-              <div className={`network-overview-message network-status-${s.message.niveau}`}><strong>{s.message.situation}</strong><p>{s.message.probleme}</p></div>
-              <dl className="network-key-figures">
-                <div><dt>Indisponibles</dt><dd>{s.kpis.ouvrages_indisponibles}</dd></div>
-                <div><dt>Postes coupés</dt><dd className={s.kpis.postes_sans_alimentation ? "network-danger" : ""}>{s.kpis.postes_sans_alimentation ?? "—"}</dd></div>
-                <div><dt>Exposés N-1</dt><dd className={s.kpis.postes_menaces ? "network-warning" : ""}>{s.kpis.postes_menaces ?? "—"}</dd></div>
-                {s.robustesse && <div><dt>Robustesse</dt><dd>{s.donnees.couvert && s.robustesse.score != null ? `${s.robustesse.score} / 100` : "—"}</dd></div>}
-                <div><dt>Pire déficit</dt><dd>{mw(s.kpis.deficit_max_mw)}</dd></div>
+              <div className={`network-overview-message network-status-${s.message.niveau}`}>
+                <Icone nom={s.message.niveau === "vert" ? "etat" : "contraintes"} />
+                <div><strong>{s.message.situation}</strong><p>{s.message.probleme}</p></div>
+              </div>
+              <dl className="network-key-figures" aria-label="Indicateurs de la situation du réseau">
+                <IndicateurDossier titre="Indisponibles" icone="equipement" valeur={s.kpis.ouvrages_indisponibles} />
+                <IndicateurDossier titre="Postes coupés" icone="alimentation" valeur={s.kpis.postes_sans_alimentation ?? "—"} couleur={s.kpis.postes_sans_alimentation ? C.rouge : undefined} />
+                <IndicateurDossier titre="Exposés N-1" icone="contraintes" valeur={s.kpis.postes_menaces ?? "—"} couleur={s.kpis.postes_menaces ? C.orange : undefined} />
+                {s.robustesse && <IndicateurDossier titre="Robustesse" icone="etat" valeur={s.donnees.couvert && s.robustesse.score != null ? <>{s.robustesse.score}<small>/ 100</small></> : "—"} />}
+                <IndicateurDossier titre="Pire déficit" icone="secours" valeur={mw(s.kpis.deficit_max_mw)} couleur={s.kpis.deficit_max_mw ? C.rouge : undefined} />
               </dl>
-              <p className="network-action-note">{s.message.action}</p>
+              <div className="network-action-note"><Icone nom="travaux" /><p>{s.message.action}</p></div>
             </div>}
+            <footer className="network-dossier-footer">
+              {selection && <button onClick={() => montrerDossier("ouvrage")}>Consulter {titreSelection} <span aria-hidden="true">↓</span></button>}
+              <button onClick={() => montrerDossier("synthese")}>Synthèse et contraintes <span aria-hidden="true">↓</span></button>
+              <button onClick={() => montrerDossier("simulation")}>Simuler une indisponibilité <span aria-hidden="true">↓</span></button>
+              <button onClick={comparer}>Comparer deux situations <span aria-hidden="true">↗</span></button>
+            </footer>
           </div>
-          <footer className="network-dossier-footer">
-            {selection && <button onClick={() => montrerDossier("ouvrage")}>Consulter {titreSelection} <span aria-hidden="true">↓</span></button>}
-            <button onClick={() => montrerDossier("synthese")}>Synthèse et contraintes <span aria-hidden="true">↓</span></button>
-            <button onClick={() => montrerDossier("simulation")}>Simuler une indisponibilité <span aria-hidden="true">↓</span></button>
-            <button onClick={comparer}>Comparer deux situations <span aria-hidden="true">↗</span></button>
-          </footer>
         </aside>}
         {secoursOuvert && <div className="network-rescue-scroll"><PanneauSecours key={posteSecours} poste={posteSecours!} scenario={scenarioA} situation={A.situation} options={optionsSecours} onOptions={ecrireSecours} onFermer={fermerSecours} selection={selection} onSelection={choisir} vue={vue} onVue={setVue} fond={fond} /></div>}
         <PanneauCarte nom={compare && !secoursOuvert ? "A" : null} scenario={scenarioA} onScenario={s => ecrire("a", s)} onInstant={instant => majUrl({ a: instant })} onPas={instant => avancer("a", instant)} onFinLecture={memoriserPause} preparer={A.preparer} situation={A.situation} erreur={ca.erreur || A.erreur} autre={B.situation} {...champsCarte} onSecours={secours} onDossier={() => montrerDossier("ouvrage")} afficherSimulation={secoursOuvert} />

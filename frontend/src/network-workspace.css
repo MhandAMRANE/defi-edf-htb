@@ -36,31 +36,44 @@
 .network-layers-content select { width: 100%; padding: 7px; border: 1px solid var(--network-border); font: inherit; background: #fff; }
 .network-layers-content p { font-size: 11px; line-height: 1.5; color: #73808b; margin: 0; }
 .network-single-body { display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: 800px; height: max(800px, calc(100dvh - 124px)); }
-.network-dossier { min-height: 0; min-width: 0; display: flex; flex-direction: column; background: #fff; border-right: 1px solid var(--network-border); z-index: 500; }
-.network-dossier-header { padding: 20px 22px 14px; border-bottom: 1px solid var(--network-border); }
-.network-dossier-eyebrow { display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .09em; color: #6b7783; }
-.network-dossier-eyebrow button { font-size: 11px; text-transform: none; font-weight: 400; }
-.network-dossier-header h2 { font-size: 18px; line-height: 1.4; font-weight: 600; color: #142646; }
-.network-period-switch { display: flex; margin-top: 15px; gap: 0; border-bottom: 1px solid #e1e6ed; }
-.network-period-switch button { background: transparent; border: 0; border-radius: 0; border-bottom: 2px solid transparent; padding: 9px 10px; flex: 1; color: #697480; font-size: 12px; }
-.network-period-switch button[aria-pressed=true] { border-color: #001a70; color: #001a70; font-weight: 600; }
-.network-source-label { font-size: 11px; line-height: 1.5; color: #75818b; margin: 10px 0 0; }
-.network-dossier-scroll { flex: 1; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.network-overview { padding: 19px 22px 0; }
-.network-overview-message { padding-left: 12px; border-left: 3px solid #9aa8b2; }
-.network-overview-message strong { font-size: 15px; line-height: 1.45; font-weight: 600; }
-.network-overview-message p { font-size: 12px; color: #687684; line-height: 1.6; margin: 6px 0 0; }
-.network-overview-message.network-status-orange { border-color: #cd842c; }
-.network-overview-message.network-status-rouge { border-color: #bd3232; }
-.network-key-figures { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin: 20px 0 16px; }
-.network-key-figures > div { display: flex; flex-direction: column; gap: 3px; }
-.network-key-figures dt { color: #707c87; font-size: 11px; }
-.network-key-figures dd { font-size: 21px; line-height: 1.3; font-weight: 500; margin: 0; }
+.network-dossier { min-height: 0; min-width: 0; display: flex; flex-direction: column; background: #f5f7fa; border-right: 1px solid var(--network-border); z-index: 500; }
+.network-dossier-header { padding: 16px; border-bottom: 1px solid var(--network-border); }
+.network-dossier-eyebrow { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; color: #43566c; font-size: 12px; font-weight: 600; }
+.network-dossier-eyebrow svg { width: 17px; height: 17px; color: var(--edf-marine); }
+.network-dossier-header h2 { font-size: 19px; line-height: 1.4; font-weight: 600; color: #142646; margin: 0; }
+.network-period-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.network-period-card { display: flex; align-items: start; gap: 7px; min-width: 0; padding: 10px 9px; border: 1px solid #c8d2df; border-radius: 5px; background: #fff; color: #44566b; text-align: left; }
+.network-period-card > svg { width: 16px; height: 16px; flex: none; margin-top: 1px; color: var(--edf-marine); }
+.network-period-text { display: grid; min-width: 0; gap: 4px; }
+.network-period-text strong { font-size: 12px; font-weight: 600; line-height: 1.4; }
+.network-period-text small { font-size: 11px; font-weight: 400; line-height: 1.45; color: #566a7e; overflow-wrap: anywhere; }
+.network-period-card:hover { background: #eff3fb; border-color: #9eafcd; }
+.network-period-card[aria-pressed=true] { border-color: var(--edf-marine); box-shadow: inset 0 2px var(--edf-marine); background: #edf2fb; color: var(--edf-marine); }
+.network-period-message { grid-column: 1 / -1; color: #526375; font-size: 12px; margin: 0; }
+.network-source-label { font-size: 11px; line-height: 1.5; color: #56687b; margin: 10px 0 0; }
+.network-dossier-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.network-overview { padding: 14px 16px 0; }
+.network-overview-message { display: flex; align-items: start; gap: 8px; padding: 11px; border: 1px solid #d5dfeb; border-left: 3px solid #9aa8b2; border-radius: 4px; background: #fff; }
+.network-overview-message > svg { flex: none; width: 17px; height: 17px; margin-top: 2px; color: #43566c; }
+.network-overview-message strong { font-size: 14px; line-height: 1.4; font-weight: 600; }
+.network-overview-message p { font-size: 12px; color: #526375; line-height: 1.5; margin: 5px 0 0; }
+.network-overview-message.network-status-orange { border-left-color: #cd842c; }
+.network-overview-message.network-status-rouge { border-left-color: #bd3232; }
+.network-key-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.network-key-figures .dossier-kpi { padding: 9px 10px; gap: 4px; }
+.network-key-figures .dossier-kpi > dt { gap: 5px; font-size: 11px; }
+.network-key-figures .dossier-kpi-icone { width: 21px; height: 21px; }
+.network-key-figures .dossier-kpi-icone > svg { width: 14px; height: 14px; }
+.network-key-figures .dossier-kpi > dd { font-size: 23px; }
+.network-key-figures .dossier-kpi dd small { display: inline; margin: 0 0 0 4px; font-size: 12px; }
+.network-key-figures .dossier-kpi:last-child:nth-child(odd) { grid-column: 1 / -1; grid-template-columns: minmax(0,1fr) auto; align-items: center; }
 .network-warning { color: #9c6019; }
 .network-danger { color: #bd3232; }
-.network-action-note { margin: 0 0 18px; font-size: 12px; color: #5e6d79; line-height: 1.6; }
-.network-dossier-footer { padding: 14px 22px; border-top: 1px solid var(--network-border); }
-.network-dossier-footer button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; padding: 9px 0; border: 0; background: #fff; color: #001a70; text-align: left; font-size: 12px; font-weight: 500; }
+.network-action-note { display: flex; align-items: start; gap: 8px; padding: 10px 11px; background: #eaf0f8; border-radius: 4px; color: #405671; }
+.network-action-note > svg { flex: none; width: 17px; height: 17px; margin-top: 2px; }
+.network-action-note p { margin: 0; font-size: 12px; line-height: 1.5; }
+.network-dossier-footer { margin-top: 12px; padding: 8px 16px 12px; border-top: 1px solid var(--network-border); background: #fff; }
+.network-dossier-footer button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 9px 0; border: 0; background: #fff; color: #001a70; text-align: left; font-size: 12px; font-weight: 500; }
 .network-dossier-footer button span { font-size: 18px; }
 .network-rescue-button { margin: 15px 22px; max-width: calc(100% - 44px); }
 .network-map-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #fff; position: relative; }
@@ -97,8 +110,10 @@
 .network-map-footer summary { cursor: pointer; font-size: 12px; color: var(--edf-marine); }
 .network-quick-exports { max-width: 100%; }
 .network-quick-exports .exports { padding-top: 8px; gap: 6px 12px; font-size: 12px; }
-.network-scenario-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 22px 10px; }
-.network-scenario-title { display: flex; align-items: center; gap: 10px; }
+.network-scenario-header { display: flex; align-items: start; justify-content: space-between; gap: 8px; padding: 14px 16px 10px; }
+.network-scenario-header > .lien { flex: none; }
+.network-scenario-title { display: flex; align-items: start; gap: 10px; min-width: 0; }
+.network-scenario-date { min-width: 0; }
 .network-scenario-title > div { display: flex; flex-direction: column; gap: 3px; }
 .network-date-form { display: grid; gap: 3px; margin: 0; min-width: 0; }
 .network-date-form > div { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
@@ -108,11 +123,16 @@
 .network-scenario-title label { font-size: 13px; font-weight: 600; }
 .network-scenario-title > div > span { font-size: 11px; color: #73808a; }
 .network-scenario-header .lettre { border-radius: 3px; width: 29px; height: 29px; font-size: 13px; }
-.network-scenario-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(75px, 1fr)); gap: 8px; margin: 0; padding: 0 22px 12px; font-size: 11px; border-bottom: 1px solid #e8edf1; }
-.network-scenario-summary dt { color: #687684; }
-.network-scenario-summary dd { margin: 2px 0 0; }
-.network-scenario-summary b { font-size: 14px; font-weight: 600; }
-.network-scenario-delta { color: #596774; }
+.network-scenario-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 10px 16px 14px; background: #f5f7fa; border-bottom: 1px solid #e8edf1; }
+.network-scenario-summary .dossier-kpi { gap: 5px; padding: 9px 10px; }
+.network-scenario-summary .dossier-kpi > dt { gap: 5px; font-size: 11px; }
+.network-scenario-summary .dossier-kpi-icone { width: 21px; height: 21px; }
+.network-scenario-summary .dossier-kpi-icone > svg { width: 14px; height: 14px; }
+.network-scenario-summary .dossier-kpi > dd { font-size: 22px; }
+.network-scenario-summary .dossier-kpi:last-child { grid-column: span 2; }
+.network-scenario-summary .network-scenario-delta { display: block; min-height: 1.4em; margin: 4px 0 0; color: #526375; font-size: 11px; line-height: 1.4; font-weight: 400; }
+.network-scenario-periods { padding: 0 16px 12px; }
+.network-scenario-periods .network-period-cards { margin-top: 0; }
 .network-panel-simulation { border-bottom: 1px solid #e8edf1; }
 .network-panel-simulation > summary { padding: 10px 22px; font-size: 11px; color: #001a70; cursor: pointer; }
 .network-panel-simulation .simulation { padding: 4px 22px 12px; }

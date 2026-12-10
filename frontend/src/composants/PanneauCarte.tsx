@@ -2,10 +2,12 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import CarteReseau, { type Vue } from "./CarteReseau";
 import { useNomsPostes } from "./noms-postes";
 import DateScenario from "./DateScenario";
+import IndicateurDossier from "./IndicateurDossier";
+import PeriodesReseau from "./PeriodesReseau";
 import Frise from "./Frise";
 import { prochainInstantLecture } from "../lecture-temporelle";
 import SimulationOuvrages from "./SimulationOuvrages";
-import { lienExport, usePeriode, type FondCarte, type Scenario, type Selection, type Situation } from "../api";
+import { C, lienExport, usePeriode, type FondCarte, type Scenario, type Selection, type Situation } from "../api";
 
 type Props = {
   nom: "A" | "B" | null;
@@ -28,15 +30,16 @@ type Props = {
 const nombre = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
 const ecartSigne = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1, signDisplay: "exceptZero" });
 
-function Indicateur({ titre, valeur, autre, alerte, unite }: {
-  titre: string; valeur: number | null; autre?: number | null; alerte?: string; unite?: string;
+function Indicateur({ titre, icone, valeur, autre, couleur, unite = "" }: {
+  titre: string; icone: string; valeur: number | null; autre?: number | null; couleur?: string; unite?: string;
 }) {
   const ecart = valeur !== null && autre != null ? Math.round((valeur - autre) * 10) / 10 : null;
-  return <div className={valeur ? alerte : undefined}>
-    <dt>{titre}</dt>
-    <dd><b>{valeur === null ? "—" : `${nombre.format(valeur)}${unite ? ` ${unite}` : ""}`}</b></dd>
-    {ecart !== null && ecart !== 0 && <dd className="network-scenario-delta">{ecartSigne.format(ecart)} vs autre date</dd>}
-  </div>;
+  const valeurAffichee = valeur === null ? "—" : nombre.format(valeur) + unite;
+  const delta = ecart !== null && ecart !== 0 ? `${ecartSigne.format(ecart)} vs autre date` : "";
+  return <IndicateurDossier titre={titre} icone={icone} couleur={valeur ? couleur : undefined} valeur={<>
+    {valeurAffichee}
+    <small className="network-scenario-delta" aria-hidden={!delta || undefined}>{delta || "\u00a0"}</small>
+  </>} />;
 }
 
 // La carte et ses commandes temporelles restent montées pendant la consultation du dossier.
@@ -65,15 +68,24 @@ export default function PanneauCarte(p: Props) {
   return (
     <section className={`network-map-panel ${p.nom ? "network-map-panel-compare" : ""}`} aria-label={p.nom ? `Situation ${p.nom}` : "Carte du réseau"}>
       {p.nom && <header className="network-scenario-header">
-        <div className="network-scenario-title"><span className="lettre">{p.nom}</span><div><DateScenario instant={p.scenario.instant} libelle={`Situation ${p.nom}`} afficherLibelle onEdition={() => setLecture(false)} onValider={p.onInstant} /><span>{s?.donnees.libelle ?? "Chargement…"}</span></div></div>
+        <div className="network-scenario-title">
+          <span className="lettre">{p.nom}</span>
+          <div className="network-scenario-date">
+            <DateScenario instant={p.scenario.instant} libelle={`Situation ${p.nom}`} afficherLibelle onEdition={() => setLecture(false)} onValider={p.onInstant} />
+            <span>{s?.donnees.libelle ?? (p.erreur ? "Données indisponibles" : "Chargement…")}</span>
+          </div>
+        </div>
         {p.onFermer && <button className="lien" onClick={p.onFermer}>Fermer ×</button>}
       </header>}
-      {p.nom && s && <dl className="network-scenario-summary">
-        <Indicateur titre="Indisponibles" valeur={s.kpis.ouvrages_indisponibles} autre={kpisAutres?.ouvrages_indisponibles} />
-        <Indicateur titre="Postes coupés" valeur={s.kpis.postes_sans_alimentation} autre={kpisAutres?.postes_sans_alimentation} alerte="network-danger" />
-        <Indicateur titre="Exposés N-1" valeur={s.kpis.postes_menaces} autre={kpisAutres?.postes_menaces} alerte="network-warning" />
-        {s.robustesse && <Indicateur titre="Robustesse" valeur={s.donnees.couvert ? s.robustesse.score : null} autre={comparable ? p.autre?.robustesse?.score : null} unite="/100" />}
-        <Indicateur titre="Pire déficit" valeur={s.kpis.deficit_max_mw} autre={kpisAutres?.deficit_max_mw} alerte="network-danger" unite="MW" />
+      {p.nom && <div className="network-scenario-periods">
+        <PeriodesReseau periode={periode} instant={p.scenario.instant} onInstant={instant => { setLecture(false); p.onInstant(instant); }} />
+      </div>}
+      {p.nom && <dl className="dossier-kpis network-scenario-summary" aria-label={`Indicateurs de la situation ${p.nom}`} aria-busy={!s && !p.erreur}>
+        <Indicateur titre="Indisponibles" icone="equipement" valeur={s?.kpis.ouvrages_indisponibles ?? null} autre={kpisAutres?.ouvrages_indisponibles} />
+        <Indicateur titre="Postes coupés" icone="alimentation" valeur={s?.kpis.postes_sans_alimentation ?? null} autre={kpisAutres?.postes_sans_alimentation} couleur={C.rouge} />
+        <Indicateur titre="Exposés N-1" icone="contraintes" valeur={s?.kpis.postes_menaces ?? null} autre={kpisAutres?.postes_menaces} couleur={C.orange} />
+        <Indicateur titre="Robustesse" icone="etat" valeur={s?.donnees.couvert ? s.robustesse?.score ?? null : null} autre={comparable ? p.autre?.robustesse?.score : null} unite="/100" />
+        <Indicateur titre="Pire déficit" icone="secours" valeur={s?.kpis.deficit_max_mw ?? null} autre={kpisAutres?.deficit_max_mw} couleur={C.rouge} unite=" MW" />
       </dl>}
       {(p.nom || p.afficherSimulation) && <details className="network-panel-simulation" onToggle={e => { if (e.currentTarget.open) setSimulationConsultee(true); }}><summary>Simulation {p.nom}{simulations > 0 ? ` · ${simulations} modification(s)` : " · ajouter un ouvrage"}</summary>{simulationConsultee && <SimulationOuvrages scenario={p.scenario} onScenario={p.onScenario} />}</details>}
       {p.nom && s && <details className="network-scenario-explanation"><summary>Lecture de la situation</summary><p>{s.message.probleme}</p><p>{s.message.action}</p></details>}
@@ -89,7 +101,7 @@ export default function PanneauCarte(p: Props) {
           {s.avertissements.length > 0 && <details className="network-data-warning"><summary>Limites des données ({s.avertissements.length})</summary><ul>{s.avertissements.map((avertissement, i) => <li key={i}>{avertissement}</li>)}</ul></details>}
         </div>}
         <div className="network-time-console">
-          <Frise afficherDate={!p.nom} scenario={p.scenario} attendre={!s} periode={periode} pas={pas}
+          <Frise afficherDate={!p.nom} afficherPeriodes={!!p.afficherSimulation} scenario={p.scenario} attendre={!s} periode={periode} pas={pas}
             lecture={lecture} onLecture={setLecture} onInstant={p.onInstant} onPas={p.onPas} preparer={p.preparer} />
           {(p.scenario.restitues?.length ?? 0) > 0 && <p className="restitues">Plan appliqué : {p.scenario.restitues!.map(noms.texte).join(", ")} <button className="lien" onClick={() => p.onScenario({ ...p.scenario, restitues: [] })}>Annuler les restitutions</button></p>}
           {s && <div className="network-map-footer">

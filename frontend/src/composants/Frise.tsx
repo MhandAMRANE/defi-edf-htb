@@ -13,11 +13,11 @@ const COULEUR = { vert: C.grisClair, orange: C.orange, rouge: C.rouge };
 
 type Props = {
   scenario: Scenario; onInstant: (instant: string) => void; onPas: (instant: string) => void; attendre: boolean; periode: Periode | null; pas: string | null;
-  lecture: boolean; onLecture: (active: boolean) => void; afficherDate?: boolean;
+  lecture: boolean; onLecture: (active: boolean) => void; afficherDate?: boolean; afficherPeriodes?: boolean;
   preparer: (scenario: Scenario, signal: AbortSignal) => Promise<void>;
 };
 
-export default function Frise({ scenario, onInstant, onPas, preparer, attendre, periode, pas, lecture, onLecture, afficherDate = true }: Props) {
+export default function Frise({ scenario, onInstant, onPas, preparer, attendre, periode, pas, lecture, onLecture, afficherDate = true, afficherPeriodes = true }: Props) {
   const [erreurLecture, setErreurLecture] = useState<{ cle: string; texte: string } | null>(null);
   const [attenteLente, setAttenteLente] = useState<string | null>(null);
   const annee = scenario.instant.slice(0, 4);
@@ -90,7 +90,7 @@ export default function Frise({ scenario, onInstant, onPas, preparer, attendre, 
           <button title="Changement d'état suivant" aria-label="Changement d’état suivant" disabled={suivant === undefined} onClick={() => aller(suivant)}>⏭</button>
         </div>
         <button title="Prochaine période à risque" disabled={!alerte} onClick={() => alerte && aller(tempsCivil(alerte.debut))}>Alerte suivante</button>
-        {(periode?.historique || periode?.prevision) && <div className="frise-commandes" role="group" aria-label="Période à consulter">
+        {afficherPeriodes && (periode?.historique || periode?.prevision) && <div className="frise-commandes" role="group" aria-label="Période à consulter">
           {periode.historique && <button onClick={() => choisir(periode.historique!.debut.slice(0, 16))}>Historique</button>}
           {periode.prevision && <button onClick={() => choisir(periode.prevision!.debut.slice(0, 16))}>Prévisionnel</button>}
         </div>}

@@ -78,12 +78,6 @@ function Synthese({ situation: s, onSelection, onScenario, scenario }: {
 
   return (
     <div className="synthese">
-      <dl className="dossier-kpis dossier-kpis-principaux">
-        <IndicateurDossier titre="Ouvrages indisponibles" icone="equipement" valeur={s.kpis.ouvrages_indisponibles} />
-        <IndicateurDossier titre="Postes coupés" icone="alimentation" valeur={s.kpis.postes_sans_alimentation ?? "—"} couleur={s.kpis.postes_sans_alimentation ? C.rouge : undefined} />
-        <IndicateurDossier titre="Postes exposés N-1" icone="contraintes" valeur={s.kpis.postes_menaces ?? "—"} couleur={s.kpis.postes_menaces ? C.orange : undefined} />
-        <IndicateurDossier titre="Pire déficit" icone="secours" valeur={mw(s.kpis.deficit_max_mw)} />
-      </dl>
       <div className="dossier-grille">
         {s.coupes.length > 0 && (
           <BlocDossier titre="Postes sans alimentation" icone="alimentation">
