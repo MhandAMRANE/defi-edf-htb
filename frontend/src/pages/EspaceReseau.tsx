@@ -243,12 +243,13 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
           <footer className="network-dossier-footer">
             {selection && <button onClick={() => montrerDossier("ouvrage")}>Consulter {selection.nom} <span aria-hidden="true">↓</span></button>}
             <button onClick={() => montrerDossier("synthese")}>Synthèse et contraintes <span aria-hidden="true">↓</span></button>
+            {s && s.donnees.couvert && s.message.niveau !== "vert" && <button className="network-pourquoi" onClick={() => montrerDossier("causalite")}>Pourquoi ? Analyse causale <span aria-hidden="true">↓</span></button>}
             <button onClick={() => montrerDossier("simulation")}>Simuler une indisponibilité <span aria-hidden="true">↓</span></button>
             <button onClick={comparer}>Comparer deux situations <span aria-hidden="true">↗</span></button>
           </footer>
         </aside>}
         {secoursOuvert && <div className="network-rescue-scroll"><PanneauSecours key={posteSecours} poste={posteSecours!} scenario={scenarioA} situation={A.situation} options={optionsSecours} onOptions={ecrireSecours} onFermer={fermerSecours} selection={selection} onSelection={choisir} vue={vue} onVue={setVue} fond={fond} /></div>}
-        <PanneauCarte nom={compare && !secoursOuvert ? "A" : null} scenario={scenarioA} onScenario={ecrire("a")} situation={A.situation} erreur={ca.erreur || A.erreur} autre={B.situation} {...champsCarte} onSecours={secours} onComparer={(s: Scenario) => majUrl({ b: s.instant, fb: s.fictifs.join(",") || null, pb: s.pertes.join(",") || null, cb: s.consignations.length ? JSON.stringify(s.consignations) : null, rb: s.restitues?.join(",") || null, secours: null })} onDossier={() => montrerDossier("ouvrage")} afficherSimulation={secoursOuvert} />
+        <PanneauCarte nom={compare && !secoursOuvert ? "A" : null} scenario={scenarioA} onScenario={ecrire("a")} situation={A.situation} erreur={ca.erreur || A.erreur} autre={B.situation} {...champsCarte} onSecours={secours} onComparer={(s: Scenario) => majUrl({ b: s.instant, fb: s.fictifs.join(",") || null, pb: s.pertes.join(",") || null, cb: s.consignations.length ? JSON.stringify(s.consignations) : null, rb: s.restitues?.join(",") || null, secours: null })} onDossier={() => montrerDossier("ouvrage")} onPourquoi={() => montrerDossier("causalite")} afficherSimulation={secoursOuvert} />
         {!secoursOuvert && scenarioB && <PanneauCarte nom="B" scenario={scenarioB} onScenario={ecrire("b")} situation={B.situation} erreur={cb.erreur || B.erreur} autre={A.situation} {...champsCarte} onFermer={fermerComparaison} onDossier={() => montrerDossier("ouvrage")} />}
       </div>
       <DossierReseau colonnes={colonnes} selection={selection} onSelection={choisir} onglet={ongletDossier}

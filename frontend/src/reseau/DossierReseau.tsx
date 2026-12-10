@@ -1,9 +1,10 @@
 import { useId, useState, type KeyboardEvent } from "react";
 import Details, { type Colonne } from "../composants/Details";
 import SimulationOuvrages from "../composants/SimulationOuvrages";
+import AnalyseCausale from "../composants/AnalyseCausale";
 import { lisible, type Selection } from "../api";
 
-export type OngletDossier = "synthese" | "ouvrage" | "simulation";
+export type OngletDossier = "synthese" | "causalite" | "ouvrage" | "simulation";
 
 type Props = {
   colonnes: Colonne[];
@@ -22,12 +23,15 @@ export default function DossierReseau(p: Props) {
   const id = useId();
   const onglets: { id: OngletDossier; titre: string; disabled?: boolean }[] = [
     { id: "synthese", titre: "Synthèse et contraintes" },
+    { id: "causalite", titre: "Pourquoi ? Analyse causale" },
     { id: "ouvrage", titre: p.selection?.nom ?? "Ouvrage sélectionné", disabled: !p.selection },
     { id: "simulation", titre: "Simulations" },
   ];
   const actif = p.onglet === "ouvrage" && !p.selection ? "synthese" : p.onglet;
   const [simulationConsultee, setSimulationConsultee] = useState(false);
   if (actif === "simulation" && !simulationConsultee) setSimulationConsultee(true);
+  const [causaliteConsultee, setCausaliteConsultee] = useState(false);
+  if (actif === "causalite" && !causaliteConsultee) setCausaliteConsultee(true);
   const coupure = p.selection?.type === "poste" && p.colonnes[0].situation?.postes.find(poste => poste.nom === p.selection!.nom)?.statut === "sans_alimentation";
 
   function parcourir(event: KeyboardEvent<HTMLDivElement>) {
@@ -51,6 +55,9 @@ export default function DossierReseau(p: Props) {
     </div>
     <div id={`${id}-synthese-panel`} role="tabpanel" aria-labelledby={`${id}-synthese-tab`} hidden={actif !== "synthese"}>
       <Details colonnes={p.colonnes} selection={null} onSelection={p.onSelection} />
+    </div>
+    <div id={`${id}-causalite-panel`} role="tabpanel" aria-labelledby={`${id}-causalite-tab`} hidden={actif !== "causalite"}>
+      {causaliteConsultee && <AnalyseCausale colonnes={p.colonnes} onSelection={p.onSelection} />}
     </div>
     <div id={`${id}-ouvrage-panel`} role="tabpanel" aria-labelledby={`${id}-ouvrage-tab`} hidden={actif !== "ouvrage"}>
       {coupure && <button className="network-rescue-button" onClick={() => p.onSecours(p.selection!.nom)}>Chercher un plan de secours</button>}

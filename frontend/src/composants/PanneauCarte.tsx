@@ -22,6 +22,7 @@ type Props = {
   onFermer?: () => void;
   onComparer?: (s: Scenario) => void;  // constat de réunion : comparer la date regardée avec celle du constat
   onDossier?: () => void;
+  onPourquoi?: () => void;   // ouvre l'analyse causale (« Pourquoi ? »)
   onSecours?: (poste: string) => void;
   afficherSimulation?: boolean;
 };
@@ -80,7 +81,8 @@ export default function PanneauCarte(p: Props) {
           {!s && <p className="network-map-refresh" role="status">Actualisation du réseau…</p>}
         </div>}
         {s && <div className="network-map-info">
-          <p className={`network-map-status network-status-${s.message.niveau}`}><span aria-hidden="true" />{s.donnees.couvert ? s.message.situation : "Date hors couverture des données"}</p>
+          <p className={`network-map-status network-status-${s.message.niveau}`}><span aria-hidden="true" />{s.donnees.couvert ? s.message.situation : "Date hors couverture des données"}
+            {p.onPourquoi && s.donnees.couvert && s.message.niveau !== "vert" && <button className="network-pourquoi-carte" onClick={p.onPourquoi}>Pourquoi ?</button>}</p>
           {besoin && g.chargement && <p className="discret" role="status">Calcul des grandeurs électriques…</p>}
           {besoin && g.erreur && <div className="erreur" role="alert">{g.erreur}</div>}
           {besoin && !s.donnees.couvert && <p className="discret">Date hors couverture : les grandeurs électriques ne peuvent pas être calculées.</p>}

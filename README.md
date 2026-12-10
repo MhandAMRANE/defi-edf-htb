@@ -181,6 +181,7 @@ est créé : [données enrichies](docs/DONNEES_ENRICHIES.md).
 - [Solutions de secours : algorithme et physique](docs/SECOURS.md)
 - [Constats de réunion : retrouver une situation déjà analysée](docs/CONSTATS.md)
 - [Modes d'affichage de la carte : charge, courant, tension, production…](docs/MODES_CARTE.md)
+- [Analyse causale : pourquoi une situation est à risque, que changer](docs/CAUSALITE.md)
 - [Les 89 exigences et leur réalisation](docs/EXIGENCES.md)
 - [Audit de la webapp et comparaison avec les versions précédentes](docs/AUDIT_WEBAPP.md)
 - [Architecture, données, API et configuration](docs/TECHNIQUE.md)

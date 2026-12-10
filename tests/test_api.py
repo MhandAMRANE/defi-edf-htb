@@ -568,3 +568,38 @@ def test_la_simulation_de_chantier_signale_les_fenetres_non_entierement_couverte
     assert isinstance(resultat['score_avec_chantier'], (int, float))
     if not evalue:
         assert 'indéterminés' in resultat['message']
+
+
+def test_analyse_causale_d_une_situation_et_application_du_recours(client):
+    # une date à risque du jeu de test
+    frise = client.get("/frise", params={"debut": "2027-01-01T00:00", "fin": "2028-01-01T00:00"}).json()
+    seg = next((s for s in frise if s["couvert"] and s["niveau"] != "vert"), None)
+    if seg is None:
+        pytest.skip("aucune période à risque dans le jeu de test")
+    t = seg["debut"][:16]
+    r = client.get("/causalite", params={"instant": t})
+    assert r.status_code == 200, r.text
+    r = r.json()
+    total = r["total"]["charge_risque_mw"]
+    assert sum(j["shapley"]["charge_risque_mw"] for j in r["joueurs"]) == pytest.approx(total, abs=0.05)
+    assert r["explication"] and r["methode"]["type"] in ("exacte", "monte_carlo")
+    # appliquer la correction minimale (chantiers remis en service) supprime vraiment le risque
+    obj = next(o for o in r["recours"]["objectifs"] if o["cle"] == "aucun_risque")
+    if obj["solutions"]:
+        s = obj["solutions"][0]["ouvrages"]
+        situ = client.get("/visualisation", params={"instant": t, "restitues": ",".join(s)}).json()
+        assert situ["kpis"]["postes_sans_alimentation"] == 0 and situ["kpis"]["postes_menaces"] == 0
+    # contraste : la même date contre le 1er janvier ; les parts expliquent l'écart
+    c = client.get("/causalite", params={"instant": t, "instant_ref": "2027-01-01T00:00", "metrique": "postes_a_risque"}).json()
+    ecart = c["total"]["postes_a_risque"] - c["reference_valeurs"]["postes_a_risque"]
+    assert sum(j["shapley"]["postes_a_risque"] for j in c["joueurs"]) == pytest.approx(ecart, abs=0.05)
+    assert client.get("/causalite", params={"instant": t, "metrique": "inconnue"}).status_code == 422
+
+
+def test_responsabilite_des_ouvrages_sur_une_periode(client):
+    r = client.get("/causalite/periode", params={"debut": "2027-01-01T00:00", "fin": "2027-04-01T00:00"})
+    assert r.status_code == 200, r.text
+    r = r.json()
+    assert r["total"] == pytest.approx(sum(c["attribue"] for c in r["classement"]), rel=0.02) or len(r["classement"]) == 20
+    assert all(c["decalable"] in (True, False) for c in r["classement"])
+    assert client.get("/causalite/periode", params={"debut": "2027-04-01T00:00", "fin": "2027-01-01T00:00"}).status_code == 400

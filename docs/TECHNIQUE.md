@@ -139,6 +139,8 @@ supporté par la construction SQLAlchemy de l'URL à partir des variables sépar
 | GET /reseau | Postes/lignes GeoJSON |
 | GET /periode | Couverture historique et future |
 | GET /visualisation?instant=... | Nouvelle interface A/B, scénarios `fictifs`, `pertes` et `consignations` |
+| GET /causalite?instant=... | Analyse causale : part de chaque ouvrage indisponible (Shapley), cumuls, causes réelles, plus petit décalage de chantiers ; avec `instant_ref` (et `fictifs_ref`…) : pourquoi la situation diffère de la référence |
+| GET /causalite/periode?debut=...&fin=... | Responsabilité de chaque ouvrage dans le risque d'une période (parts de Shapley × durée, gain si décalé) |
 | GET /grandeurs?instant=... | Grandeurs calculées pour les modes de la carte : transit, courant, charge et pose des lignes ; tension, consommation, production et équipement des postes (mêmes paramètres de simulation) |
 | GET /detail/poste et /detail/ligne | Détails, schémas hypothétiques et historiques |
 | GET /frise | Segments temporels de disponibilité et risque |

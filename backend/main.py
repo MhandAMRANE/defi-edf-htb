@@ -25,7 +25,7 @@ from fastapi.responses import (
 from pydantic import BaseModel, Field, TypeAdapter, model_validator, AfterValidator
 from sqlalchemy import text
 
-from backend import analyse, annotations, constats, grandeurs, secours, stats, travaux, situation, visualisation, rapport
+from backend import analyse, annotations, causal, constats, grandeurs, secours, stats, travaux, situation, visualisation, rapport
 from backend.modele import CONSIGNABLES
 from commun.configuration import configuration
 from commun.db import get_engine
@@ -742,6 +742,60 @@ def supprimer_annotation(annotation_id: int):
     with engine.begin() as conn:
         if not annotations.supprimer(conn, annotation_id):
             raise HTTPException(404, "Annotation introuvable")
+
+
+# =============================================================== analyse causale (pourquoi ? que changer ?)
+MetriqueCausale = Annotated[Literal[tuple(causal.METRIQUES)], Query()]  # type: ignore[valid-type]
+
+
+@app.get("/causalite", tags=["Analyse causale"])
+def causalite(
+    instant: Instant,
+    fictifs: OuvragesQuery = None,
+    pertes: OuvragesQuery = None,
+    consignations: ConsignationsQuery = None,
+    restitues: OuvragesQuery = None,
+    metrique: MetriqueCausale = "charge_risque_mw",
+    instant_ref: Annotated[datetime | None, Query(), AfterValidator(lambda x: heure_locale(x) if x else x)] = None,
+    fictifs_ref: OuvragesQuery = None,
+    pertes_ref: OuvragesQuery = None,
+    consignations_ref: ConsignationsQuery = None,
+    restitues_ref: OuvragesQuery = None,
+):
+    """Pourquoi cette situation est à risque : part de chaque ouvrage indisponible (valeurs de Shapley),
+    effets de cumul, causes réelles, et plus petit ensemble de chantiers à décaler pour supprimer le risque.
+    Avec instant_ref : pourquoi cette situation diffère de la situation de référence (contraste).
+    Exemple : /causalite?instant=2027-03-01T08:00"""
+    with engine.connect() as conn:
+        for t in (instant, instant_ref):
+            if t and not visualisation.couverture(conn, t)["couvert"]:
+                raise HTTPException(409, "Date hors couverture des disponibilités : état du réseau inconnu.")
+        if instant_ref is None:
+            f, p, c = _simulation(conn, fictifs, pertes, consignations, restitues)
+            return causal.situation(conn, instant, f, p, c, metrique)
+        f2, p2, c2 = _simulation(conn, fictifs_ref, pertes_ref, consignations_ref, restitues_ref)
+        ref = visualisation.etats_observes(conn, visualisation.topologie(conn), instant_ref)   # avant de changer les restitutions
+        f, p, c = _simulation(conn, fictifs, pertes, consignations, restitues)
+        return causal.contraste(conn, instant, (f, p, c), instant_ref, (f2, p2, c2), metrique, reels_ref=ref)
+
+
+@app.get("/causalite/periode", tags=["Analyse causale"])
+def causalite_periode(
+    debut: Instant,
+    fin: Instant,
+    fictifs: OuvragesQuery = None,
+    pertes: OuvragesQuery = None,
+    consignations: ConsignationsQuery = None,
+    restitues: OuvragesQuery = None,
+    metrique: MetriqueCausale = "charge_risque_mw",
+):
+    """Responsabilité de chaque ouvrage dans le risque d'une période (par exemple une année) :
+    parts de Shapley de chaque segment pondérées par sa durée, et gain si l'ouvrage avait été décalé."""
+    if fin <= debut or (fin - debut).days > 400:
+        raise HTTPException(400, "Période attendue : de 1 heure à 400 jours")
+    with engine.connect() as conn:
+        f, p, c = _simulation(conn, fictifs, pertes, consignations, restitues)
+        return causal.periode(conn, debut, fin, f, p, c, metrique)
 
 
 # =============================================================== grandeurs électriques (modes de la carte)
