@@ -5,32 +5,40 @@ consigner plusieurs ouvrages, analyser les contingences N-1 et exporter un rappo
 Les données de démonstration sont fictives. Les résultats ne doivent pas guider
 une manœuvre réelle.
 
-## Ce que fait l'application
+## Démarrer avec le jeu fictif
 
-Une seule vue **Réseau** : carte à une date donnée (historique 2025 ou prévisionnel 2027),
-comparaison A/B dans la même page, frise des risques de l'année avec lecture automatique (▶),
-fiches des lignes et des postes (schéma interne, secours, consommation, chemins d'alimentation).
-Cliquer sur un ouvrage ouvre son détail ; les noms ne sont pas superposés en permanence sur la carte.
+Docker avec Compose suffit pour lancer le prototype et PostgreSQL dans un projet
+dédié. Depuis la racine :
 
-- **Simulation** : consigner fictivement ou simuler la perte de n'importe quel ouvrage
-  (ligne, disjoncteur, jeu de barres, couplage, transformateur). Rien n'est écrit en base.
-- **Annotations** : chaque utilisateur peut ajouter une note sur une ligne ou un poste, limitée
-  dans le temps ou non. Une ligne peut être déclarée **dégradée** : elle reste en service
-  (et compte dans l'analyse N-1) mais s'affiche en sarcelle tiret-point ; une bulle 💬 signale
-  toute annotation. Les annotations apparaissent dans les fiches, les rapports et l'export CSV.
-- **Préparer un chantier** (fiche ligne) : disponibilité mensuelle, robustesse du réseau
-  avec/sans le chantier, meilleurs créneaux sur 60 jours.
-- **Planning des travaux** : import CSV/XLSX vérifié, journal des imports, conflits.
-- **Exports** : rapport HTML (imprimable en PDF) ou Word, carte SVG/PNG, état CSV.
+```bash
+docker compose -p htb-demo --env-file .env.demo.example up -d --build
+docker compose -p htb-demo --env-file .env.demo.example exec api python -m scripts.demo
+docker compose -p htb-demo --env-file .env.demo.example exec api python -m scripts.verifier_configuration --base
+```
 
-Un seul moteur de calcul (`backend/moteur.py`) sert la carte, le planning et les rapports :
-ils donnent toujours le même diagnostic. Les schémas internes des postes sont générés
-(EDF ne les fournit pas) et présentés comme des hypothèses. Toutes les hypothèses sont dans
-**un seul fichier**, `config/parametres.json` (sources, saisons, types d'ouvrages de l'analyse N-1,
-règles des schémas) ; `HTB_CONFIG` permet d'en choisir un autre (`config/demo.json` pour la
-démonstration). Sans source renseignée, les résultats décrivent la connectivité.
+Ouvrir [Réseau HTB en démonstration](http://localhost:8026/app/). Suivre le
+[parcours de cinq minutes](docs/DEMONSTRATION.md) pour afficher l'incident
+historique, comparer deux scénarios et générer un rapport Word. Les données
+fictives et leurs références sont décrites dans [Données de démonstration](docs/DONNEES_DEMO.md).
 
-## Installation locale
+## Utiliser l'espace Réseau
+
+L'interface TRK réunit les deux situations A/B, la frise des risques, les
+simulations datées, les détails d'ouvrages et les exports. Cliquer sur un ouvrage
+pour consulter sa popup. La recherche de ligne ouvre aussi son historique, sa
+disponibilité et les outils de préparation de travaux. Le lien de la page
+conserve les dates, les ouvrages simulés et les intervalles des deux scénarios.
+
+Les rapports HTML et Word reprennent la carte, les contraintes actives et les
+sous-schémas des postes concernés. La carte se télécharge en SVG ou en PNG. Le CSV
+est un export de référence de la base à la date sélectionnée.
+
+La configuration et les hypothèses du graphe sont éditables par JSON. Le script
+`python -m scripts.verifier_configuration --base` vérifie les fichiers et leurs
+références contre le jeu importé. Les mêmes calculs alimentent la carte, les fiches,
+les rapports et les anciennes routes d'API.
+
+## Installation locale pour le développement
 
 Prérequis : Python 3.12+, Node.js 24+, Docker avec Compose. Depuis la racine :
 
@@ -93,10 +101,10 @@ python -m ingestion.importer_edf /chemin/reseau_et_contraintes_reference.xlsx --
 ```
 
 L'import contrôle les huit feuilles avant toute écriture et se fait dans une
-transaction. Pour les données de référence, ne pas définir `HTB_CONFIG` (défaut : `config/parametres.json`).
+transaction. Revenir à `HTB_CONFIG=config/reseau.json` pour les données de référence.
 L’alias privé préexistant a été conservé localement dans
-`config/postes_complements.local.json`, exclu de Git. **Sur une autre machine**,
-créer ce fichier puis lancer `python -m scripts.init_db` avant l'import ; renseigner ce fichier (ou `HTB_COMPLEMENTS`) pour les identifiants absents du
+`config/postes_complements.local.json`, exclu de Git. Sur une autre machine,
+renseigner ce fichier (ou `HTB_COMPLEMENTS`) pour les identifiants absents du
 référentiel. Ces correspondances restent à faire valider.
 
 L'écran **Importer des travaux** accepte CSV/XLSX :
@@ -111,6 +119,7 @@ inclusives des événements du classeur EDF (converties à l'import).
 
 ## Documentation et vérification
 
+- [Données de démonstration et sources](docs/DONNEES_DEMO.md)
 - [Les 89 exigences et leur réalisation](docs/EXIGENCES.md)
 - [Architecture, données, API et configuration](docs/TECHNIQUE.md)
 - [Limites explicites du prototype](docs/LIMITES.md)
@@ -120,7 +129,7 @@ inclusives des événements du classeur EDF (converties à l'import).
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest -q
+python -m pytest -q tests demo/test_donnees_demo.py
 npm --prefix frontend run build
 npm --prefix frontend run lint
 ```

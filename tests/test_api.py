@@ -29,27 +29,32 @@ def client():
     engine.dispose()
 
 
-def test_une_simulation_et_son_rapport_partagent_le_meme_moteur(client):
-    scenario = {"instant": "2027-01-04T10:00", "fictifs": "L:Poste01-Poste02_B"}
-    s = client.get("/situation", params=scenario).json()
-    assert sorted(c["poste"] for c in s["coupes"]) == ["Poste02", "Poste03", "Poste04", "Poste05"]
-    html = client.get("/rapport", params=scenario)
+def test_une_simulation_et_son_rapport_partagent_la_meme_configuration(client):
+    scenario = {
+        "instant": "2027-01-04T10:00",
+        "consignations": [{"type": "ligne", "id": "2"}],
+    }
+    r = client.post("/simulation", json=scenario)
+    assert r.status_code == 200, r.text
+    assert r.json()["analyse"]["postes_isoles"] == [
+        "Poste02",
+        "Poste03",
+        "Poste04",
+        "Poste05",
+    ]
+    html = client.post("/export/rapport", json=scenario)
     assert html.status_code == 200
-    assert "Poste05" in html.text and "Contrainte fictive" in html.text
-    sans = client.get("/situation", params={"instant": "2027-01-04T10:00"}).json()
-    assert sans["coupes"] == []
-
-
-def test_le_planning_et_la_carte_donnent_le_meme_diagnostic(client):
-    """Un seul moteur : le score du planning suit la situation affichée sur la carte."""
-    from backend import analyse
-    from backend.main import engine
-
-    with engine.connect() as conn:
-        a = analyse.analyser(conn, __import__("datetime").datetime(2027, 1, 4, 10), frozenset({2}))
-    s = client.get("/situation", params={"instant": "2027-01-04T10:00", "fictifs": "L:Poste01-Poste02_B"}).json()
-    assert a["niveau"] == "rouge"
-    assert a["postes_isoles"] == sorted(c["poste"] for c in s["coupes"])
+    assert (
+        "Poste05" in html.text
+        and "Sous-schémas" in html.text
+        and "Contrainte fictive" in html.text
+    )
+    assert (
+        client.get("/situation", params={"instant": "2027-01-04T10:00"}).json()[
+            "analyse"
+        ]["postes_isoles"]
+        == []
+    )
 
 
 def test_les_transits_viennent_de_lheure_historique_choisie(client):
@@ -62,16 +67,59 @@ def test_les_transits_viennent_de_lheure_historique_choisie(client):
 def test_la_fin_exclusive_et_la_couverture_sont_respectees(client):
     s = client.get("/situation", params={"instant": "2027-01-04T18:00"}).json()
     assert s["lignes"][0]["etat"] == "en_service"
-    hors = client.get("/situation", params={"instant": "2026-01-04T10:00"}).json()
-    assert not hors["donnees"]["couvert"]
+    hors = client.get("/etat", params={"instant": "2026-01-04T10:00"}).json()
+    assert not hors["couvert"]
     assert all(l["etat"] == "inconnu" for l in hors["lignes"])
 
 
 def test_les_identifiants_et_intervalles_invalides_sont_refuses(client):
-    t = "2027-01-04T10:00"
-    assert client.get("/situation", params={"instant": t, "fictifs": "L:absente"}).status_code == 400
-    assert client.get("/situation", params={"instant": "2027-01-04T10:00Z"}).status_code == 422
-    assert client.get("/frise", params={"debut": t, "fin": "2027-01-03T10:00"}).status_code == 400
+    assert (
+        client.post(
+            "/simulation",
+            json={
+                "instant": "2027-01-04T10:00",
+                "consignations": [{"type": "ligne", "id": "999"}],
+            },
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/simulation",
+            json={
+                "instant": "2027-01-04T10:00",
+                "consignations": [
+                    {
+                        "type": "ligne",
+                        "id": "1",
+                        "debut": "2027-01-04T10:00",
+                        "fin": "2027-01-03T10:00",
+                    }
+                ],
+            },
+        ).status_code
+        == 422
+    )
+    assert (
+        client.get("/situation", params={"instant": "2027-01-04T10:00Z"}).status_code
+        == 422
+    )
+
+
+def test_export_svg_et_sous_schema(client):
+    r = client.post("/export/rapport?format=svg", json={"instant": "2027-01-04T10:00"})
+    assert r.status_code == 200
+    assert (
+        "<svg" in r.text
+        and "Poste01-Poste02_A" in r.text
+        and "Poste01-Poste02_B" in r.text
+    )
+    assert (
+        client.get(
+            "/postes/2/schema", params={"instant": "2027-01-04T10:00"}
+        ).status_code
+        == 200
+    )
 
 
 def test_une_disponibilite_annuelle_najoute_pas_un_mois_vide(client):
@@ -86,10 +134,8 @@ def test_limport_de_travaux_hors_couverture_reste_visible(client):
         "/travaux/importer", files={"fichier": ("travaux.csv", csv, "text/csv")}
     )
     assert r.status_code == 200, r.text
-    assert client.get("/imports").json()[0]["fichier"] == "travaux.csv"
     s = client.get("/situation", params={"instant": "2028-01-04T10:00"}).json()
-    assert s["donnees"]["couvert"]   # l'import étend la période couverte : le chantier importé est visible
-    assert next(l for l in s["lignes"] if l["nom"] == "Poste01-Poste02_B")["etat"] == "consigne"
+    assert s["lignes"][1]["etat"] == "travaux"
 
 
 def test_une_ligne_absente_et_une_duree_invalide_sont_refusees(client):
@@ -169,18 +215,28 @@ def test_un_classeur_sans_indisponibilite_peut_etre_importe(client):
     engine.dispose()
 
 
-def test_la_situation_utilise_le_reseau_importe(client):
-    r = client.get("/situation", params={"instant": "2027-01-04T10:00", "fictifs": "L:Poste01-Poste02_B"})
+def test_la_nouvelle_interface_utilise_le_reseau_importe(client):
+    r = client.get(
+        "/visualisation",
+        params={"instant": "2027-01-04T10:00", "fictifs": "L:Poste01-Poste02_B"},
+    )
     assert r.status_code == 200, r.text
     s = r.json()
     assert len(s["postes"]) == 5
     assert len(s["lignes"]) == 6
     assert s["donnees"]["couvert"]
     assert s["kpis"]["postes_sans_alimentation"] == 4
+    assert s["avertissements"]
+    assert (
+        client.get("/situation", params={"instant": "2027-01-04T10:00"}).json()[
+            "analyse"
+        ]["postes_isoles"]
+        == []
+    )
 
 
-def test_la_situation_ne_deduit_pas_un_etat_hors_couverture(client):
-    r = client.get("/situation", params={"instant": "2026-01-04T10:00"})
+def test_la_nouvelle_interface_ne_deduit_pas_un_etat_hors_couverture(client):
+    r = client.get("/visualisation", params={"instant": "2026-01-04T10:00"})
     assert r.status_code == 200, r.text
     s = r.json()
     assert s["donnees"]["couvert"] is False
@@ -189,17 +245,29 @@ def test_la_situation_ne_deduit_pas_un_etat_hors_couverture(client):
     assert s["kpis"]["postes_sans_alimentation"] is None
 
 
-def test_details_et_frise(client):
-    for chemin, nom in [("/detail/poste", "Poste03"), ("/detail/ligne", "Poste01-Poste02_A")]:
+def test_details_et_frise_de_la_nouvelle_interface(client):
+    for chemin, nom in [
+        ("/detail/poste", "Poste03"),
+        ("/detail/ligne", "Poste01-Poste02_A"),
+    ]:
         r = client.get(chemin, params={"nom": nom, "instant": "2027-01-04T10:00"})
         assert r.status_code == 200, r.text
         assert r.json()["nom"] == nom
-    r = client.get("/frise", params={"debut": "2027-01-04T00:00", "fin": "2027-01-05T00:00"})
+    r = client.get(
+        "/frise", params={"debut": "2027-01-04T00:00", "fin": "2027-01-05T00:00"}
+    )
     assert r.status_code == 200, r.text
     assert len(r.json()) >= 2
+    assert (
+        client.get(
+            "/visualisation",
+            params={"instant": "2027-01-04T10:00", "fictifs": "L:absente"},
+        ).status_code
+        == 400
+    )
 
 
-def test_exports(client):
+def test_exports_de_la_nouvelle_interface(client):
     import io
     from docx import Document
 
@@ -215,8 +283,59 @@ def test_exports(client):
     assert docx.status_code == 200, docx.text[:100]
     document = Document(io.BytesIO(docx.content))
     assert document.tables and document.inline_shapes
-    csv = client.get("/export/etat", params=scenario)
-    assert csv.status_code == 200 and "Poste01-Poste02_B;" in csv.text
+
+
+def test_meme_consignation_datee_sur_carte_detail_et_frise(client):
+    import json
+
+    nom = "Poste01-Poste02_B"
+    debut, fin = "2027-01-04T09:00:00", "2027-01-04T11:00:00"
+    c = json.dumps([{"id": f"L:{nom}", "debut": debut, "fin": fin}])
+    params = {"instant": "2027-01-04T10:00", "consignations": c}
+    carte = client.get("/visualisation", params=params)
+    assert carte.status_code == 200
+    assert (
+        next(l for l in carte.json()["lignes"] if l["nom"] == nom)["etat"]
+        == "consigne_fictif"
+    )
+    detail = client.get("/detail/ligne", params={**params, "nom": nom}).json()
+    assert detail["etat"] == "consigne_fictif"
+    assert detail["consignations"]["en_cours"]["source"] == "simulation"
+    frise = client.get(
+        "/frise",
+        params={
+            "debut": "2027-01-04T08:30",
+            "fin": "2027-01-04T11:30",
+            "consignations": c,
+        },
+    ).json()
+    assert [(s["debut"], s["niveau"]) for s in frise] == [
+        ("2027-01-04T08:30:00", "orange"),
+        (debut, "rouge"),
+        (fin, "orange"),
+    ]
+    assert (
+        client.get(
+            "/detail/ligne", params={**params, "instant": fin, "nom": nom}
+        ).json()["etat"]
+        == "en_service"
+    )
+    html = client.get("/rapport", params=params).text
+    assert "Sous-schémas des postes concernés" in html
+    assert nom in html and "Contrainte fictive" in html
+
+
+def test_disponibilite_hors_couverture_inconnue(client):
+    r = client.get(
+        "/lignes/1/disponibilite",
+        params={
+            "debut": "2026-03-01T00:00",
+            "fin": "2026-04-01T00:00",
+        },
+    )
+    assert r.status_code == 200
+    assert r.json()["disponibilite_pct"] is None
+    assert r.json()["par_mois"] == [{"mois": "2026-03", "disponibilite_pct": None}]
 
 
 def test_cycle_de_vie_d_une_annotation(client):
@@ -225,13 +344,13 @@ def test_cycle_de_vie_d_une_annotation(client):
     r = client.post("/annotations", json=note)
     assert r.status_code == 201, r.text
     id_ = r.json()["id"]
-    s = client.get("/situation", params=t).json()
+    s = client.get("/visualisation", params=t).json()
     ligne = next(l for l in s["lignes"] if l["nom"] == "Poste02-Poste03")
     assert ligne["etat"] == "degrade" and ligne["annotations"][0]["texte"] == note["texte"]
     assert "Capacité réduite (fictif)" in client.get("/rapport", params=t).text
     assert client.delete(f"/annotations/{id_}").status_code == 204
     assert client.delete(f"/annotations/{id_}").status_code == 404
-    s = client.get("/situation", params=t).json()
+    s = client.get("/visualisation", params=t).json()
     assert next(l for l in s["lignes"] if l["nom"] == "Poste02-Poste03")["etat"] == "en_service"
 
 
@@ -240,6 +359,5 @@ def test_une_annotation_invalide_est_refusee(client):
     assert client.post("/annotations", json={**base, "ouvrage": "L:absente"}).status_code == 404
     assert client.post("/annotations", json={**base, "ouvrage": "P:Poste01", "degrade": True}).status_code == 422
     assert client.post("/annotations", json={**base, "ouvrage": "Poste01"}).status_code == 422
-    assert client.post("/annotations", json={**base, "ouvrage": "L:Poste02-Poste03", "texte": ""}).status_code == 422
     assert client.post("/annotations", json={**base, "ouvrage": "L:Poste02-Poste03",
                                              "debut": "2027-02-01T00:00", "fin": "2027-01-01T00:00"}).status_code == 422

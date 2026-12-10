@@ -1,12 +1,10 @@
 // Le panneau sous les cartes : le détail de ce qui est sélectionné.
 //   - rien de sélectionné : la synthèse (ouvrages indisponibles et leurs contraintes, alertes N-1 classées) ;
 //   - un poste : indicateurs, schéma interne cliquable, secours, consommation de l'année, chemins d'alimentation ;
-//   - une ligne : état, transit, contraintes, consignations, conséquences si elle tombait, aide au chantier.
-// Postes et lignes ont leurs annotations (notes des utilisateurs) ; une ligne peut y être déclarée dégradée.
+//   - une ligne : état, transit, contraintes, consignations, conséquences si elle tombait.
 // En comparaison : une colonne par scénario (A | B), avec la même sélection, et un bloc « Différences ».
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import Annotations from "./Annotations";
-import Chantier from "./Chantier";
 import SchemaPoste from "./SchemaPoste";
 import { BarreSecours, Courbe } from "./Graphiques";
 import {
@@ -14,19 +12,19 @@ import {
   type DetailLigne, type DetailPoste, type Scenario, type Selection, type Situation,
 } from "../api";
 
-export type Colonne = { nom: "A" | "B" | null; scenario: Scenario; situation: Situation | null; erreur: string; onScenario: (s: Scenario) => void };
-type Props = { colonnes: Colonne[]; selection: Selection; onSelection: (s: Selection) => void };
+const HistoriqueLigne = lazy(() => import("./HistoriqueLigne"));
 
-export default function Details({ colonnes, selection, onSelection }: Props) {
-  const [a, b] = colonnes;
+export type Colonne = { nom: "A" | "B" | null; scenario: Scenario; situation: Situation | null; erreur: string; onScenario: (s: Scenario) => void };
+type Props = { colonnes: Colonne[]; selection: Selection; onSelection: (s: Selection) => void; historiqueInitial?: boolean };
+
+export default function Details({ colonnes, selection, onSelection, historiqueInitial = false }: Props) {
   return (
     <section className="details">
       <div className="details-titre">
-        <h2>{selection ? `${selection.type === "poste" ? "Poste" : "Ligne"} ${selection.nom}` : "Synthèse"}</h2>
+        <h2>{selection ? `${selection.type === "poste" ? "Poste" : selection.type === "ligne" ? "Ligne" : "Équipement"} ${selection.type === "equipement" ? colonnes[0].situation?.equipements?.find((e) => e.id === selection.nom)?.libelle ?? selection.nom : selection.nom}` : "Synthèse"}</h2>
         {selection && <button className="lien" onClick={() => onSelection(null)}>← Revenir à la synthèse</button>}
         {!selection && <span className="discret">Cliquez sur un poste ou une ligne de la carte pour voir son détail.</span>}
       </div>
-      {!selection && b?.situation?.donnees.couvert && a.situation?.donnees.couvert && <Differences a={a.situation} b={b.situation} onSelection={onSelection} />}
       <div className={colonnes.length > 1 ? "colonnes deux" : "colonnes"}>
         {colonnes.map((c) => (
           <div key={c.nom ?? "seul"} className="colonne">
@@ -34,7 +32,8 @@ export default function Details({ colonnes, selection, onSelection }: Props) {
             {!c.situation && (c.erreur ? <p className="erreur" role="alert">{c.erreur}</p> : <p className="discret" role="status">Chargement…</p>)}
             {!selection && c.situation && <Synthese key={c.scenario.instant} situation={c.situation} onSelection={onSelection} />}
             {c.situation && selection?.type === "poste" && <FichePoste key={selection.nom} nom={selection.nom} colonne={c} />}
-            {c.situation && selection?.type === "ligne" && <FicheLigne key={selection.nom} nom={selection.nom} colonne={c} onSelection={onSelection} />}
+            {c.situation && selection?.type === "ligne" && <FicheLigne key={selection.nom} nom={selection.nom} colonne={c} onSelection={onSelection} historiqueInitial={historiqueInitial} />}
+            {c.situation && selection?.type === "equipement" && <FicheEquipement id={selection.nom} colonne={c} onSelection={onSelection} />}
           </div>
         ))}
       </div>
@@ -50,14 +49,15 @@ function useDetail<T>(chemin: string, nom: string, c: Colonne) {
 // Boutons pour consigner fictivement un ouvrage, simuler sa perte, ou annuler
 function Actions({ id, colonne }: { id: string; colonne: Colonne }) {
   const s = colonne.scenario;
-  const dans = s.fictifs.includes(id) ? "fictifs" : s.pertes.includes(id) ? "pertes" : null;
-  const reel = colonne.situation?.indisponibles.some((o) => o.id === id && o.etat === "consigne");
-  const mettre = (champ: "fictifs" | "pertes") => colonne.onScenario({ ...s, [champ]: [...s[champ], id] });
-  const retirer = () => colonne.onScenario({ ...s, fictifs: s.fictifs.filter((x) => x !== id), pertes: s.pertes.filter((x) => x !== id) });
-  if (reel) return <p className="discret">Consigné d'après les données EDF à cette date.</p>;
+  const instant = new Date(s.instant).getTime();
+  const dans = s.fictifs.includes(id) || s.pertes.includes(id) || s.consignations.some((c) => c.id === id && new Date(c.debut).getTime() <= instant && instant < new Date(c.fin).getTime());
+  const reel = colonne.situation?.indisponibles.some((o) => o.id === id && o.origine !== "simulation");
+  const mettre = (champ: "fictifs" | "pertes") => colonne.onScenario({ ...s, [champ]: [...new Set([...s[champ], id])] });
+  const retirer = () => colonne.onScenario({ ...s, fictifs: s.fictifs.filter((x) => x !== id), pertes: s.pertes.filter((x) => x !== id), consignations: s.consignations.filter((c) => c.id !== id) });
+  if (reel) return <p className="discret">Ouvrage indisponible dans les données de référence à cette date.</p>;
   return (
     <div className="actions-ouvrage">
-      {dans ? <button onClick={retirer}>Remettre en service</button> : (
+      {dans ? <button onClick={retirer}>Annuler la simulation de cet ouvrage</button> : (
         <>
           <button onClick={() => mettre("fictifs")}>Consigner (fictif)</button>
           <button onClick={() => mettre("pertes")}>Simuler sa perte</button>
@@ -104,10 +104,10 @@ function Synthese({ situation: s, onSelection }: { situation: Situation; onSelec
         </div>
       ))}
 
-      <h4>Si un ouvrage de plus tombait… {s.donnees.couvert && <>({s.risques.length} ouvrage{s.risques.length > 1 ? "s" : ""} critique{s.risques.length > 1 ? "s" : ""})</>}</h4>
+      <h4>Effet d’une perte supplémentaire (N-1) {s.donnees.couvert && <>({s.risques.length} ouvrage{s.risques.length > 1 ? "s" : ""} critique{s.risques.length > 1 ? "s" : ""})</>}</h4>
       {!s.donnees.couvert && <p className="discret">Risque N-1 non évalué : cette date n’est pas couverte par les données.</p>}
-      {s.donnees.couvert && s.risques.length === 0 && <p className="discret">Aucun : chaque poste garde au moins un autre chemin d'alimentation.</p>}
-      {s.risques.length > 0 && <p className="discret">Consommation coupée (barre) et part non reprise par les secours (rouge), classées par déficit.</p>}
+      {s.donnees.couvert && s.risques.length === 0 && <p className="discret">Aucune vulnérabilité supplémentaire créée par les indisponibilités de ce scénario. Les fragilités permanentes restent détaillées dans les fiches des postes.</p>}
+      {s.risques.length > 0 && <p className="discret">Vulnérabilités supplémentaires : consommation exposée (barre) et part non reprise par les secours (rouge), classées par déficit.</p>}
       {risques.map((r) => {
         const ligne = r.type === "ligne" ? r.court : null;
         const poste = r.postes.length ? r.postes[0].poste : null;
@@ -127,32 +127,6 @@ function Synthese({ situation: s, onSelection }: { situation: Situation; onSelec
         );
       })}
       {s.risques.length > 7 && <button className="lien" onClick={() => setTout(!tout)}>{tout ? "Voir moins" : `Voir les ${s.risques.length}`}</button>}
-    </div>
-  );
-}
-
-// Ce qui change entre A et B, en une ligne par catégorie
-function Differences({ a, b, onSelection }: { a: Situation; b: Situation; onSelection: (s: Selection) => void }) {
-  const ens = (s: Situation) => new Set(s.indisponibles.map((o) => o.libelle));
-  const menaces = (s: Situation) => new Set(s.postes.filter((p) => p.menace).map((p) => p.nom));
-  const coupes = (s: Situation) => new Set(s.coupes.map((c) => c.poste));
-  const moins = (x: Set<string>, y: Set<string>) => [...x].filter((v) => !y.has(v));
-  const lignes: [string, string[], string[], boolean][] = [
-    ["Ouvrages indisponibles", moins(ens(a), ens(b)), moins(ens(b), ens(a)), false],
-    ["Postes menacés (N-1)", moins(menaces(a), menaces(b)), moins(menaces(b), menaces(a)), true],
-    ["Postes sans alimentation", moins(coupes(a), coupes(b)), moins(coupes(b), coupes(a)), true],
-  ];
-  const liste = (noms: string[], postes: boolean) => noms.length === 0 ? <span className="discret">—</span> :
-    noms.map((n) => postes
-      ? <button key={n} className="lien" onClick={() => onSelection({ type: "poste", nom: n })}>{n}</button>
-      : <span key={n} className="nom">{n}</span>);
-  return (
-    <div className="differences">
-      <h4>Différences entre A et B</h4>
-      <table>
-        <thead><tr><th></th><th>Seulement en A</th><th>Seulement en B</th></tr></thead>
-        <tbody>{lignes.map(([t, x, y, p]) => <tr key={t}><td>{t}</td><td>{liste(x, p)}</td><td>{liste(y, p)}</td></tr>)}</tbody>
-      </table>
     </div>
   );
 }
@@ -192,7 +166,7 @@ function FichePoste({ nom, colonne }: { nom: string; colonne: Colonne }) {
       )}
       <p className="hypothese">{d.hypothese}</p>
 
-      <Annotations ouvrage={`P:${d.nom}`} annotations={d.annotations} instant={colonne.scenario.instant} />
+      <Annotations ouvrage={`P:${d.nom}`} annotations={d.annotations ?? []} instant={colonne.scenario.instant} />
 
       <h4>Chemins d'alimentation indépendants ({d.chemins.nombre ?? "—"})</h4>
       {d.chemins.nombre === null && <p className="discret">Non évalués : date hors couverture des données.</p>}
@@ -229,7 +203,8 @@ function FichePoste({ nom, colonne }: { nom: string; colonne: Colonne }) {
 }
 
 // ---------------------------------------------------------------- fiche ligne
-function FicheLigne({ nom, colonne, onSelection }: { nom: string; colonne: Colonne; onSelection: (s: Selection) => void }) {
+function FicheLigne({ nom, colonne, onSelection, historiqueInitial }: { nom: string; colonne: Colonne; onSelection: (s: Selection) => void; historiqueInitial: boolean }) {
+  const [historique, setHistorique] = useState(historiqueInitial);
   const { donnees: d, erreur } = useDetail<DetailLigne>("/detail/ligne", nom, colonne);
   if (erreur) return <p className="erreur" role="alert">{erreur}</p>;
   if (!d) return <p className="discret" role="status">Chargement…</p>;
@@ -241,7 +216,7 @@ function FicheLigne({ nom, colonne, onSelection }: { nom: string; colonne: Colon
     <div className="fiche">
       {d.avertissements?.length > 0 && <div className="avertissements"><ul>{d.avertissements.map((avertissement, i) => <li key={i}>{avertissement}</li>)}</ul></div>}
       <div className="minis">
-        <Mini titre="État" valeur={LIBELLE_ETAT[d.etat]} couleur={d.etat === "en_service" || d.etat === "inconnu" ? undefined : d.etat === "perte" ? C.rouge : d.etat === "degrade" ? C.sarcelle : C.bleu} />
+        <Mini titre="État" valeur={LIBELLE_ETAT[d.etat]} couleur={d.etat === "en_service" || d.etat === "inconnu" ? undefined : d.etat === "perte" || d.etat === "panne" ? C.rouge : d.etat === "degrade" ? C.sarcelle : d.etat === "hors_service" ? C.texte : C.bleu} />
         <Mini titre="Transit" valeur={d.transit_mw === null ? "—" : mw(d.transit_mw)} />
         <Mini titre="Longueur (vol d'oiseau)" valeur={`${d.longueur_km} km`} />
         <Mini titre={d.etat === "en_service" || d.etat === "degrade" || !d.couvert ? "Si elle tombait" : "Coupés par son absence"} valeur={!d.couvert ? "Non évalué" : d.si_perte.postes.length ? `${d.si_perte.postes.length} poste(s) coupé(s)` : "aucun poste coupé"}
@@ -254,11 +229,11 @@ function FicheLigne({ nom, colonne, onSelection }: { nom: string; colonne: Colon
       </p>
       <Actions id={d.ouvrage} colonne={colonne} />
 
-      <Annotations ouvrage={d.ouvrage} annotations={d.annotations} instant={colonne.scenario.instant} />
+      <Annotations ouvrage={d.ouvrage} annotations={d.annotations ?? []} instant={colonne.scenario.instant} />
 
       <h4>Contraintes à respecter pendant sa consignation</h4>
       {d.contraintes.length === 0 ? <p className="discret">Aucune contrainte renseignée.</p> : (
-        <ul className={`contraintes ${d.etat !== "en_service" ? "actives" : ""}`}>{d.contraintes.map((t, i) => <li key={i}>{t}</li>)}</ul>
+        <ul className={`contraintes ${!["en_service", "degrade", "inconnu"].includes(d.etat) ? "actives" : ""}`}>{d.contraintes.map((t, i) => <li key={i}>{t}</li>)}</ul>
       )}
 
       <h4>{d.etat === "en_service" || d.etat === "degrade" || !d.couvert ? "Conséquence si elle tombait (N-1)" : "Postes privés d'alimentation par son absence"}</h4>
@@ -283,8 +258,18 @@ function FicheLigne({ nom, colonne, onSelection }: { nom: string; colonne: Colon
       <Courbe points={d.courbe_transit.map((p) => ({ x: new Date(p.instant).getTime(), y: p.mw, etiquette: lisible(p.instant) }))}
         repere={instant} />
       {d.courbe_transit.length === 0 && <p className="discret">Les transits ne sont fournis que pour l'historique 2025.</p>}
-
-      <Chantier ligneId={d.id} instant={colonne.scenario.instant} />
+      <details className="historique-ligne" open={historique} onToggle={(e) => setHistorique(e.currentTarget.open)}>
+        <summary>Historique complet, disponibilité et planification des chantiers</summary>
+        {historique && <Suspense fallback={<p role="status">Chargement de l’historique…</p>}>
+          {colonne.situation?.lignes.find((l) => l.nom === nom)?.id !== undefined && <HistoriqueLigne ligneId={colonne.situation!.lignes.find((l) => l.nom === nom)!.id} instant={colonne.scenario.instant} />}
+        </Suspense>}
+      </details>
     </div>
   );
+}
+
+function FicheEquipement({ id, colonne, onSelection }: { id: string; colonne: Colonne; onSelection: (s: Selection) => void }) {
+  const e = colonne.situation?.equipements?.find((ouvrage) => ouvrage.id === id);
+  if (!e) return <p className="discret">Cet équipement n’est pas présent dans cette situation.</p>;
+  return <div className="fiche"><div className="minis"><Mini titre="État" valeur={LIBELLE_ETAT[e.etat]} /><Mini titre="Type" valeur={e.type.replaceAll("_", " ")} /></div><p>{e.libelle} · <code>{e.id}</code></p>{e.poste && <p>Poste <button className="lien" onClick={() => onSelection({ type: "poste", nom: e.poste! })}>{e.poste}</button></p>}<Actions id={id} colonne={colonne} /></div>;
 }

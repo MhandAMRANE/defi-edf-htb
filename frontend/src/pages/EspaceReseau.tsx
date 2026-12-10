@@ -2,16 +2,25 @@
 // (la 1re se décale à gauche), avec sa propre date et sa propre simulation. Les différences ressortent
 // sur chaque carte (ce qui est identique est estompé). Sous les cartes : le détail de ce qui est cliqué.
 //
-// Tout l'état est dans l'adresse de la page (a, fa, pa, b, fb, pb, sel) : on peut la copier, la partager,
+// Les dates, simulations et la sélection sont dans l'adresse de la page : on peut la copier, la partager,
 // revenir en arrière avec le navigateur.
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import PanneauCarte from "../composants/PanneauCarte";
 import Details, { type Colonne } from "../composants/Details";
+import ComparaisonDetaillee from "../composants/ComparaisonDetaillee";
 import { type Vue } from "../composants/CarteReseau";
-import { instantParDefaut, invaliderPeriode, usePeriodeEtat, useSituation, type Scenario, type Selection } from "../api";
+import { decaler, instantParDefaut, invaliderPeriode, usePeriodeEtat, useSituation, type ConsignationDatee, type Scenario, type Selection } from "../api";
 
 const liste = (v: string | null) => (v ? v.split(",").filter(Boolean) : []);
+function plages(v: string | null): { liste: ConsignationDatee[]; erreur: string } {
+  if (!v) return { liste: [], erreur: "" };
+  try {
+    const valeurs = JSON.parse(v);
+    if (!Array.isArray(valeurs) || valeurs.some((c) => !c || typeof c.id !== "string" || typeof c.debut !== "string" || typeof c.fin !== "string")) throw new Error();
+    return { liste: valeurs.map(({ id, debut, fin }) => ({ id, debut, fin })), erreur: "" };
+  } catch { return { liste: [], erreur: "Le lien contient une liste de consignations datées invalide." }; }
+}
 
 export default function EspaceReseau() {
   const [url, setUrl] = useSearchParams();
@@ -19,6 +28,10 @@ export default function EspaceReseau() {
   const [vue, setVue] = useState<Vue>({ centre: [42.15, 9.1], zoom: 7.75 });
   const [differences, setDifferences] = useState(true);
   const [transits, setTransits] = useState(false);
+  const [equipements, setEquipements] = useState(false);
+  const [fond, setFond] = useState(true);
+  const [risques, setRisques] = useState(true);
+  const [recherche, setRecherche] = useState("");
 
   // Première visite : on se place sur une date parlante du prévisionnel
   const instantA = url.get("a") ?? url.get("instant")?.slice(0, 16);
@@ -37,17 +50,25 @@ export default function EspaceReseau() {
     setUrl(n, { replace: true });
   }
 
-  const scenarioA: Scenario | null = instantA ? { instant: instantA, fictifs: liste(url.get("fa")), pertes: liste(url.get("pa")) } : null;
-  const scenarioB: Scenario | null = url.get("b") ? { instant: url.get("b")!, fictifs: liste(url.get("fb")), pertes: liste(url.get("pb")) } : null;
+  const ca = plages(url.get("ca")), cb = plages(url.get("cb"));
+  const scenarioA: Scenario | null = instantA ? { instant: instantA, fictifs: liste(url.get("fa")), pertes: liste(url.get("pa")), consignations: ca.liste } : null;
+  const scenarioB: Scenario | null = url.get("b") ? { instant: url.get("b")!, fictifs: liste(url.get("fb")), pertes: liste(url.get("pb")), consignations: cb.liste } : null;
   const ecrire = (cote: "a" | "b") => (s: Scenario) =>
-    majUrl({ [cote]: s.instant, [`f${cote}`]: s.fictifs.join(",") || null, [`p${cote}`]: s.pertes.join(",") || null });
+    majUrl({ [cote]: s.instant, [`f${cote}`]: s.fictifs.join(",") || null, [`p${cote}`]: s.pertes.join(",") || null, [`c${cote}`]: s.consignations.length ? JSON.stringify(s.consignations) : null });
 
   const sel = url.get("sel");
-  const selection: Selection = sel && /^(poste|ligne):.+/.test(sel) ? { type: sel.startsWith("poste:") ? "poste" : "ligne", nom: sel.split(":").slice(1).join(":") } : null;
-  const choisir = (s: Selection) => majUrl({ sel: s ? `${s.type}:${s.nom}` : null });
+  const selection: Selection = sel && /^(poste|ligne|equipement):.+/.test(sel) ? { type: sel.split(":")[0] as "poste" | "ligne" | "equipement", nom: sel.split(":").slice(1).join(":") } : null;
+  const choisir = (s: Selection) => majUrl({ sel: s ? `${s.type}:${s.nom}` : null, historique: null });
 
-  const A = useSituation(scenarioA);
-  const B = useSituation(scenarioB);
+  const A = useSituation(ca.erreur ? null : scenarioA);
+  const B = useSituation(cb.erreur ? null : scenarioB);
+
+  useEffect(() => {
+    const id = url.get("ligne_id");
+    const ligne = id && A.situation?.lignes.find((l) => String(l.id) === id);
+    if (ligne) majUrl({ sel: `ligne:${ligne.nom}`, ligne_id: null });
+    if (url.get("comparer") && instantA && !url.get("b")) majUrl({ b: decaler(instantA, 24), comparer: null });
+  }, [A.situation, instantA, url]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // « + Comparer » : la 2e carte part de la même situation, une semaine plus tard
   function comparer() {
@@ -55,37 +76,55 @@ export default function EspaceReseau() {
     const d = new Date(scenarioA.instant);
     d.setDate(d.getDate() + 7);
     const b = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}${scenarioA.instant.slice(10)}`;
-    majUrl({ b, fb: url.get("fa"), pb: url.get("pa") });
+    majUrl({ b, fb: url.get("fa"), pb: url.get("pa"), cb: url.get("ca") });
   }
 
   if (!scenarioA) return erreurPeriode ? (
     <div className="erreur" role="alert">{erreurPeriode} <button onClick={invaliderPeriode}>Réessayer</button></div>
   ) : <p className="discret" role="status">Chargement des données…</p>;
   const compare = scenarioB !== null;
-  const colonnes: Colonne[] = [{ nom: compare ? "A" : null, scenario: scenarioA, situation: A.situation, erreur: A.erreur, onScenario: ecrire("a") }];
-  if (scenarioB) colonnes.push({ nom: "B", scenario: scenarioB, situation: B.situation, erreur: B.erreur, onScenario: ecrire("b") });
+  const colonnes: Colonne[] = [{ nom: compare ? "A" : null, scenario: scenarioA, situation: A.situation, erreur: ca.erreur || A.erreur, onScenario: ecrire("a") }];
+  if (scenarioB) colonnes.push({ nom: "B", scenario: scenarioB, situation: B.situation, erreur: cb.erreur || B.erreur, onScenario: ecrire("b") });
+  const candidats: { label: string; selection: Exclude<Selection, null> }[] = [
+    ...(A.situation?.postes ?? []).map((p) => ({ label: `Poste · ${p.nom}`, selection: { type: "poste" as const, nom: p.nom } })),
+    ...(A.situation?.lignes ?? []).map((l) => ({ label: `Ligne · ${l.nom}`, selection: { type: "ligne" as const, nom: l.nom } })),
+    ...(A.situation?.equipements ?? []).map((e) => ({ label: `Équipement · ${e.libelle}`, selection: { type: "equipement" as const, nom: e.id } })),
+  ];
+  const resultat = candidats.find((c) => c.label === recherche || c.selection.nom === recherche);
 
   return (
     <>
+      <form className="recherche-ouvrage" onSubmit={(e) => { e.preventDefault(); if (resultat) { choisir(resultat.selection); setRecherche(""); } }}>
+        <label htmlFor="recherche-ouvrage">Rechercher un ouvrage</label>
+        <input id="recherche-ouvrage" list="ouvrages-recherche" placeholder="Poste, ligne ou équipement…" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+        <datalist id="ouvrages-recherche">{candidats.map((c) => <option key={`${c.selection.type}:${c.selection.nom}`} value={c.label} />)}</datalist>
+        <button disabled={!resultat}>Consulter</button>
+      </form>
       <div className="options">
         <label><input type="checkbox" checked={transits} onChange={(e) => setTransits(e.target.checked)} /> Épaisseur des lignes selon le transit (historique)</label>
+        <label><input type="checkbox" checked={equipements} onChange={(e) => setEquipements(e.target.checked)} /> Équipements</label>
+        <label><input type="checkbox" checked={fond} onChange={(e) => setFond(e.target.checked)} /> Tuiles OpenStreetMap</label>
+        <label><input type="checkbox" checked={risques} onChange={(e) => setRisques(e.target.checked)} /> Alertes N-1</label>
         {compare && <label><input type="checkbox" checked={differences} onChange={(e) => setDifferences(e.target.checked)} /> Estomper ce qui ne change pas</label>}
       </div>
+      <p className="discret">N-1 : évaluer la tenue du réseau après la perte d’un ouvrage supplémentaire. Les mesures de transit ne sont pas recalculées en simulation.</p>
+      {scenarioB && <div className="raccourcis-comparaison">Comparer A avec : <button onClick={() => ecrire("b")({ ...scenarioB, instant: decaler(scenarioA.instant, 24) })}>A + 1 jour</button> <button onClick={() => ecrire("b")({ ...scenarioB, instant: decaler(scenarioA.instant, 168) })}>A + 1 semaine</button> <button onClick={() => ecrire("b")({ ...scenarioB, instant: decaler(scenarioA.instant, -8760) })}>A − 1 an</button></div>}
       <div className={compare ? "cartes deux" : "cartes"}>
-        <PanneauCarte nom={compare ? "A" : null} scenario={scenarioA} onScenario={ecrire("a")} situation={A.situation} erreur={A.erreur}
+        <PanneauCarte nom={compare ? "A" : null} scenario={scenarioA} onScenario={ecrire("a")} situation={A.situation} erreur={ca.erreur || A.erreur}
           autre={B.situation} selection={selection} onSelection={choisir} vue={compare ? vue : undefined} onVue={setVue}
-          differences={differences} transits={transits} />
+          differences={differences} transits={transits} equipements={equipements} fond={fond} risques={risques} />
         {scenarioB ? (
-          <PanneauCarte nom="B" scenario={scenarioB} onScenario={ecrire("b")} situation={B.situation} erreur={B.erreur}
+          <PanneauCarte nom="B" scenario={scenarioB} onScenario={ecrire("b")} situation={B.situation} erreur={cb.erreur || B.erreur}
             autre={A.situation} selection={selection} onSelection={choisir} vue={vue} onVue={setVue}
-            differences={differences} transits={transits} onFermer={() => majUrl({ b: null, fb: null, pb: null })} />
+            differences={differences} transits={transits} equipements={equipements} fond={fond} risques={risques} onFermer={() => majUrl({ b: null, fb: null, pb: null, cb: null })} />
         ) : (
           <button className="ajout-comparaison" onClick={comparer}>
             <span>+</span>Comparer avec une autre date ou une autre simulation
           </button>
         )}
       </div>
-      <Details colonnes={colonnes} selection={selection} onSelection={choisir} />
+      {A.situation && B.situation && <ComparaisonDetaillee a={A.situation} b={B.situation} onSelection={choisir} />}
+      <Details colonnes={colonnes} selection={selection} onSelection={choisir} historiqueInitial={url.get("historique") === "1"} />
     </>
   );
 }

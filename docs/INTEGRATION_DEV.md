@@ -24,36 +24,21 @@ Vérifications automatiques entre les étapes ; aucun arrêt pour validation hum
 n'est nécessaire dans le périmètre explicitement demandé. Les schémas internes
 générés sont des hypothèses, pas des données supplémentaires fournies par EDF.
 
-## Préservation des fonctions initiales
+## Unification de l'espace Réseau
 
-L'audit contre `5bbb93a` a relevé des fonctions conservées par les API mais non
-réexposées dans la nouvelle vue. Elles sont rétablies sous `/outils` : lecture
-animée et raccourcis temporels, consignations datées et équipements configurés,
-comparaison détaillée, recherche de ligne, courbe de disponibilité mensuelle,
-historique complet, simulation de chantier et meilleures dates, rapports initiaux
-avec sous-schémas. Le CSV de référence de la version initiale est aussi accessible.
-L'import des travaux et son journal restent sur `/importer`.
+1. Fusionner dans l'interface TRK les consignations datées, la lecture temporelle,
+   l'historique de ligne, la comparaison détaillée, les outils de chantier et le CSV.
+   Les anciens liens redirigent vers cet espace. Vérifier le build, le lint et le
+   parcours dans le navigateur.
+2. Partager le multigraphe entre la vue principale, les contrats historiques, les
+   créneaux de travaux et les exports. Vérifier les bornes, le N-1 et la présence
+   de contraintes et de sous-schémas dans les rapports avec les tests PostGIS.
+3. Charger le jeu fictif dans un projet Compose indépendant. Vérifier les sources
+   et les références d'équipements, puis suivre le parcours de cinq minutes.
+4. Reconstruire Docker, vérifier le rendu Word et relire le contenu de la branche
+   destinée au jury. Les données de référence restent sur leur instance locale.
 
-## Vérifications d'intégration
-
-`pytest -q` : 56 tests réussis sur PostGIS jetable. Build TypeScript/Vite et lint
-réussis sans avertissement. Docker reconstruit avec les dépendances Word/PNG.
-Sur la base EDF conservée : 36 postes, 48 lignes ; situations, frise et détails
-répondent via HTTP. Dans le navigateur : fenêtre au clic, conservation de la date,
-comparaison A/B, simulation partageable et téléchargement Word vérifiés.
-Les écrans initiaux sont rétablis par chargement différé sous `/outils`.
-
-Fiche initiale vérifiée dans le navigateur : disponibilité mensuelle, historique complet, simulation datée et meilleures dates accessibles sous `/outils/ligne/1`.
-
-## Unification (décembre 2026)
-
-Les deux moteurs ont été fusionnés : il n'en reste qu'un (`backend/moteur.py`, via
-`backend/situation.py`), utilisé par la carte, le planning (`backend/analyse.py`) et les rapports.
-L'ancien moteur, `backend/rapports.py`, les écrans `/outils` et les adresses `/etat`,
-`/comparaison`, `/analyse`, `/robustesse`, `/chemin`, `/evenements`, `/lignes`, `/statistiques`,
-`/resume`, `POST /simulation`, `POST /export/rapport` et `/postes/{id}/schema` ont été retirés.
-L'adresse de l'écran principal s'appelle désormais `/situation`. Les fonctions utiles des
-outils ont été reprises dans la vue Réseau : lecture automatique (▶ de la frise),
-disponibilité mensuelle, simulation de chantier et meilleures dates (fiche ligne).
-La configuration tient dans un seul fichier, `config/parametres.json` ; les annotations
-sont saisies dans l'interface et stockées en base (table `annotations`).
+L'import et son journal restent sur `/importer`. Les chemins historiques
+`/outils`, `/outils/ligne/:id` et `/outils/comparer` redirigent vers l'espace
+intégré. Les contrats HTTP historiques gardent leurs identifiants et s'appuient
+sur le moteur commun.

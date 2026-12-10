@@ -54,14 +54,14 @@ export default function Annotations({ ouvrage, annotations, instant }: Props) {
       {annotations.length === 0 && <p className="discret">Aucune note sur cet ouvrage.</p>}
       <ul>
         {annotations.map((a) => (
-          <li key={a.id} className={a.active === false ? "inactive" : undefined}>
+          <li key={a.id ?? `cfg-${a.texte}`} className={a.active === false ? "inactive" : undefined}>
             <div>
               {a.degrade && <span className="etiquette-etat degrade">Dégradée</span>} {a.texte}
             </div>
             <div className="discret">
-              {a.auteur} · le {lisible(a.cree_le)} · {periode(a)}
+              {a.auteur}{a.cree_le && <> · le {lisible(a.cree_le)}</>} · {periode(a)}
               {a.active === false && " · ne s'applique pas à la date affichée"}
-              <button className="lien" onClick={() => supprimer(a)} aria-label={`Supprimer l'annotation ${a.texte}`}>Supprimer</button>
+              {a.id !== null && <button className="lien" onClick={() => supprimer(a)} aria-label={`Supprimer l'annotation ${a.texte}`}>Supprimer</button>}
             </div>
           </li>
         ))}

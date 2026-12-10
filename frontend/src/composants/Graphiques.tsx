@@ -8,7 +8,7 @@ import { C, mw, type Secours } from "../api";
 // La barre grise = ce que le poste consomme cette semaine ; le trait vertical = ce que les secours peuvent reprendre.
 // La partie au-delà du trait (le déficit) est rouge.
 export function BarreSecours({ s, max }: { s: Secours; max?: number }) {
-  if (s.conso_mw === null || s.reprise_mw === null || s.statut === "inconnu") return <p className="discret">Consommation : {mw(s.conso_mw)} · secours : {mw(s.reprise_mw)}. {s.texte}</p>;
+  if (s.conso_mw === null || s.reprise_mw === null || s.statut === "inconnu") return <div><p className="discret">Consommation : {mw(s.conso_mw)} · secours : {mw(s.reprise_mw)}. {s.texte}</p><OptionsSecours s={s} /></div>;
   const reprise = s.reprise_mw ?? 0;
   const echelle = max && max > 0 ? max : Math.max(s.conso_mw, reprise, 1) * 1.1;
   const pct = (v: number) => `${(Math.min(v, echelle) / echelle) * 100}%`;
@@ -29,8 +29,15 @@ export function BarreSecours({ s, max }: { s: Secours; max?: number }) {
           {s.statut === "total" ? "secours total" : s.deficit_mw ? `⚠ déficit ${mw(s.deficit_mw)}` : s.texte}
         </strong>
       </div>
+      <OptionsSecours s={s} />
     </div>
   );
+}
+
+function OptionsSecours({ s }: { s: Secours }) {
+  if (!s.options?.length) return null;
+  const options = [...s.options].sort((a, b) => (a.deficit_mw ?? Infinity) - (b.deficit_mw ?? Infinity) || (b.reprise_mw ?? -1) - (a.reprise_mw ?? -1));
+  return <details className="options-secours"><summary>Options fictives de secours, classées par déficit</summary><ol>{options.map((o) => <li key={o.id}>{o.libelle} · reprise {mw(o.reprise_mw)} · déficit {mw(o.deficit_mw)}</li>)}</ol></details>;
 }
 
 // ---------- Courbe avec survol (consommation de l'année, transit autour de l'instant) ----------

@@ -20,10 +20,13 @@ Chaque équipement est un « ouvrage » avec un identifiant stable, utilisé par
 """
 
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import isfinite
+from pathlib import Path
 
-from commun.configuration import parametres as lire_parametres  # noqa: F401  (réexporté)
+from commun.configuration import configuration, lire_json
+
+PARAMETRES = Path(__file__).resolve().parent.parent / "config" / "parametres.json"
 
 # Les types d'ouvrages qu'on peut consigner depuis l'interface (cf. notice EDF, fonctionnalité 2)
 CONSIGNABLES = (
@@ -32,6 +35,7 @@ CONSIGNABLES = (
     "jeu_de_barres",
     "disjoncteur_couplage",
     "disjoncteur_transfo",
+    "transformateur",
 )
 
 
@@ -66,6 +70,8 @@ class Poste:
     reprise: (
         dict[str, float] | None
     )  # {"hiver": MW, "ete": MW} : ce que les secours peuvent reprendre
+    id_db: int | None = None
+    tension_kv: int = 90
 
 
 @dataclass
@@ -74,21 +80,44 @@ class Ligne:
     nom: str
     depart: str
     arrivee: str
+    tension_kv: int = 90
 
     @property
     def ouvrage(self) -> str:
         return f"L:{self.nom}"
 
 
-@dataclass
+@dataclass(eq=False)
 class Topologie:
     postes: dict[str, Poste]
     lignes: dict[str, Ligne]
     ouvrages: dict[str, Ouvrage]
     params: dict = field(default_factory=dict)
+    aliases: dict[str, str] = field(default_factory=dict)
 
     def ligne_par_id(self, id_db: int) -> Ligne | None:
         return next((l for l in self.lignes.values() if l.id_db == id_db), None)
+
+
+def lire_parametres() -> dict:
+    params = lire_json(PARAMETRES, "HTB_PARAMETRES")
+    cfg = configuration()
+    # Le référentiel existant reste l'autorité pour les sources et les saisons.
+    params.setdefault("alimentation", {})["sources"] = cfg["sources"]
+    params.setdefault("saisons", {})["mois_hiver"] = [
+        m for m in range(1, 13) if m not in cfg["mois_ete"]
+    ]
+    params["configuration"] = cfg
+    regles = params.get("modele_postes", {})
+    puissances = regles.get("puissances_transformateurs_mva", [20, 36, 40])
+    if not puissances or any(
+        not isinstance(p, (int, float)) or not isfinite(p) or p <= 0 for p in puissances
+    ):
+        raise ValueError("Renseigner au moins une puissance de transformateur positive")
+    types_n1 = params.get("analyse_n1", {}).get("types_ouvrages", [])
+    if set(types_n1) - set(CONSIGNABLES):
+        raise ValueError("Type d'ouvrage inconnu pour l'analyse N-1")
+    return params
 
 
 def construire(
@@ -104,9 +133,8 @@ def construire(
     conso    : [{poste, semaine, mw}]     reprises : [{poste, limite_hiver, limite_ete}]
     """
     params = deepcopy(params)
-    inconnues = set(params.get("alimentation", {}).get("sources", [])) - {
-        p["nom"] for p in postes
-    }
+    noms_postes = {p["nom"] for p in postes}
+    inconnues = set(params.get("alimentation", {}).get("sources", [])) - noms_postes
     if inconnues:
         raise ValueError(
             f"Source inconnue dans la configuration : {', '.join(sorted(inconnues))}"
@@ -137,12 +165,24 @@ def construire(
     }
 
     objets_lignes = {
-        l["nom"]: Ligne(l["id"], l["nom"], l["depart"], l["arrivee"]) for l in lignes
+        l["nom"]: Ligne(
+            l["id"], l["nom"], l["depart"], l["arrivee"], l.get("tension_kv", 90)
+        )
+        for l in lignes
     }
     ouvrages: dict[str, Ouvrage] = {}
     for l in objets_lignes.values():
         ouvrages[l.ouvrage] = Ouvrage(l.ouvrage, "ligne", f"Ligne {l.nom}", ligne=l.nom)
 
+    cfg = params.get("configuration", {})
+    secours_inconnus = set(cfg.get("secours", {})) - noms_postes
+    if secours_inconnus:
+        raise ValueError(
+            f"Secours configuré pour un poste inconnu : {', '.join(sorted(secours_inconnus))}"
+        )
+    config_par_poste = {}
+    for e in cfg.get("equipements", []):
+        config_par_poste.setdefault(e["poste"], []).append(e)
     objets_postes = {}
     for p in postes:
         nom = p["nom"]
@@ -150,9 +190,16 @@ def construire(
             l.nom for l in objets_lignes.values() if nom in (l.depart, l.arrivee)
         )
         regle = exceptions.get(nom, {})
+        connus = config_par_poste.get(nom, [])
+        barres_connues = [e for e in connus if e["type"] == "jeu_barres"]
         nb_jdb = regle.get(
-            "jeux_de_barres", 2 if len(ses_lignes) >= seuil_double else 1
+            "jeux_de_barres",
+            len(barres_connues) or (2 if len(ses_lignes) >= seuil_double else 1),
         )
+        if nb_jdb not in (1, 2):
+            raise ValueError(
+                f"{nom} : le modèle prend en charge un ou deux jeux de barres"
+            )
         jdb = [f"JDB:{nom}:{k}" for k in range(1, nb_jdb + 1)]
         for k, j in enumerate(jdb, 1):
             ouvrages[j] = Ouvrage(
@@ -183,9 +230,10 @@ def construire(
 
         trs = []
         cp = conso_par_poste.get(nom, {})
-        if cp:
-            nb_tr = regle.get("transformateurs", nb_tr_defaut)
-            pointe = max(cp.values())
+        trs_connus = [e for e in connus if e["type"] == "transformateur"]
+        if cp or trs_connus:
+            nb_tr = regle.get("transformateurs", len(trs_connus) or nb_tr_defaut)
+            pointe = max(cp.values(), default=0)
             puissance = next((s for s in puissances if s >= pointe), puissances[-1])
             for k in range(1, nb_tr + 1):
                 t = Transformateur(
@@ -216,9 +264,54 @@ def construire(
             trs,
             cp,
             reprise_par_poste.get(nom),
+            p.get("id"),
+            p.get("tension_kv", 90),
         )
 
-    return Topologie(objets_postes, objets_lignes, ouvrages, params)
+    topo = Topologie(objets_postes, objets_lignes, ouvrages, params)
+    appliquer_referentiel(topo, config_par_poste)
+    return topo
+
+
+def appliquer_referentiel(topo: Topologie, config_par_poste: dict) -> None:
+    """Relie chaque identifiant du référentiel à un ouvrage unique du graphe."""
+    for nom, equipements in config_par_poste.items():
+        if nom not in topo.postes:
+            raise ValueError(f"Poste inconnu : {nom}")
+        poste = topo.postes[nom]
+        barres = iter(poste.jeux_de_barres)
+        transformateurs = iter(poste.transformateurs)
+        dj_par_tr = {t.id: t.disjoncteur for t in poste.transformateurs}
+        for e in sorted(
+            equipements, key=lambda e: e["type"] == "disjoncteur_transformateur"
+        ):
+            type_ = e["type"]
+            if type_ == "jeu_barres":
+                identifiant = next(barres, None)
+            elif type_ == "transformateur":
+                tr = next(transformateurs, None)
+                identifiant = tr.id if tr else None
+            elif type_ == "disjoncteur_transformateur":
+                identifiant = dj_par_tr.get(
+                    topo.aliases.get(str(e.get("transformateur")))
+                )
+            else:
+                l = topo.ligne_par_id(e.get("ligne_id"))
+                identifiant = poste.disjoncteurs_lignes.get(l.nom) if l else None
+            alias = str(e["id"])
+            if (
+                not identifiant
+                or identifiant in topo.aliases.values()
+                or alias in topo.aliases
+                or (alias in topo.ouvrages and alias != identifiant)
+            ):
+                raise ValueError(
+                    f"Équipement {alias} sans correspondance unique dans le schéma de {nom}"
+                )
+            topo.aliases[alias] = identifiant
+            topo.ouvrages[identifiant] = replace(
+                topo.ouvrages[identifiant], libelle=e["nom"]
+            )
 
 
 def charger(conn, params: dict | None = None) -> Topologie:
@@ -227,10 +320,10 @@ def charger(conn, params: dict | None = None) -> Topologie:
 
     lire = lambda sql: [dict(r._mapping) for r in conn.execute(text(sql))]
     postes = lire(
-        "SELECT nom, ST_Y(position) AS lat, ST_X(position) AS lon FROM postes"
+        "SELECT id, nom, tension_kv, ST_Y(position) AS lat, ST_X(position) AS lon FROM postes ORDER BY id"
     )
-    lignes = lire("""SELECT l.id, l.nom, d.nom AS depart, a.nom AS arrivee FROM lignes l
-                     JOIN postes d ON d.id = l.poste_depart_id JOIN postes a ON a.id = l.poste_arrivee_id""")
+    lignes = lire("""SELECT l.id, l.nom, l.tension_kv, d.nom AS depart, a.nom AS arrivee FROM lignes l
+                     JOIN postes d ON d.id = l.poste_depart_id JOIN postes a ON a.id = l.poste_arrivee_id ORDER BY l.id""")
     conso = lire(
         "SELECT p.nom AS poste, c.semaine, c.mw FROM consommations c JOIN postes p ON p.id = c.poste_id"
     )

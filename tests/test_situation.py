@@ -1,219 +1,153 @@
-"""Contrats de la situation du réseau sur une connexion factice : aucune base n'est ouverte."""
-
 from datetime import datetime
-from types import SimpleNamespace
-
 import pytest
-
-from backend import modele, situation
+from backend.situation import evaluer
 
 T = datetime(2027, 1, 4, 10)
 
 
-class Row(SimpleNamespace):
-    @property
-    def _mapping(self):
-        return vars(self)
-
-
-class Conn:
-    def __init__(self, couvert=True, annotations=()):
-        self.couvert = couvert
-        self.annotations = list(annotations)
-
-    def execute(self, query, params=None):
-        sql = " ".join(str(query).split())
-        if "FROM couvertures" in sql:
-            data = (
-                [
-                    dict(
-                        source="prevision",
-                        debut=datetime(2027, 1, 1),
-                        fin=datetime(2028, 1, 1),
-                        hypothese=None,
-                    )
-                ]
-                if self.couvert
-                else []
-            )
-        elif "FROM etat_reseau" in sql:
-            data = (
-                []
-                if self.couvert
-                else [
-                    dict(nom="P1-P2", etat="inconnu", source=None, motif=None, fin=None)
-                ]
-            )
-        elif "FROM annotations" in sql:
-            t = (params or {}).get("t")
-            o = (params or {}).get("o")
-            data = [
-                a
-                for a in self.annotations
-                if (o is None or a["ouvrage"] == o)
-                and (t is None or ((a["debut"] is None or a["debut"] <= t) and (a["fin"] is None or t < a["fin"])))
+@pytest.fixture
+def reseau():
+    return {
+        "postes": [
+            {"id": i, "nom": f"P{i}", "longitude": 9 + i * 0.1, "latitude": 42}
+            for i in [1, 2, 3]
+        ],
+        "lignes": [
+            {
+                "id": i,
+                "nom": n,
+                "poste_depart_id": a,
+                "poste_arrivee_id": b,
+                "etat": "en_service",
+            }
+            for i, n, a, b in [
+                (1, "P1-P2_A", 1, 2),
+                (2, "P1-P2_B", 1, 2),
+                (3, "P2-P3", 2, 3),
             ]
-        elif "FROM postes" in sql:
-            data = [dict(nom=f"P{i}", lat=42, lon=9 + i / 10) for i in [1, 2]]
-        elif "FROM lignes l" in sql:
-            data = [dict(id=1, nom="P1-P2", depart="P1", arrivee="P2")]
-        elif "FROM consommations" in sql:
-            data = [dict(poste="P2", semaine=1, mw=12)]
-        elif "FROM reprises" in sql:
-            data = []
-        elif (
-            "FROM contraintes" in sql
-            or "FROM transits" in sql
-            or "FROM etats_lignes" in sql
-        ):
-            data = []
-        else:
-            raise AssertionError(f"Requête inattendue : {sql}")
-        return [Row(**r) for r in data]
+        ],
+        "sources": ["P1"],
+        "equipements": [],
+        "contraintes": [],
+        "transits": [],
+        "consommations": [{"poste_id": 3, "semaine": 1, "mw": 20}],
+        "reprises": [{"poste_id": 3, "limite_hiver": 15, "limite_ete": 10}],
+        "couvert": True,
+        "mois_ete": [5, 6, 7, 8, 9, 10],
+    }
 
 
-@pytest.fixture(autouse=True)
-def config_isolee(tmp_path, monkeypatch):
-    config = tmp_path / "parametres.json"
-    config.write_text(
-        '{"alimentation": {"sources": ["P1"]}, "saisons": {"mois_hiver": [11,12,1,2,3,4]}}'
+def test_une_seule_ligne_parallele_consignee_cree_un_risque(reseau):
+    s = evaluer(reseau, T, [{"type": "ligne", "id": "1"}])
+    c = next(c for c in s["analyse"]["contingences"] if c["ouvrage"]["id"] == "2")
+    assert c["postes_perdus"] == ["P2", "P3"]
+    assert "P2" in s["analyse"]["postes_a_risque"]
+    assert s["chemins"][1]["lignes"] == [2]
+
+
+def test_les_deux_circuits_restant_disponibles_resistent_a_une_perte(reseau):
+    s = evaluer(reseau, T)
+    assert s["analyse"]["postes_a_risque"] == ["P3"]
+    assert not any(
+        c["ouvrage"]["id"] in ["1", "2"] for c in s["analyse"]["contingences"]
     )
-    monkeypatch.setenv("HTB_CONFIG", str(config))
-    situation.invalider()
-    yield config
-    situation.invalider()
 
 
-def test_hors_couverture_ne_transforme_pas_les_inconnus_en_coupures():
-    s = situation.situation(Conn(False), T, [], [])
-    assert s["donnees"]["couvert"] is False
-    assert s["indisponibles"] == []
-    assert {l["etat"] for l in s["lignes"]} == {"inconnu"}
-    assert {p["statut"] for p in s["postes"]} == {"inconnu"}
-    assert s["kpis"]["postes_sans_alimentation"] is None
-    assert s["risques"] == []
-
-
-def test_un_secours_inconnu_ne_devient_pas_suffisant_dans_le_message():
-    s = situation.situation(Conn(), T, ["L:P1-P2"], [])
-    assert s["coupes"][0]["deficit_mw"] is None
-    assert s["kpis"]["deficit_max_mw"] is None
-    assert "inconnu" in s["message"]["action"].lower()
-
-
-def test_la_frise_marque_les_segments_hors_couverture():
-    f = situation.frise(Conn(False), T, datetime(2027, 1, 5), [], [])
-    assert f[0]["couvert"] is False
-    assert f[0]["postes_sans_alimentation"] is None
-
-
-def test_les_details_hors_couverture_ne_concluent_pas_a_l_alimentation():
-    detail = situation.detail_poste(Conn(False), "P2", T, [], [])
-    assert detail["couvert"] is False
-    assert detail["alimente"] is None
-    assert detail["chemins"]["nombre"] is None
-
-
-def test_la_configuration_existante_definit_sources_et_saisons():
-    params = modele.lire_parametres()
-    assert params["alimentation"]["sources"] == ["P1"]
-    assert 4 in params["saisons"]["mois_hiver"]
-
-
-def test_un_changement_de_configuration_recharge_la_topologie(config_isolee):
-    a = situation.topologie(Conn())
-    config_isolee.write_text('{"alimentation": {"sources": ["P2"]}}')
-    b = situation.topologie(Conn())
-    assert a is not b
-    assert b.params["alimentation"]["sources"] == ["P2"]
-
-
-def test_les_exports_conservent_inconnus_et_avertissements():
-    import io
-    from docx import Document
-    from backend import rapport
-
-    s = situation.situation(Conn(False), T, [], [])
-    s["avertissements"].append("Avertissement <externe>")
-    html = rapport.en_html(s)
-    assert "Inconnu" in html
-    assert "Avertissement &lt;externe&gt;" in html
-    assert "Non déterminé : hors couverture" in html
-    assert "None" not in html
-    assert b"inconnu" in rapport.carte(s, "svg").lower()
-    assert rapport.carte(s, "png").startswith(b"\x89PNG")
-    doc = Document(io.BytesIO(rapport.en_word(s)))
-    texte = " ".join(p.text for p in doc.paragraphs) + " ".join(
-        c.text for t in doc.tables for r in t.rows for c in r.cells
+def test_une_consignation_se_termine_a_sa_borne_exclue(reseau):
+    s = evaluer(
+        reseau,
+        T,
+        [
+            {
+                "type": "ligne",
+                "id": "1",
+                "debut": "2027-01-04T08:00",
+                "fin": "2027-01-04T10:00",
+            }
+        ],
     )
-    assert "Avertissement <externe>" in texte
-    assert "Inconnu" in texte
-    assert "None" not in texte
-
-
-def test_le_rapport_conserve_le_deficit_inconnu():
-    from backend import rapport
-
-    s = situation.situation(Conn(), T, ["L:P1-P2"], [])
-    assert "Inconnu" in rapport.en_html(s)
-
-
-def test_un_risque_n1_avec_reprise_absente_ne_somme_pas_un_deficit_nul():
-    class DoubleConn(Conn):
-        def execute(self, query, params=None):
-            if "FROM lignes l" in str(query):
-                return [
-                    Row(id=i, nom=f"P1-P2_{suffixe}", depart="P1", arrivee="P2")
-                    for i, suffixe in [(1, "A"), (2, "B")]
-                ]
-            return super().execute(query, params)
-
-    s = situation.situation(DoubleConn(), T, ["L:P1-P2_A"], [])
-    assert s["risques"][0]["deficit_mw"] is None
-    assert "inconnu" in s["message"]["probleme"].lower()
-
-
-def note(ouvrage, texte, degrade=False, debut=None, fin=None, id_=1):
-    return dict(id=id_, ouvrage=ouvrage, texte=texte, degrade=degrade, debut=debut, fin=fin,
-                auteur="Test", cree_le=datetime(2026, 12, 1))
-
-
-def test_une_ligne_degradee_reste_en_service_et_compte_dans_le_n1():
-    conn = Conn(annotations=[note("L:P1-P2", "Capacité réduite", degrade=True)])
-    s = situation.situation(conn, T, [], [])
-    ligne = s["lignes"][0]
-    assert ligne["etat"] == "degrade"
-    assert [a["texte"] for a in ligne["annotations"]] == ["Capacité réduite"]
-    assert s["postes"][1]["statut"] == "alimente"      # la ligne dégradée alimente toujours P2
-    assert ligne["fragile_par_construction"] is True     # sa perte couperait P2 : elle reste dans l'analyse N-1
-    detail = situation.detail_poste(conn, "P2", T, [], [])
-    assert detail["schema"]["departs"][0]["etat_ligne"] == "degrade"
-
-
-def test_une_simple_note_ne_change_pas_l_etat_mais_reste_visible():
-    conn = Conn(annotations=[note("L:P1-P2", "Isolateur à surveiller"), note("P:P2", "Accès difficile", id_=2)])
-    s = situation.situation(conn, T, [], [])
     assert s["lignes"][0]["etat"] == "en_service"
-    assert s["lignes"][0]["annotations"][0]["texte"] == "Isolateur à surveiller"
-    assert s["postes"][1]["annotations"][0]["texte"] == "Accès difficile"
-    assert len(s["annotations"]) == 2
 
 
-def test_une_annotation_hors_de_sa_periode_ne_s_applique_pas():
-    conn = Conn(annotations=[note("L:P1-P2", "Chantier voisin", degrade=True,
-                                  debut=datetime(2027, 2, 1), fin=datetime(2027, 3, 1))])
-    s = situation.situation(conn, T, [], [])
-    assert s["lignes"][0]["etat"] == "en_service"
-    assert s["lignes"][0]["annotations"] == []
-    detail = situation.detail_ligne(conn, "P1-P2", T, [], [])
-    assert detail["annotations"][0]["active"] is False   # la fiche la montre quand même, comme inactive
+def test_un_secours_partiel_affiche_un_deficit(reseau):
+    s = evaluer(reseau, T, [{"type": "ligne", "id": "3"}])
+    r = next(r for r in s["secours"] if r["poste"] == "P3")
+    assert (r["semaine"], r["saison"], r["deficit_mw"], r["statut"]) == (
+        1,
+        "hiver",
+        5,
+        "partiel",
+    )
 
 
-def test_les_rapports_reprennent_les_annotations():
-    from backend import rapport
+def test_un_jeu_de_barres_coupe_les_liaisons_du_poste(reseau):
+    reseau["equipements"] = [
+        {"id": "JB2", "nom": "JB P2", "type": "jeu_barres", "poste": "P2"}
+    ]
+    s = evaluer(reseau, T, [{"type": "equipement", "id": "JB2"}])
+    assert s["analyse"]["postes_isoles"] == ["P2", "P3"]
 
-    conn = Conn(annotations=[note("L:P1-P2", "Capacité <réduite>", degrade=True)])
-    s = situation.situation(conn, T, [], [])
-    html = rapport.en_html(s)
-    assert "Annotations des utilisateurs" in html and "Capacité &lt;réduite&gt;" in html
-    assert b"#00908a" in rapport.carte(s, "svg").lower()  # couleur « dégradée », distincte de l'orange N-1
+
+def test_la_perte_du_dernier_transformateur_coupe_la_desserte(reseau):
+    reseau["equipements"] = [
+        {"id": "TR3", "nom": "TR P3", "type": "transformateur", "poste": "P3"},
+        {
+            "id": "DJ3",
+            "nom": "DJ TR3",
+            "type": "disjoncteur_transformateur",
+            "poste": "P3",
+            "transformateur": "TR3",
+        },
+    ]
+    s = evaluer(reseau, T, [{"type": "equipement", "id": "DJ3"}])
+    assert "P3" in s["analyse"]["postes_isoles"]
+
+
+def test_une_source_dans_un_petit_composant_reste_la_reference(reseau):
+    s = evaluer(reseau, T, [{"type": "ligne", "id": "1"}, {"type": "ligne", "id": "2"}])
+    assert s["analyse"]["postes_isoles"] == ["P2", "P3"]
+
+
+def test_pas_de_donnee_ne_signifie_pas_tout_disponible(reseau):
+    reseau["couvert"] = False
+    s = evaluer(reseau, T)
+    assert all(l["etat"] == "inconnu" for l in s["lignes"])
+    assert s["analyse"]["conclusion"] == "indeterminee"
+
+
+def test_un_ouvrage_inconnu_est_refuse(reseau):
+    with pytest.raises(ValueError, match="inconnu"):
+        evaluer(reseau, T, [{"type": "ligne", "id": "999"}])
+
+
+def test_une_absence_de_donnees_de_secours_reste_inconnue(reseau):
+    reseau["consommations"] = []
+    s = evaluer(reseau, T, [{"type": "ligne", "id": "3"}])
+    assert s["secours"][0]["statut"] == "inconnu"
+    assert s["secours"][0]["deficit_mw"] is None
+
+
+def test_la_limite_ete_est_selectionnee_par_la_date(reseau):
+    date = datetime(2027, 6, 7, 10)
+    reseau["consommations"] = [
+        {"poste_id": 3, "semaine": date.isocalendar().week, "mw": 20}
+    ]
+    s = evaluer(reseau, date, [{"type": "ligne", "id": "3"}])
+    assert s["secours"][0]["capacite_mw"] == 10
+    assert s["secours"][0]["deficit_mw"] == 10
+
+
+def test_le_rapport_echappe_les_textes_externes(reseau):
+    from backend.rapport import en_html
+
+    reseau["contraintes"] = [{"ligne_id": 3, "texte": "<script>alert(1)</script>"}]
+    scenario = evaluer(reseau, T, [{"type": "ligne", "id": "3"}])
+    html = en_html(scenario["_visuel"])
+    assert "<script>" not in html
+    assert "&lt;script&gt;" in html
+
+
+def test_une_capacite_non_finie_nest_pas_un_secours_suffisant(reseau):
+    reseau["reprises"][0]["limite_hiver"] = float("nan")
+    s = evaluer(reseau, T, [{"type": "ligne", "id": "3"}])
+    assert s["secours"][0]["statut"] == "inconnu"

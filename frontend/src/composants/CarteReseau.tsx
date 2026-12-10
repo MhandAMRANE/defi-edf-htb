@@ -4,8 +4,6 @@
 //   ligne en service        gris fin            (épaisseur ∝ transit si la couche « transits » est activée)
 //   ligne critique (N-1)    orange              sa perte couperait des postes
 //   consignée (travaux)     bleu, tirets        fictive : bleu, pointillés ; perte simulée : rouge, pointillés
-//   dégradée (annotation)   sarcelle, tiret-point   reste en service : compte dans l'analyse N-1
-//   annotation              pastille 💬 au milieu de la ligne ou à côté du poste (toujours visible)
 //   poste normal            petit rond blanc
 //   poste menacé (N-1)      rond orange, plus gros
 //   poste sans alimentation rond rouge, encore plus gros
@@ -17,6 +15,7 @@ import { divIcon } from "leaflet";
 import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { C, LIBELLE_ETAT, mw, type Annotation, type LigneSituation, type PosteSituation, type Selection, type Situation } from "../api";
+import FondCorse from "./FondCorse";
 
 export type Vue = { centre: [number, number]; zoom: number };
 
@@ -64,42 +63,45 @@ function positions(l: LigneSituation, postes: Record<string, PosteSituation>): [
   return [[a.lat + dLat, a.lon + dLon], [b.lat + dLat, b.lon + dLon]];
 }
 
-function styleLigne(l: LigneSituation, transits: boolean) {
+function styleLigne(l: LigneSituation, transits: boolean, risques: boolean) {
   const largeur = transits && l.transit_mw !== null ? 1.5 + l.transit_mw / 6 : 2.5;
   switch (l.etat) {
+    case "panne": return { color: C.rouge, weight: 4 };
+    case "hors_service": return { color: C.texte, weight: 3, dashArray: "7 5" };
     case "degrade": return { color: C.sarcelle, weight: Math.max(largeur, 3.5), dashArray: "10 4 2 4" };
     case "inconnu": return { color: C.gris, weight: 2.5, dashArray: "3 5" };
     case "consigne": return { color: C.bleu, weight: 4, dashArray: "9 6" };
     case "consigne_fictif": return { color: C.bleu, weight: 4, dashArray: "1 7", lineCap: "round" as const };
     case "perte": return { color: C.rouge, weight: 4, dashArray: "1 7", lineCap: "round" as const };
     case "ouverte": return { color: C.bleu, weight: 2, dashArray: "3 5" };
-    default: return l.critique ? { color: C.orange, weight: Math.max(largeur, 3.5) } : { color: C.gris, weight: largeur };
+    default: return l.critique && risques ? { color: C.orange, weight: Math.max(largeur, 3.5) } : { color: C.gris, weight: largeur };
   }
 }
 
-function stylePoste(p: PosteSituation) {
+function stylePoste(p: PosteSituation, risques: boolean) {
   const interne = p.equipements_indisponibles.length > 0;
   const contour = { color: interne ? C.bleu : C.texte, weight: interne ? 3 : 1.2 };
   if (p.statut === "inconnu") return { rayon: 6, ...contour, fillColor: C.grisClair };
   if (p.statut === "sans_alimentation") return { rayon: 10, ...contour, fillColor: C.rouge };
-  if (p.menace) return { rayon: 7.5, ...contour, fillColor: C.orange };
+  if (p.menace && risques) return { rayon: 7.5, ...contour, fillColor: C.orange };
   return { rayon: 5, ...contour, fillColor: "#fff" };
 }
 
-// La pastille d'annotation : petite bulle cliquable, toujours visible (contrairement à une info-bulle)
+// Ce qui compte pour la comparaison : une ligne ou un poste « a changé » si son état diffère sur l'autre carte
+// La pastille d'annotation : petite bulle cliquable, toujours visible (une info-bulle ne se voit qu'au survol)
 const BULLE = divIcon({ className: "bulle-annotation", html: "💬", iconSize: [20, 20], iconAnchor: [10, 10] });
+const BULLE_POSTE = divIcon({ className: "bulle-annotation", html: "💬", iconSize: [20, 20], iconAnchor: [-6, 22] });
 
 function ListeNotes({ notes }: { notes: Annotation[] }) {
   return (
     <ul className="notes-popup">
-      {notes.map((a) => <li key={a.id}>{a.degrade && <b>Dégradée · </b>}{a.texte} <i>— {a.auteur}</i></li>)}
+      {notes.map((a, i) => <li key={a.id ?? `cfg${i}`}>{a.degrade && <b>Dégradée · </b>}{a.texte} <i>— {a.auteur}</i></li>)}
     </ul>
   );
 }
 
-// Ce qui compte pour la comparaison : une ligne ou un poste « a changé » si son état diffère sur l'autre carte
-const signatureLigne = (l: LigneSituation) => `${l.etat}|${l.critique}|${l.annotations.map((a) => a.id).join()}`;
-const signaturePoste = (p: PosteSituation) => `${p.statut}|${p.menace}|${p.equipements_indisponibles.join()}|${p.annotations.map((a) => a.id).join()}`;
+const signatureLigne = (l: LigneSituation) => `${l.etat}|${l.critique}|${l.annotation ?? ""}|${l.motif ?? ""}|${l.ouverte_par ?? ""}`;
+const signaturePoste = (p: PosteSituation) => `${p.statut}|${p.menace}|${p.equipements_indisponibles.join()}`;
 
 type Props = {
   situation: Situation;
@@ -107,18 +109,19 @@ type Props = {
   selection: Selection;
   onSelection: (s: Selection) => void;
   transits?: boolean;
+  afficherEquipements?: boolean; afficherFond?: boolean; afficherRisques?: boolean;
   vue?: Vue; onVue?: (v: Vue) => void;
   hauteur: number;
 };
 
-export default function CarteReseau({ situation, autre, selection, onSelection, transits = false, vue, onVue, hauteur }: Props) {
+export default function CarteReseau({ situation, autre, selection, onSelection, transits = false, afficherEquipements = false, afficherFond = true, afficherRisques = true, vue, onVue, hauteur }: Props) {
   const postes = Object.fromEntries(situation.postes.map((p) => [p.nom, p]));
   const cadre = situation.postes.map((p) => [p.lat, p.lon] as [number, number]);
   const lignesAutre = autre ? Object.fromEntries(autre.lignes.map((l) => [l.nom, signatureLigne(l)])) : null;
   const postesAutre = autre ? Object.fromEntries(autre.postes.map((p) => [p.nom, signaturePoste(p)])) : null;
   const estompee = (l: LigneSituation) => lignesAutre !== null && lignesAutre[l.nom] === signatureLigne(l);
   const estompe = (p: PosteSituation) => postesAutre !== null && postesAutre[p.nom] === signaturePoste(p);
-  const choisi = (type: "poste" | "ligne", nom: string) => selection?.type === type && selection.nom === nom;
+  const choisi = (type: "poste" | "ligne" | "equipement", nom: string) => selection?.type === type && selection.nom === nom;
 
   // On dessine d'abord le fond (gris), puis ce qui ressort, pour que les alertes soient au-dessus
   const ordre = (l: LigneSituation) => (l.etat !== "en_service" ? 2 : l.critique ? 1 : 0);
@@ -129,8 +132,9 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
   return (
     <MapContainer bounds={cadre} boundsOptions={{ padding: [20, 20] }}
       zoomSnap={0.25} scrollWheelZoom={false} style={{ height: hauteur }} className="carte">
+      <FondCorse />
       {/* Fond OpenStreetMap passé en gris clair (CSS .fond-carte) : il situe sans concurrencer les données */}
-      <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" className="fond-carte" attribution="&copy; OpenStreetMap" />
+      {afficherFond && <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" className="fond-carte" attribution="&copy; OpenStreetMap" />}
       <GestionVue cadre={cadre} vue={vue} onVue={onVue} />
 
       {lignes.map((l) => {
@@ -139,7 +143,7 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
         return (
           <Fragment key={l.nom}>
             {choisi("ligne", l.nom) && <Polyline positions={pos} interactive={false} pathOptions={{ color: C.encre, weight: 12, opacity: 0.25 }} />}
-            <Polyline positions={pos} interactive={false} pathOptions={{ ...styleLigne(l, transits), opacity: fond ? 0.2 : 1 }} />
+            <Polyline positions={pos} interactive={false} pathOptions={{ ...styleLigne(l, transits, afficherRisques), opacity: fond ? 0.2 : 1 }} />
             {/* La zone de clic porte la fenêtre : elle est au-dessus du trait visible. */}
             <Polyline positions={pos} pathOptions={{ opacity: 0, weight: 14 }}
               eventHandlers={{ click: () => onSelection({ type: "ligne", nom: l.nom }) }}>
@@ -148,12 +152,14 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
                 <p>{l.depart} → {l.arrivee}</p>
                 {l.transit_mw !== null && <p>Transit : {mw(l.transit_mw)}</p>}
                 {l.ouverte_par && <p>Ouverte par {l.ouverte_par}</p>}
-                {l.annotations.length > 0 && <ListeNotes notes={l.annotations} />}
-                {l.critique && <p>⚠ Sa perte couperait : {l.postes_menaces.join(", ")}</p>}
+                {l.annotations?.length > 0 && <ListeNotes notes={l.annotations} />}
+                {l.motif && <p>{l.motif}</p>}
+                {l.contraintes?.length > 0 && <><strong>Contraintes actives</strong><ul>{l.contraintes.map((c, i) => <li key={i}>{c}</li>)}</ul></>}
+                {l.critique && <p>⚠ Une perte supplémentaire de cette ligne déconnecterait : {l.postes_menaces.join(", ")}</p>}
                 <p>Le détail de cette ligne est affiché sous la carte.</p>
               </Popup>
             </Polyline>
-            {l.annotations.length > 0 && (
+            {l.annotations?.length > 0 && (
               <Marker position={[(pos[0][0] + pos[1][0]) / 2, (pos[0][1] + pos[1][1]) / 2]} icon={BULLE} opacity={fond ? 0.3 : 1}
                 title={`${l.nom} : ${l.annotations.length} annotation(s)`} keyboard
                 eventHandlers={{ click: () => onSelection({ type: "ligne", nom: l.nom }) }}>
@@ -165,7 +171,7 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
       })}
 
       {situation.postes.map((p) => {
-        const s = stylePoste(p);
+        const s = stylePoste(p, afficherRisques);
         const fond = estompe(p);
         return (
           <Fragment key={p.nom}>
@@ -180,12 +186,12 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
                 <p>{p.statut === "inconnu" ? "Alimentation inconnue : date hors couverture des données." : p.statut === "sans_alimentation" ? "Poste sans alimentation" : p.menace ? "Poste alimenté, menacé (N-1)" : "Poste alimenté"}</p>
                 {p.equipements_indisponibles.length > 0 && <p>Équipements indisponibles : {p.equipements_indisponibles.join(", ")}</p>}
                 <p>Consommation : {mw(p.secours.conso_mw)} · secours : {mw(p.secours.reprise_mw)}</p>
-                {p.annotations.length > 0 && <ListeNotes notes={p.annotations} />}
+                {p.annotations?.length > 0 && <ListeNotes notes={p.annotations} />}
                 <p>Le détail de ce poste est affiché sous la carte.</p>
               </Popup>
             </CircleMarker>
-            {p.annotations.length > 0 && (
-              <Marker position={[p.lat, p.lon]} icon={divIcon({ ...BULLE.options, iconAnchor: [-6, 22] })} opacity={fond ? 0.3 : 1}
+            {p.annotations?.length > 0 && (
+              <Marker position={[p.lat, p.lon]} icon={BULLE_POSTE} opacity={fond ? 0.3 : 1}
                 title={`${p.nom} : ${p.annotations.length} annotation(s)`} keyboard
                 eventHandlers={{ click: () => onSelection({ type: "poste", nom: p.nom }) }}>
                 <Popup maxWidth={320}><strong>{p.nom}</strong><ListeNotes notes={p.annotations} /></Popup>
@@ -193,6 +199,15 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
             )}
           </Fragment>
         );
+      })}
+      {afficherEquipements && (situation.equipements ?? []).map((e) => {
+        const p = e.poste ? postes[e.poste] : null;
+        if (!p) return null;
+        const voisins = situation.equipements.filter((v) => v.poste === e.poste);
+        const angle = (voisins.findIndex((v) => v.id === e.id) / Math.max(voisins.length, 1)) * 2 * Math.PI;
+        const centre: [number, number] = [p.lat + Math.cos(angle) * 0.016, p.lon + Math.sin(angle) * 0.022];
+        const couleur = e.etat === "panne" || e.etat === "perte" ? C.rouge : e.etat === "en_service" ? C.texte : e.etat === "inconnu" || e.etat === "hors_service" ? C.gris : e.etat === "degrade" ? C.sarcelle : C.bleu;
+        return <CircleMarker key={`equip:${e.id}`} center={centre} radius={choisi("equipement", e.id) ? 7 : 4.5} pathOptions={{ color: couleur, weight: choisi("equipement", e.id) ? 3 : 1.5, fillColor: couleur, fillOpacity: e.etat === "en_service" ? 0.3 : 0.85 }} eventHandlers={{ click: () => onSelection({ type: "equipement", nom: e.id }) }}><Popup maxWidth={320}><strong>{e.libelle}</strong><p>{e.type.replaceAll("_", " ")} · {e.poste}</p><p>{LIBELLE_ETAT[e.etat]}</p><p>Le détail de cet équipement est affiché sous la carte.</p></Popup></CircleMarker>;
       })}
     </MapContainer>
   );
@@ -211,6 +226,8 @@ export function Legende({ comparaison, couvert }: { comparaison: boolean; couver
       <span>{trait({ borderColor: C.bleu, borderTopStyle: "dashed" })}Consignée</span>
       <span>{trait({ borderColor: C.bleu, borderTopStyle: "dotted" })}Fictive</span>
       <span>{trait({ borderColor: C.rouge, borderTopStyle: "dotted" })}Perte simulée</span>
+      <span>{trait({ borderColor: C.rouge })}Panne</span>
+      <span>{trait({ borderColor: C.texte, borderTopStyle: "dashed" })}Hors service</span>
       {couvert && <>
         <span><b className="rond" style={{ background: C.orange }} />Poste menacé</span>
         <span><b className="rond grand" style={{ background: C.rouge }} />Sans alimentation</span>

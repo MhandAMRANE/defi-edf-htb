@@ -1,15 +1,10 @@
 // Un « panneau » = un scénario affiché : la date et la barre du temps, la simulation, les 4 indicateurs,
 // la phrase de synthèse et la carte. En comparaison, il y en a deux côte à côte (A et B).
 // Lecture en pyramide inversée : les chiffres clés en haut, la carte au milieu, le détail sous les cartes.
-import { useId, useState } from "react";
 import CarteReseau, { Legende, type Vue } from "./CarteReseau";
 import Frise from "./Frise";
-import { C, lienExport, useChargement, type Scenario, type Selection, type Situation } from "../api";
-
-export type Ouvrage = { id: string; type: string; libelle: string; poste: string | null; ligne: string | null };
-function useOuvrages() {
-  return useChargement<Ouvrage[]>("/ouvrages", {});
-}
+import SimulationOuvrages from "./SimulationOuvrages";
+import { C, lienExport, type Scenario, type Selection, type Situation } from "../api";
 
 // Un indicateur : gris quand tout va bien, coloré seulement s'il signale un problème.
 // En comparaison, l'écart avec l'autre scénario est affiché à côté.
@@ -27,56 +22,13 @@ function Kpi({ titre, valeur, autre, alerte, unite = "" }: { titre: string; vale
   );
 }
 
-// Ajouter une consignation fictive ou simuler la perte d'un ouvrage
-function Simulation({ scenario, onScenario }: { scenario: Scenario; onScenario: (s: Scenario) => void }) {
-  const { donnees, erreur, chargement } = useOuvrages();
-  const ouvrages = donnees ?? [];
-  const listeId = useId();
-  const [saisie, setSaisie] = useState("");
-  const libelle = (id: string) => ouvrages.find((o) => o.id === id)?.libelle ?? id;
-  const trouve = ouvrages.find((o) => o.libelle === saisie || o.id === saisie);
-  const ajouter = (champ: "fictifs" | "pertes") => {
-    if (!trouve) return;
-    onScenario({ ...scenario, [champ]: [...new Set([...scenario[champ], trouve.id])] });
-    setSaisie("");
-  };
-  const retirer = (champ: "fictifs" | "pertes", id: string) => onScenario({ ...scenario, [champ]: scenario[champ].filter((x) => x !== id) });
-
-  return (
-    <div className="simulation">
-      <div className="ajout">
-        <input list={listeId} aria-label="Ouvrage à simuler" disabled={chargement || !!erreur} placeholder={chargement ? "Chargement des ouvrages…" : "Ligne, disjoncteur, jeu de barres, transformateur…"} value={saisie}
-          onChange={(e) => setSaisie(e.target.value)} />
-        <datalist id={listeId}>{ouvrages.map((o) => <option key={o.id} value={o.libelle} />)}</datalist>
-        <button disabled={!trouve} onClick={() => ajouter("fictifs")} title="Mettre l'ouvrage hors service pour travaux (fictif)">Consigner</button>
-        <button disabled={!trouve} onClick={() => ajouter("pertes")} title="Simuler une panne de cet ouvrage">Simuler une perte</button>
-      </div>
-      {erreur && <p className="erreur" role="alert">Liste des ouvrages : {erreur}</p>}
-      {!chargement && !erreur && ouvrages.length === 0 && <p className="discret">Aucun ouvrage disponible pour la simulation.</p>}
-      {(scenario.fictifs.length > 0 || scenario.pertes.length > 0) && (
-        <div className="puces">
-          {scenario.fictifs.map((id) => (
-            <span key={id} className="puce fictif">Consigné (fictif) : {libelle(id)}
-              <button onClick={() => retirer("fictifs", id)} aria-label="Retirer">×</button></span>
-          ))}
-          {scenario.pertes.map((id) => (
-            <span key={id} className="puce perte">Perte simulée : {libelle(id)}
-              <button onClick={() => retirer("pertes", id)} aria-label="Retirer">×</button></span>
-          ))}
-          <button className="lien" onClick={() => onScenario({ ...scenario, fictifs: [], pertes: [] })}>Tout retirer</button>
-        </div>
-      )}
-    </div>
-  );
-}
-
 type Props = {
   nom: "A" | "B" | null;                 // null quand il n'y a qu'une carte
   scenario: Scenario; onScenario: (s: Scenario) => void;
   situation: Situation | null; autre: Situation | null; erreur: string;
   selection: Selection; onSelection: (s: Selection) => void;
   vue?: Vue; onVue?: (v: Vue) => void;
-  differences: boolean; transits: boolean;
+  differences: boolean; transits: boolean; equipements: boolean; fond: boolean; risques: boolean;
   onFermer?: () => void;
 };
 
@@ -94,8 +46,8 @@ export default function PanneauCarte(p: Props) {
         {p.onFermer && <button className="lien" onClick={p.onFermer}>Fermer la comparaison ×</button>}
       </div>
 
-      <Frise scenario={p.scenario} onInstant={(instant) => p.onScenario({ ...p.scenario, instant })} />
-      <Simulation scenario={p.scenario} onScenario={p.onScenario} />
+      <Frise scenario={p.scenario} attendre={!s} onInstant={(instant) => p.onScenario({ ...p.scenario, instant })} />
+      <SimulationOuvrages scenario={p.scenario} onScenario={p.onScenario} />
 
       {p.erreur && <div className="erreur" role="alert">{p.erreur}</div>}
       {!s && !p.erreur && <p className="discret" role="status">Chargement de la situation…</p>}
@@ -107,7 +59,7 @@ export default function PanneauCarte(p: Props) {
           <div className="kpis">
             <Kpi titre="Ouvrages indisponibles" valeur={k.ouvrages_indisponibles} autre={ka?.ouvrages_indisponibles} />
             <Kpi titre="Postes sans alimentation" valeur={k.postes_sans_alimentation} autre={ka?.postes_sans_alimentation} alerte={C.rouge} />
-            <Kpi titre="Postes menacés (N-1)" valeur={k.postes_menaces} autre={ka?.postes_menaces} alerte={C.orange} />
+            <Kpi titre="Postes nouvellement exposés (N-1)" valeur={k.postes_menaces} autre={ka?.postes_menaces} alerte={C.orange} />
             <Kpi titre="Pire déficit de secours" valeur={k.deficit_max_mw} autre={ka?.deficit_max_mw} alerte={C.rouge} unite=" MW" />
           </div>
           <div className="message" style={{ borderColor: couleurMessage }}>
@@ -117,7 +69,7 @@ export default function PanneauCarte(p: Props) {
           </div>
           <p className="discret">Cliquez sur un poste ou une ligne pour afficher ses informations et son détail.</p>
           <CarteReseau situation={s} autre={p.differences && comparable ? p.autre : null} selection={p.selection} onSelection={p.onSelection}
-            transits={p.transits} vue={p.vue} onVue={p.onVue} hauteur={p.nom ? 540 : 600} />
+            transits={p.transits} afficherEquipements={p.equipements} afficherFond={p.fond} afficherRisques={p.risques} vue={p.vue} onVue={p.onVue} hauteur={p.nom ? 540 : 600} />
           <div className="sous-carte">
             <Legende comparaison={p.differences && comparable} couvert={s.donnees.couvert} />
             <div className="exports">
@@ -126,6 +78,7 @@ export default function PanneauCarte(p: Props) {
               <a href={lienExport("/rapport", p.scenario, { format: "docx" })}>Word</a>
               <a href={lienExport("/export/carte", p.scenario)}>Carte SVG</a>
               <a href={lienExport("/export/carte", p.scenario, { format: "png" })}>Carte PNG</a>
+              <a href={lienExport("/export/etat", { ...p.scenario, fictifs: [], pertes: [], consignations: [] })}>État de référence CSV</a>
             </div>
           </div>
         </>

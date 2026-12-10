@@ -4,7 +4,7 @@
 import { C, type DetailPoste, type EtatOuvrage } from "../api";
 
 const COULEUR: Record<EtatOuvrage, string> = {
-  en_service: C.encre, consigne: C.bleu, consigne_fictif: C.bleu, perte: C.rouge, ouverte: C.bleu, inconnu: C.gris, degrade: C.sarcelle,
+  en_service: C.encre, consigne: C.bleu, consigne_fictif: C.bleu, perte: C.rouge, ouverte: C.bleu, inconnu: C.gris, degrade: C.sarcelle, panne: C.rouge, hors_service: C.gris,
 };
 const TIRETS: Partial<Record<EtatOuvrage, string>> = { consigne: "6 4", consigne_fictif: "1.5 4", perte: "1.5 4", ouverte: "3 3", inconnu: "3 3" };
 

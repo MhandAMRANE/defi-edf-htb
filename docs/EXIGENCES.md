@@ -20,7 +20,7 @@ Implémentation : `frontend/src/composants/CarteReseau.tsx ; frontend/src/pages/
 | 6 | Proposer plusieurs couches d’affichage. | Réalisé dans le prototype. |
 | 7 | Afficher ou masquer la couche des transformateurs. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration fictive. |
 | 8 | Distinguer visuellement les équipements disponibles, consignés et indisponibles. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration fictive. |
-| 9 | Représenter les états particuliers : dégradations et annotations. | Réalisé : annotations saisies par les utilisateurs (table `annotations`, `/annotations`), ligne dégradée en sarcelle tiret-point, bulle 💬, fiches, rapports et CSV. |
+| 9 | Représenter les états particuliers : dégradations et annotations. | Réalisé : notes saisies par les utilisateurs dans les fiches (table `annotations`, `/annotations`) ou dans `HTB_CONFIG` ; ligne dégradée en sarcelle tiret-point (reste en service dans le N-1), bulle 💬 sur la carte, fiches et rapports. |
 | 10 | Permettre la sélection d’un ouvrage. | Réalisé dans le prototype. |
 | 11 | Consulter les informations de l’ouvrage sélectionné. | Réalisé dans le prototype. |
 
@@ -45,7 +45,7 @@ Implémentation : `backend/main.py ; backend/situation.py ; frontend/src/composa
 
 Consignations multiples datées de lignes et équipements configurés ; recalcul éphémère immédiat.
 
-Implémentation : `GET /situation?fictifs=…&pertes=… ; frontend/src/composants/Details.tsx ; tests/test_situation.py`.
+Implémentation : `POST /simulation ; config/demo.json ; tests/test_situation.py`.
 
 | N° | Exigence | Couverture et réserves |
 | --- | --- | --- |
@@ -62,7 +62,7 @@ Implémentation : `GET /situation?fictifs=…&pertes=… ; frontend/src/composan
 
 Chemins restants et perte de chaque ouvrage disponible ; postes isolés/menacés et contingences détaillées. Capacités de secours exploitées lorsqu’elles sont fournies.
 
-Implémentation : `backend/moteur.py ; backend/situation.py ; tests/test_moteur.py ; tests/test_situation.py`.
+Implémentation : `backend/situation.py ; tests/test_analyse.py ; tests/test_situation.py`.
 
 | N° | Exigence | Couverture et réserves |
 | --- | --- | --- |
@@ -78,7 +78,7 @@ Implémentation : `backend/moteur.py ; backend/situation.py ; tests/test_moteur.
 
 Contraintes associées aux lignes, activation dynamique, popups, sous-schémas et descriptions des alertes.
 
-Implémentation : `backend/situation.py ; backend/rapport.py ; frontend/src/pages/EspaceReseau.tsx ; frontend/src/composants/Details.tsx`.
+Implémentation : `backend/visualisation.py ; backend/rapport.py ; frontend/src/pages/EspaceReseau.tsx ; frontend/src/composants/Details.tsx`.
 
 | N° | Exigence | Couverture et réserves |
 | --- | --- | --- |
@@ -105,7 +105,7 @@ Implémentation : `backend/situation.py ; tests/test_situation.py`.
 | 46 | Comparer la consommation du poste menacé à sa capacité de reprise. | Réalisé à partir des limites disponibles ; bilan théorique, ressources partagées non modélisées. |
 | 47 | Signaler un secours insuffisant ou partiel. | Réalisé à partir des limites disponibles ; bilan théorique, ressources partagées non modélisées. |
 | 48 | Calculer le déficit de reprise. | Réalisé à partir des limites disponibles ; bilan théorique, ressources partagées non modélisées. |
-| 49 | Proposer des scénarios de secours — bonus explicitement cité dans la notice. | Réalisé à partir des limites disponibles ; bilan théorique, ressources partagées non modélisées. |
+| 49 | Proposer des scénarios de secours — bonus explicitement cité dans la notice. | Alternatives configurables classées par déficit résiduel et évaluées individuellement sur le jeu fictif. |
 
 ## Points 50 à 54
 
@@ -123,21 +123,21 @@ Implémentation : `backend/situation.py ; backend/main.py ; frontend/src/pages/E
 
 ## Points 55 à 63
 
-Schéma SVG, conversion PNG dans le navigateur et rapport HTML autonome imprimable en PDF pour passé, futur et simulations ; contraintes, sous-schémas, états, mesures et alertes.
+Schémas SVG et PNG côté serveur et rapports Word et HTML autonome imprimable en PDF pour passé, futur et simulations ; contraintes, sous-schémas, états, mesures et alertes.
 
-Implémentation : `backend/rapport.py ; GET /rapport ; GET /export/carte ; tests/test_api.py`.
+Implémentation : `backend/rapport.py ; GET /rapport et /export/carte ; tests/test_api.py`.
 
 | N° | Exigence | Couverture et réserves |
 | --- | --- | --- |
 | 55 | Exporter le schéma dans un format graphique vectoriel. | Réalisé dans le prototype. |
 | 56 | Exporter le schéma dans un format graphique non vectoriel. | Réalisé dans le prototype. |
-| 57 | Générer un document contenant le schéma du réseau pour une date donnée. | Réalisé en HTML autonome, imprimable en PDF ; Word disponible via la nouvelle interface ; PPTX non généré. |
+| 57 | Générer un document contenant le schéma du réseau pour une date donnée. | Rapport HTML autonome imprimable en PDF et rapport Word. |
 | 58 | Inclure les contraintes affichées dans ce document. | Réalisé dans le prototype. |
 | 59 | Inclure les sous-schémas associés. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration fictive. |
-| 60 | Générer un rapport historique contenant l’état du réseau, les lignes ouvertes et les transits. | Réalisé en HTML autonome, imprimable en PDF ; Word disponible via la nouvelle interface ; PPTX non généré. |
-| 61 | Générer un rapport pour une situation future de travaux. | Réalisé en HTML autonome, imprimable en PDF ; Word disponible via la nouvelle interface ; PPTX non généré. |
-| 62 | Générer un rapport pour une simulation de consignation. | Réalisé en HTML autonome, imprimable en PDF ; Word disponible via la nouvelle interface ; PPTX non généré. |
-| 63 | Inclure les alertes et leur description dans les rapports futurs ou simulés. | Réalisé en HTML autonome, imprimable en PDF ; Word disponible via la nouvelle interface ; PPTX non généré. |
+| 60 | Générer un rapport historique contenant l’état du réseau, les lignes ouvertes et les transits. | Rapport HTML autonome imprimable en PDF et rapport Word. |
+| 61 | Générer un rapport pour une situation future de travaux. | Rapport HTML autonome imprimable en PDF et rapport Word. |
+| 62 | Générer un rapport pour une simulation de consignation. | Rapport HTML autonome imprimable en PDF et rapport Word. |
+| 63 | Inclure les alertes et leur description dans les rapports futurs ou simulés. | Rapport HTML autonome imprimable en PDF et rapport Word. |
 
 ## Points 64 à 74
 
@@ -171,9 +171,9 @@ Implémentation : `README.md ; docs/TECHNIQUE.md ; docs/LIMITES.md ; docs/DEMONS
 | 76 | Permettre une utilisation locale ou un déploiement sur serveur Linux. | Réalisé dans le prototype. |
 | 77 | Fournir un paramétrage personnalisable et évolutif sans modifier le code source. | Réalisé dans le prototype. |
 | 78 | Livrer un code structuré, clair et réutilisable. | Réalisé dans le prototype. |
-| 79 | Déposer le code dans Git. | Dépôt Git existant ; modifications sur la branche dev. Aucun push demandé. |
+| 79 | Déposer le code dans Git. | Code sur la branche `dev`. |
 | 80 | Fournir une documentation technique complète. | Réalisé dans le prototype. |
-| 81 | Fournir les scripts de paramétrage. | Réalisé dans le prototype. |
+| 81 | Fournir les scripts de paramétrage. | `python -m scripts.verifier_configuration` valide les paramètres, avec `--base` pour la vérification des références. |
 | 82 | Fournir les scripts de création de la base. | Réalisé dans le prototype. |
 | 83 | Fournir les scripts d’import des données. | Réalisé dans le prototype. |
 | 84 | Fournir un jeu de démonstration anonymisé. | Réalisé dans le prototype. |
@@ -185,4 +185,4 @@ Implémentation : `README.md ; docs/TECHNIQUE.md ; docs/LIMITES.md ; docs/DEMONS
 
 ## Critères complémentaires
 
-Interface PC adaptative, sélection et comparaison sans rechargement complet, simulation sans écriture, exports autonomes, paramètres hors code. Fond cartographique OpenStreetMap avec attribution ; aucune autre donnée open data ajoutée. Pas de connexion à un SI d’exploitation ni d’application mobile native, conformément au périmètre du prototype.
+Interface PC adaptative, sélection et comparaison sans rechargement complet, simulation sans écriture, exports autonomes, paramètres hors code. Fond cartographique OpenStreetMap avec attribution et ordres de grandeur du jeu fictif documentés dans [Données de démonstration](DONNEES_DEMO.md). Pas de connexion à un SI d’exploitation ni d’application mobile native, conformément au périmètre du prototype.
