@@ -1,0 +1,18 @@
+{
+  "description": "Jeu entièrement fictif et anonymisé pour la démonstration ; coordonnées schématiques en Corse.",
+  "postes": [
+    {"nom":"Poste01","latitude":42.65,"longitude":9.3},
+    {"nom":"Poste02","latitude":42.4,"longitude":9.15},
+    {"nom":"Poste03","latitude":42.15,"longitude":9.3},
+    {"nom":"Poste04","latitude":42.12,"longitude":8.9},
+    {"nom":"Poste05","latitude":41.85,"longitude":9.25}
+  ],
+  "lignes": [
+    {"nom":"Poste01-Poste02_A","depart":"Poste01","arrivee":"Poste02"},
+    {"nom":"Poste01-Poste02_B","depart":"Poste01","arrivee":"Poste02"},
+    {"nom":"Poste02-Poste03","depart":"Poste02","arrivee":"Poste03"},
+    {"nom":"Poste03-Poste04","depart":"Poste03","arrivee":"Poste04"},
+    {"nom":"Poste04-Poste02","depart":"Poste04","arrivee":"Poste02"},
+    {"nom":"Poste03-Poste05","depart":"Poste03","arrivee":"Poste05"}
+  ]
+}

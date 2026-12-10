@@ -3,25 +3,52 @@
 Lancer :  uvicorn backend.main:app --reload
 Puis ouvrir http://localhost:8000/docs pour tester chaque endpoint.
 """
+
 import io
+import os
+from pathlib import Path
+from typing import Annotated, Literal
 import json
 from datetime import datetime, timedelta
 
 import pandas as pd
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse, StreamingResponse
-from pydantic import BaseModel
+from fastapi.responses import (
+    RedirectResponse,
+    StreamingResponse,
+    Response,
+    FileResponse,
+)
+from pydantic import BaseModel, Field, model_validator, AfterValidator
 from sqlalchemy import text
 
-from backend import analyse, stats, travaux
+from backend import analyse, stats, travaux, situation, rapports
 from commun.db import get_engine
 
-app = FastAPI(title="API réseau HTB Corse",
-              description="État du réseau très haute tension à une date donnée, passé et futur.")
+
+def heure_locale(t: datetime):
+    if t.tzinfo is not None:
+        raise ValueError("Utiliser une heure locale Europe/Paris sans décalage UTC")
+    return t
+
+
+Instant = Annotated[datetime, AfterValidator(heure_locale)]
+
+app = FastAPI(
+    title="API réseau HTB Corse",
+    description="État du réseau très haute tension à une date donnée, passé et futur.",
+)
 
 # Autorise le site React (qui tourne sur un autre port) à appeler l'API.
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=os.getenv(
+        "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+    ).split(","),
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 engine = get_engine()
 
@@ -35,30 +62,54 @@ def lire(sql: str, params: dict | None = None) -> list[dict]:
 @app.get("/", include_in_schema=False)
 def accueil():
     """L'adresse racine renvoie vers la documentation."""
-    return RedirectResponse("/docs")
+    return RedirectResponse(
+        "/app/"
+        if (
+            Path(__file__).resolve().parent.parent / "frontend/dist/index.html"
+        ).exists()
+        else "/docs"
+    )
 
 
 @app.get("/reseau", tags=["Carte"])
 def reseau():
     """Les postes et les lignes, avec leur position, au format GeoJSON (lu directement par Leaflet)."""
-    postes = lire("""SELECT id, code, nom, tension_kv, ST_AsGeoJSON(position) AS geom FROM postes ORDER BY id""")
+    postes = lire(
+        """SELECT id, code, nom, tension_kv, ST_AsGeoJSON(position) AS geom FROM postes ORDER BY id"""
+    )
     lignes = lire("""SELECT id, code, nom, tension_kv, type_pose, poste_depart_id, poste_arrivee_id,
                             ST_AsGeoJSON(trace) AS geom FROM lignes ORDER BY id""")
     en_geojson = lambda rows, type_: [
-        {"type": "Feature", "geometry": json.loads(r.pop("geom")), "properties": {**r, "objet": type_}}
-        for r in rows]
-    return {"type": "FeatureCollection", "features": en_geojson(postes, "poste") + en_geojson(lignes, "ligne")}
+        {
+            "type": "Feature",
+            "geometry": json.loads(r.pop("geom")),
+            "properties": {**r, "objet": type_},
+        }
+        for r in rows
+    ]
+    return {
+        "type": "FeatureCollection",
+        "features": en_geojson(postes, "poste") + en_geojson(lignes, "ligne"),
+    }
 
 
 @app.get("/etat", tags=["Voyage dans le temps"])
-def etat(instant: datetime):
+def etat(instant: Instant):
     """L'état de chaque ligne à un instant donné (passé ou futur).
     Exemple : /etat?instant=2026-12-19T10:00"""
-    lignes = lire("SELECT * FROM etat_reseau(:t)", {"t": instant})
-    coupees = [l for l in lignes if l["etat"] != "en_service"]
+    with engine.connect() as conn:
+        s = situation.calculer(conn, instant)
+    lignes = s["lignes"]
+    for l in lignes:
+        l["ligne_id"] = l["id"]
+    coupees = [
+        l for l in lignes if l["etat"] not in ("en_service", "degrade", "inconnu")
+    ]
     return {
         "instant": instant,
         "periode": "passé" if instant <= datetime.now() else "futur",
+        "couvert": s["couvert"],
+        "avertissements": s["avertissements"],
         "nb_lignes": len(lignes),
         "nb_lignes_coupees": len(coupees),
         "lignes": lignes,
@@ -66,42 +117,76 @@ def etat(instant: datetime):
 
 
 @app.get("/comparaison", tags=["Voyage dans le temps"])
-def comparaison(t1: datetime, t2: datetime):
+def comparaison(t1: Instant, t2: Instant):
     """Les lignes dont l'état change entre deux instants.
     Exemple : /comparaison?t1=2026-12-09T10:00&t2=2026-12-19T10:00"""
-    sql = """
-        SELECT a.ligne_id, a.nom, a.etat AS etat_t1, b.etat AS etat_t2, a.motif AS motif_t1, b.motif AS motif_t2
-        FROM etat_reseau(:t1) a
-        JOIN etat_reseau(:t2) b USING (ligne_id)
-        WHERE a.etat <> b.etat
-        ORDER BY a.ligne_id"""
-    changements = lire(sql, {"t1": t1, "t2": t2})
-    return {"t1": t1, "t2": t2, "nb_changements": len(changements), "changements": changements}
+    a = calcul_scenario(Scenario(instant=t1))
+    b = calcul_scenario(Scenario(instant=t2))
+    changements = []
+    for x, y in zip(a["lignes"], b["lignes"]):
+        if (x["etat"], x.get("annotation"), x.get("motif")) != (
+            y["etat"],
+            y.get("annotation"),
+            y.get("motif"),
+        ):
+            changements.append(
+                {
+                    "ligne_id": x["id"],
+                    "nom": x["nom"],
+                    "etat_t1": x["etat"],
+                    "etat_t2": y["etat"],
+                    "motif_t1": x.get("motif") or x.get("annotation"),
+                    "motif_t2": y.get("motif") or y.get("annotation"),
+                }
+            )
+    equipements = [
+        {"id": x["id"], "nom": x["nom"], "etat_t1": x["etat"], "etat_t2": y["etat"]}
+        for x, y in zip(a["equipements"], b["equipements"])
+        if x["etat"] != y["etat"]
+    ]
+    return {
+        "t1": t1,
+        "t2": t2,
+        "nb_changements": len(changements),
+        "changements": changements,
+        "equipements": equipements,
+        "avertissements": list(
+            dict.fromkeys(a["avertissements"] + b["avertissements"])
+        ),
+    }
 
 
 @app.get("/lignes/{ligne_id}/historique", tags=["Fiche d'une ligne"])
 def historique_ligne(ligne_id: int):
     """Toutes les pannes et tous les travaux d'une ligne, du plus récent au plus ancien."""
-    ligne = lire("SELECT id, nom, tension_kv FROM lignes WHERE id = :id", {"id": ligne_id})
+    ligne = lire(
+        "SELECT id, nom, tension_kv FROM lignes WHERE id = :id", {"id": ligne_id}
+    )
     if not ligne:
         raise HTTPException(404, f"Ligne {ligne_id} introuvable")
-    periodes = lire("""SELECT etat, debut, fin, source, motif FROM etats_lignes
-                       WHERE ligne_id = :id ORDER BY debut DESC""", {"id": ligne_id})
+    periodes = lire(
+        """SELECT etat, debut, fin, source, motif FROM etats_lignes
+                       WHERE ligne_id = :id ORDER BY debut DESC""",
+        {"id": ligne_id},
+    )
     return {**ligne[0], "nb_evenements": len(periodes), "evenements": periodes}
 
 
 @app.get("/evenements", tags=["Voyage dans le temps"])
-def evenements(debut: datetime, fin: datetime):
+def evenements(debut: Instant, fin: Instant):
     """Toutes les pannes et travaux qui touchent une période (pour la frise et la lecture animée).
     Exemple : /evenements?debut=2026-12-01T00:00&fin=2027-01-31T00:00"""
-    return lire("""SELECT e.id, e.ligne_id, l.nom, e.etat, e.debut, e.fin, e.source, e.motif
+    return lire(
+        """SELECT e.id, e.ligne_id, l.nom, e.etat, e.debut, e.fin, e.source, e.motif
                    FROM etats_lignes e JOIN lignes l ON l.id = e.ligne_id
                    WHERE e.debut < :fin AND (e.fin IS NULL OR e.fin > :debut)
-                   ORDER BY e.debut""", {"debut": debut, "fin": fin})
+                   ORDER BY e.debut""",
+        {"debut": debut, "fin": fin},
+    )
 
 
 @app.get("/analyse", tags=["Solidité du réseau"])
-def analyse_instant(instant: datetime):
+def analyse_instant(instant: Instant):
     """Postes isolés, lignes critiques et score de robustesse (0 à 100) à un instant donné.
     Exemple : /analyse?instant=2026-12-19T10:00"""
     with engine.connect() as conn:
@@ -109,7 +194,7 @@ def analyse_instant(instant: datetime):
 
 
 @app.get("/robustesse", tags=["Solidité du réseau"])
-def robustesse_periode(debut: datetime, fin: datetime):
+def robustesse_periode(debut: Instant, fin: Instant):
     """Le score de robustesse sur une période (courbe) et la liste des moments fragiles (alertes).
     Exemple : /robustesse?debut=2026-12-09T00:00&fin=2027-01-31T00:00"""
     if fin <= debut:
@@ -118,19 +203,21 @@ def robustesse_periode(debut: datetime, fin: datetime):
         return analyse.robustesse(conn, debut, fin)
 
 
-
 # =============================================================== recherche et navigation
 @app.get("/lignes", tags=["Carte"])
 def liste_lignes(q: str | None = None):
     """La liste des lignes (avec recherche par nom). Exemple : /lignes?q=corte"""
     filtre = "WHERE l.nom ILIKE :q OR d.nom ILIKE :q OR a.nom ILIKE :q" if q else ""
-    return lire(f"""SELECT l.id, l.code, l.nom, l.tension_kv, d.nom AS poste_depart, a.nom AS poste_arrivee
+    return lire(
+        f"""SELECT l.id, l.code, l.nom, l.tension_kv, d.nom AS poste_depart, a.nom AS poste_arrivee
                     FROM lignes l JOIN postes d ON d.id = l.poste_depart_id JOIN postes a ON a.id = l.poste_arrivee_id
-                    {filtre} ORDER BY l.nom""", {"q": f"%{q}%"})
+                    {filtre} ORDER BY l.nom""",
+        {"q": f"%{q}%"},
+    )
 
 
 @app.get("/evenements/suivant", tags=["Voyage dans le temps"])
-def evenement_suivant(instant: datetime, sens: str = "suivant"):
+def evenement_suivant(instant: Instant, sens: str = "suivant"):
     """Le prochain (ou le précédent) moment où l'état du réseau change. sens = suivant ou precedent."""
     if sens not in ("suivant", "precedent"):
         raise HTTPException(400, "sens doit valoir suivant ou precedent")
@@ -144,7 +231,7 @@ def evenement_suivant(instant: datetime, sens: str = "suivant"):
 
 
 @app.get("/chemin", tags=["Solidité du réseau"])
-def chemin_de_secours(instant: datetime, depart: str, arrivee: str):
+def chemin_de_secours(instant: Instant, depart: str, arrivee: str):
     """Par où l'électricité peut-elle passer entre deux postes à cet instant ?
     Exemple : /chemin?instant=2026-12-19T10:00&depart=Bastia&arrivee=Bonifacio"""
     with engine.connect() as conn:
@@ -156,11 +243,15 @@ def chemin_de_secours(instant: datetime, depart: str, arrivee: str):
 def periode():
     """Les dates couvertes par les données : l'historique (passé) et le prévisionnel (futur).
     Le site s'en sert pour régler le curseur du temps. Exemple EDF : historique 2025, prévisionnel 2027."""
-    lignes = lire("""SELECT source, min(debut) AS debut, max(fin) AS fin FROM etats_lignes GROUP BY source""")
+    lignes = lire(
+        """SELECT source, min(debut) AS debut, max(fin) AS fin FROM couvertures GROUP BY source"""
+    )
     par_source = {l["source"]: {"debut": l["debut"], "fin": l["fin"]} for l in lignes}
-    return {**par_source,
-            "debut": min((l["debut"] for l in lignes), default=None),
-            "fin": max((l["fin"] for l in lignes), default=None)}
+    return {
+        **par_source,
+        "debut": min((l["debut"] for l in lignes), default=None),
+        "fin": max((l["fin"] for l in lignes), default=None),
+    }
 
 
 def periode_par_defaut(debut, fin):
@@ -168,23 +259,31 @@ def periode_par_defaut(debut, fin):
     Sans historique : les 12 derniers mois."""
     if debut and fin:
         return debut, fin
-    h = lire("SELECT min(debut) AS d, max(fin) AS f FROM etats_lignes WHERE source = 'historique'")[0]
+    h = lire(
+        "SELECT min(debut) AS d, max(fin) AS f FROM couvertures WHERE source = 'historique'"
+    )[0]
     fin = fin or h["f"] or datetime.now()
     return debut or h["d"] or fin - timedelta(days=365), fin
 
 
 @app.get("/lignes/{ligne_id}/disponibilite", tags=["Fiche d'une ligne"])
-def disponibilite(ligne_id: int, debut: datetime | None = None, fin: datetime | None = None):
+def disponibilite(
+    ligne_id: int, debut: Instant | None = None, fin: Instant | None = None
+):
     """Disponibilité de la ligne (% du temps en service), au total et par mois (12 derniers mois par défaut)."""
     debut, fin = periode_par_defaut(debut, fin)
+    if fin <= debut:
+        raise HTTPException(400, "La fin doit être après le début")
     with engine.connect() as conn:
         return stats.disponibilite_ligne(conn, ligne_id, debut, fin)
 
 
 @app.get("/statistiques", tags=["Statistiques"])
-def statistiques(debut: datetime | None = None, fin: datetime | None = None):
+def statistiques(debut: Instant | None = None, fin: Instant | None = None):
     """Disponibilité de chaque ligne, lignes les plus en panne, pannes par mois et par cause, durée des chantiers."""
     debut, fin = periode_par_defaut(debut, fin)
+    if fin <= debut:
+        raise HTTPException(400, "La fin doit être après le début")
     with engine.connect() as conn:
         return stats.statistiques(conn, debut, fin)
 
@@ -194,7 +293,9 @@ def statistiques(debut: datetime | None = None, fin: datetime | None = None):
 async def apercu_travaux(fichier: UploadFile = File(...)):
     """Lit et vérifie un fichier de travaux (CSV ou Excel) SANS rien enregistrer.
     Colonnes attendues : ligne, debut, fin (et type/motif, facultatif)."""
-    contenu = await fichier.read()
+    contenu = await fichier.read(20 * 1024 * 1024 + 1)
+    if len(contenu) > 20 * 1024 * 1024:
+        raise HTTPException(413, "Fichier limité à 20 Mo")
     try:
         with engine.connect() as conn:
             return travaux.apercu(conn, contenu, fichier.filename)
@@ -203,11 +304,15 @@ async def apercu_travaux(fichier: UploadFile = File(...)):
 
 
 @app.post("/travaux/importer", tags=["Travaux"])
-async def importer_travaux(fichier: UploadFile = File(...), remplacer_planning: bool = False):
+async def importer_travaux(
+    fichier: UploadFile = File(...), remplacer_planning: bool = False
+):
     """Enregistre les chantiers valides du fichier. remplacer_planning=true efface d'abord les travaux futurs."""
-    contenu = await fichier.read()
+    contenu = await fichier.read(20 * 1024 * 1024 + 1)
+    if len(contenu) > 20 * 1024 * 1024:
+        raise HTTPException(413, "Fichier limité à 20 Mo")
     try:
-        with engine.begin() as conn:      # tout ou rien
+        with engine.begin() as conn:  # tout ou rien
             return travaux.importer(conn, contenu, fichier.filename, remplacer_planning)
     except ValueError as e:
         raise HTTPException(400, str(e))
@@ -220,7 +325,7 @@ def journal_imports():
 
 
 @app.get("/travaux/conflits", tags=["Travaux"])
-def conflits_travaux(debut: datetime, fin: datetime):
+def conflits_travaux(debut: Instant, fin: Instant):
     """Les moments où des chantiers prévus fragilisent le réseau, avec les chantiers en cause."""
     with engine.connect() as conn:
         return travaux.conflits(conn, debut, fin)
@@ -228,8 +333,8 @@ def conflits_travaux(debut: datetime, fin: datetime):
 
 class Chantier(BaseModel):
     ligne_id: int
-    debut: datetime
-    fin: datetime
+    debut: Instant
+    fin: Instant
 
 
 @app.post("/travaux/simuler", tags=["Travaux"])
@@ -237,32 +342,134 @@ def simuler_chantier(c: Chantier):
     """« Et si on faisait ce chantier à ces dates ? » : robustesse du réseau sans et avec le chantier."""
     if c.fin <= c.debut:
         raise HTTPException(400, "La fin doit être après le début")
+    if not lire("SELECT id FROM lignes WHERE id=:id", {"id": c.ligne_id}):
+        raise HTTPException(404, "Ligne introuvable")
     with engine.connect() as conn:
         return travaux.simuler(conn, c.ligne_id, c.debut, c.fin)
 
 
 @app.get("/travaux/meilleures-dates", tags=["Travaux"])
-def meilleures_dates(ligne_id: int, duree_heures: int, debut: datetime, fin: datetime):
+def meilleures_dates(
+    ligne_id: int,
+    duree_heures: Annotated[int, Field(ge=1, le=720)],
+    debut: Instant,
+    fin: Instant,
+):
     """Les créneaux les plus sûrs pour un chantier sur cette ligne (départ chaque jour à 7 h).
     Exemple : /travaux/meilleures-dates?ligne_id=5&duree_heures=11&debut=2026-12-15T00:00&fin=2027-01-31T00:00"""
+    if fin <= debut or (fin - debut).days > 180:
+        raise HTTPException(400, "Fenêtre attendue : 1 à 180 jours")
+    if not lire("SELECT id FROM lignes WHERE id=:id", {"id": ligne_id}):
+        raise HTTPException(404, "Ligne introuvable")
     with engine.connect() as conn:
         return travaux.meilleures_dates(conn, ligne_id, duree_heures, debut, fin)
 
 
 # =============================================================== export et résumé
 @app.get("/export/etat", tags=["Export"])
-def export_etat(instant: datetime):
+def export_etat(instant: Instant):
     """L'état du réseau à un instant, en fichier CSV (ouvrable dans Excel)."""
     df = pd.DataFrame(lire("SELECT * FROM etat_reseau(:t)", {"t": instant}))
     tampon = io.StringIO()
     df.to_csv(tampon, index=False, sep=";")
     nom = f"etat_reseau_{instant:%Y%m%d_%H%M}.csv"
-    return StreamingResponse(iter([tampon.getvalue()]), media_type="text/csv",
-                             headers={"Content-Disposition": f'attachment; filename="{nom}"'})
+    return StreamingResponse(
+        iter([tampon.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{nom}"'},
+    )
 
 
 @app.get("/resume", tags=["Export"])
-def resume(debut: datetime | None = None, jours: int = 7):
+def resume(debut: Instant | None = None, jours: int = 7):
     """Un résumé en français des travaux et des points de vigilance de la période à venir."""
     with engine.connect() as conn:
         return travaux.resume_semaine(conn, debut or datetime.now(), jours)
+
+
+class Consignation(BaseModel):
+    type: Literal["ligne", "equipement"]
+    id: str = Field(min_length=1, max_length=100)
+    debut: Instant | None = None
+    fin: Instant | None = None
+    motif: str = Field(default="Consignation fictive", max_length=1000)
+
+    @model_validator(mode="after")
+    def intervalle(self):
+        if bool(self.debut) != bool(self.fin):
+            raise ValueError("Indiquer début et fin ensemble")
+        if self.debut and self.fin <= self.debut:
+            raise ValueError("La fin doit être après le début")
+        return self
+
+
+class Scenario(BaseModel):
+    instant: Instant
+    consignations: list[Consignation] = Field(default_factory=list, max_length=200)
+
+
+def calcul_scenario(s: Scenario):
+    try:
+        with engine.connect() as conn:
+            return situation.calculer(
+                conn,
+                s.instant,
+                [c.model_dump(mode="json", exclude_none=True) for c in s.consignations],
+            )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/situation", tags=["Simulation"])
+def situation_datee(instant: Instant):
+    return calcul_scenario(Scenario(instant=instant))
+
+
+@app.post("/simulation", tags=["Simulation"])
+def simulation(s: Scenario):
+    """Simulation éphémère, sans écriture en base, avec les mêmes calculs que les rapports."""
+    return calcul_scenario(s)
+
+
+@app.post("/export/rapport", tags=["Export"])
+def export_rapport(s: Scenario, format: Literal["html", "svg"] = "html"):
+    donnees = calcul_scenario(s)
+    contenu = rapports.schema(donnees) if format == "svg" else rapports.rapport(donnees)
+    nom = f"reseau_{s.instant:%Y%m%d_%H%M}.{format}"
+    return Response(
+        contenu,
+        media_type="image/svg+xml" if format == "svg" else "text/html",
+        headers={"Content-Disposition": f'attachment; filename="{nom}"'},
+    )
+
+
+@app.get("/postes/{poste_id}/schema", tags=["Carte"])
+def sous_schema(poste_id: int, instant: Instant):
+    s = calcul_scenario(Scenario(instant=instant))
+    poste = next((p for p in s["postes"] if p["id"] == poste_id), None)
+    if poste is None:
+        raise HTTPException(404, "Poste introuvable")
+    return Response(rapports.schema(s, poste["nom"]), media_type="image/svg+xml")
+
+
+@app.get("/sante", tags=["Application"])
+def sante():
+    with engine.connect() as conn:
+        conn.execute(text("SELECT 1"))
+    return {"statut": "ok"}
+
+
+# Après npm run build, un seul serveur suffit pour l'application locale/Linux.
+DIST = Path(__file__).resolve().parent.parent / "frontend/dist"
+
+
+@app.get("/app/{chemin:path}", include_in_schema=False)
+def interface(chemin: str):
+    cible = (DIST / chemin).resolve()
+    if not cible.is_relative_to(DIST.resolve()):
+        raise HTTPException(404, "Ressource introuvable")
+    if cible.is_file():
+        return FileResponse(cible)
+    if "." not in chemin and (DIST / "index.html").exists():
+        return FileResponse(DIST / "index.html")
+    raise HTTPException(404, "Interface non construite ou ressource introuvable")

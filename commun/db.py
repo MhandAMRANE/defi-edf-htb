@@ -1,20 +1,20 @@
-"""Connexion à la base PostgreSQL, partagée par tous les scripts et par l'API.
+"""Connexion PostgreSQL configurable par DATABASE_URL ou les variables POSTGRES_*."""
 
-Les identifiants viennent du fichier .env (jamais écrits dans le code).
-"""
 import os
-
+from pathlib import Path
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, URL
 
-load_dotenv()  # lit le fichier .env à la racine du projet
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 
 def get_engine():
-    """Crée la connexion à la base à partir des valeurs du .env."""
-    url = (
-        f"postgresql+psycopg2://{os.getenv('POSTGRES_USER')}:{os.getenv('POSTGRES_PASSWORD')}"
-        f"@{os.getenv('POSTGRES_HOST', 'localhost')}:{os.getenv('POSTGRES_PORT', '5432')}"
-        f"/{os.getenv('POSTGRES_DB')}"
+    url = os.getenv("DATABASE_URL") or URL.create(
+        "postgresql+psycopg2",
+        username=os.getenv("POSTGRES_USER", "edf"),
+        password=os.getenv("POSTGRES_PASSWORD", "a_remplacer"),
+        host=os.getenv("POSTGRES_HOST", "localhost"),
+        port=int(os.getenv("POSTGRES_PORT", "5432")),
+        database=os.getenv("POSTGRES_DB", "reseau_htb"),
     )
-    return create_engine(url)
+    return create_engine(url, pool_pre_ping=True)

@@ -1,0 +1,215 @@
+"""Intégration sur une base de test dédiée, jamais sur la base de l'utilisateur.
+
+TEST_DATABASE_URL et DATABASE_URL doivent désigner la même base isolée.
+"""
+
+import os
+import pytest
+from sqlalchemy import create_engine
+
+
+@pytest.fixture(scope="module")
+def client():
+    url = os.getenv("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("TEST_DATABASE_URL absent : test PostGIS non exécuté")
+    if os.getenv("DATABASE_URL") != url:
+        pytest.fail("DATABASE_URL doit désigner TEST_DATABASE_URL pour les tests API")
+    from scripts.demo import charger_demo
+
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        charger_demo(conn, remplacer=True)
+    os.environ["HTB_CONFIG"] = "config/demo.json"
+    from fastapi.testclient import TestClient
+    from backend.main import app
+
+    with TestClient(app) as c:
+        yield c
+    engine.dispose()
+
+
+def test_une_simulation_et_son_rapport_partagent_la_meme_configuration(client):
+    scenario = {
+        "instant": "2027-01-04T10:00",
+        "consignations": [{"type": "ligne", "id": "2"}],
+    }
+    r = client.post("/simulation", json=scenario)
+    assert r.status_code == 200, r.text
+    assert r.json()["analyse"]["postes_isoles"] == [
+        "Poste02",
+        "Poste03",
+        "Poste04",
+        "Poste05",
+    ]
+    html = client.post("/export/rapport", json=scenario)
+    assert html.status_code == 200
+    assert (
+        "Poste05" in html.text
+        and "Sous-schémas" in html.text
+        and "Contrainte fictive" in html.text
+    )
+    assert (
+        client.get("/situation", params={"instant": "2027-01-04T10:00"}).json()[
+            "analyse"
+        ]["postes_isoles"]
+        == []
+    )
+
+
+def test_les_transits_viennent_de_lheure_historique_choisie(client):
+    s = client.get("/situation", params={"instant": "2025-01-04T10:30"}).json()
+    assert s["lignes"][0]["transit_mw"] == 13
+    futur = client.get("/situation", params={"instant": "2027-01-04T10:00"}).json()
+    assert all(l["transit_mw"] is None for l in futur["lignes"])
+
+
+def test_la_fin_exclusive_et_la_couverture_sont_respectees(client):
+    s = client.get("/situation", params={"instant": "2027-01-04T18:00"}).json()
+    assert s["lignes"][0]["etat"] == "en_service"
+    hors = client.get("/etat", params={"instant": "2026-01-04T10:00"}).json()
+    assert not hors["couvert"]
+    assert all(l["etat"] == "inconnu" for l in hors["lignes"])
+
+
+def test_les_identifiants_et_intervalles_invalides_sont_refuses(client):
+    assert (
+        client.post(
+            "/simulation",
+            json={
+                "instant": "2027-01-04T10:00",
+                "consignations": [{"type": "ligne", "id": "999"}],
+            },
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/simulation",
+            json={
+                "instant": "2027-01-04T10:00",
+                "consignations": [
+                    {
+                        "type": "ligne",
+                        "id": "1",
+                        "debut": "2027-01-04T10:00",
+                        "fin": "2027-01-03T10:00",
+                    }
+                ],
+            },
+        ).status_code
+        == 422
+    )
+    assert (
+        client.get("/situation", params={"instant": "2027-01-04T10:00Z"}).status_code
+        == 422
+    )
+
+
+def test_export_svg_et_sous_schema(client):
+    r = client.post("/export/rapport?format=svg", json={"instant": "2027-01-04T10:00"})
+    assert r.status_code == 200
+    assert (
+        "<svg" in r.text
+        and "Poste01-Poste02_A" in r.text
+        and "Poste01-Poste02_B" in r.text
+    )
+    assert (
+        client.get(
+            "/postes/2/schema", params={"instant": "2027-01-04T10:00"}
+        ).status_code
+        == 200
+    )
+
+
+def test_une_disponibilite_annuelle_najoute_pas_un_mois_vide(client):
+    r = client.get("/lignes/1/disponibilite")
+    assert r.status_code == 200
+    assert len(r.json()["par_mois"]) == 12
+
+
+def test_limport_de_travaux_hors_couverture_reste_visible(client):
+    csv = b"ligne;debut;fin;motif\nPoste01-Poste02_B;2028-01-04 08:00;2028-01-04 18:00;Fictif\n"
+    r = client.post(
+        "/travaux/importer", files={"fichier": ("travaux.csv", csv, "text/csv")}
+    )
+    assert r.status_code == 200, r.text
+    s = client.get("/situation", params={"instant": "2028-01-04T10:00"}).json()
+    assert s["lignes"][1]["etat"] == "travaux"
+
+
+def test_une_ligne_absente_et_une_duree_invalide_sont_refusees(client):
+    assert (
+        client.post(
+            "/travaux/simuler",
+            json={
+                "ligne_id": 999,
+                "debut": "2027-01-04T08:00",
+                "fin": "2027-01-04T18:00",
+            },
+        ).status_code
+        == 404
+    )
+    assert (
+        client.get(
+            "/travaux/meilleures-dates",
+            params={
+                "ligne_id": 1,
+                "duree_heures": 0,
+                "debut": "2027-01-01T08:00",
+                "fin": "2027-02-01T08:00",
+            },
+        ).status_code
+        == 422
+    )
+
+
+def test_un_classeur_sans_indisponibilite_peut_etre_importe(client):
+    import pandas as pd
+    from ingestion.importer_edf import charger
+    from commun.db import get_engine
+    from sqlalchemy import text
+
+    f = {
+        "postes": pd.DataFrame(
+            {"name": ["P1", "P2"], "Latitude": [42, 42.1], "Longitude": [9, 9.1]}
+        ),
+        "lignes": pd.DataFrame({"name": ["P1-P2"]}),
+        "lignes_dispo_histo": pd.DataFrame(
+            {
+                "timestamp": pd.date_range("2025-01-01", periods=2, freq="h"),
+                "P1-P2": [1, 1],
+            }
+        ),
+        "lignes_dispo_prev": pd.DataFrame(
+            {
+                "timestamp": pd.date_range("2027-01-01", periods=2, freq="h"),
+                "P1-P2": [1, 1],
+            }
+        ),
+        "lignes_puissance_histo": pd.DataFrame(
+            {
+                "timestamp": pd.date_range("2025-01-01", periods=2, freq="h"),
+                "P1-P2": [10, 11],
+            }
+        ),
+        "evenements_prev": pd.DataFrame(
+            columns=["name", "outage_begin", "outage_end", "duration_h"]
+        ),
+        "contraintes_texte": pd.DataFrame(
+            columns=["line", "constraint number", "texte"]
+        ),
+        "contrainte_postes_antenne": pd.DataFrame(
+            [["Titre", ""], ["hiver", 15], ["ete", 10], ["semaine", "P2"], [1, 20]]
+        ),
+    }
+    engine = get_engine()
+    with engine.connect() as conn:
+        transaction = conn.begin()
+        try:
+            bilan = charger(conn, f, {}, "fictif.xlsx")
+            assert bilan["consignations_2025"] == 0
+            assert conn.execute(text("SELECT count(*) FROM etats_lignes")).scalar() == 0
+        finally:
+            transaction.rollback()
+    engine.dispose()

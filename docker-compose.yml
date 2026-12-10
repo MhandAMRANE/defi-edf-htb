@@ -1,13 +1,12 @@
 services:
   postgres:
     image: postgis/postgis:16-3.4      # PostgreSQL 16 + l'extension géographique PostGIS
-    container_name: htb_postgres
     environment:                       # valeurs lues dans le fichier .env
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"  # port du PC : port du conteneur
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"  # port du PC : port du conteneur
     volumes:
       - pgdata:/var/lib/postgresql/data                       # garde les données
       - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql  # crée les tables au 1er démarrage
@@ -15,6 +14,24 @@ services:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
       retries: 10
+
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      HTB_CONFIG: ${HTB_CONFIG:-config/reseau.json}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8000}
+    volumes:
+      - ./config:/app/config:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
 
 volumes:
   pgdata:

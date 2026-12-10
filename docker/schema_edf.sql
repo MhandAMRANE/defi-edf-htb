@@ -37,3 +37,39 @@ CREATE TABLE IF NOT EXISTS reprises (
     limite_hiver REAL,
     limite_ete   REAL
 );
+
+-- Couverture explicite : aucune période d'indisponibilité ne signifie disponible
+-- QUE lorsque l'instant appartient à une feuille horaire importée.
+CREATE TABLE IF NOT EXISTS couvertures (
+    source TEXT NOT NULL CHECK (source IN ('historique','prevision')),
+    debut TIMESTAMP NOT NULL,
+    fin TIMESTAMP NOT NULL CHECK (fin > debut),
+    PRIMARY KEY (source, debut)
+);
+ALTER TABLE couvertures ADD COLUMN IF NOT EXISTS hypothese TEXT;
+
+CREATE TABLE IF NOT EXISTS evenements_previsionnels (
+    id SERIAL PRIMARY KEY,
+    ligne_id INTEGER NOT NULL REFERENCES lignes(id) ON DELETE CASCADE,
+    debut TIMESTAMP NOT NULL,
+    fin TIMESTAMP NOT NULL CHECK (fin > debut),
+    duree_heures REAL NOT NULL,
+    convention TEXT NOT NULL DEFAULT 'fin exclusive'
+);
+CREATE OR REPLACE FUNCTION etat_reseau(instant TIMESTAMP)
+RETURNS TABLE (ligne_id INTEGER, nom TEXT, etat TEXT, source TEXT, motif TEXT, fin TIMESTAMP)
+LANGUAGE sql STABLE AS $$
+    SELECT l.id,l.nom,
+      CASE WHEN c.source IS NULL THEN 'inconnu' ELSE COALESCE(e.etat,'en_service') END,
+      c.source,e.motif,e.fin
+    FROM lignes l
+    LEFT JOIN LATERAL (
+      SELECT cv.source FROM couvertures cv WHERE cv.debut<=instant AND cv.fin>instant
+      ORDER BY CASE cv.source WHEN 'historique' THEN 0 ELSE 1 END LIMIT 1
+    ) c ON TRUE
+    LEFT JOIN LATERAL (
+      SELECT et.etat,et.motif,et.fin FROM etats_lignes et
+      WHERE et.ligne_id=l.id AND et.source=c.source AND et.debut<=instant AND (et.fin IS NULL OR et.fin>instant)
+      ORDER BY CASE et.etat WHEN 'panne' THEN 0 WHEN 'hors_service' THEN 1 ELSE 2 END, et.debut DESC, et.id DESC LIMIT 1
+    ) e ON TRUE ORDER BY l.id;
+$$;

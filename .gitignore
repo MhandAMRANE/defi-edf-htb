@@ -4,3 +4,9 @@ __pycache__/
 data/*
 !data/.gitkeep
 node_modules/
+.pytest_cache/
+*.pyc
+frontend/dist/
+outputs/
+
+config/*.local.json

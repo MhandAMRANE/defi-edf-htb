@@ -9,6 +9,7 @@ Chaque ligne du fichier reçoit un statut :
   - "avertissement" : importable, mais attention (chevauchement, poste isolé pendant le chantier...) ;
   - "erreur"        : impossible à importer (ligne inconnue, dates invalides...).
 """
+
 import io
 import re
 import unicodedata
@@ -21,35 +22,68 @@ from backend import analyse
 
 # Noms de colonnes acceptés dans le fichier (après normalisation) -> nom interne
 COLONNES = {
-    "ligne": "ligne", "ouvrage": "ligne", "line": "ligne", "nom ligne": "ligne",
-    "debut": "debut", "date debut": "debut", "start": "debut", "date de debut": "debut",
-    "fin": "fin", "date fin": "fin", "end": "fin", "date de fin": "fin",
-    "type": "motif", "type de travaux": "motif", "motif": "motif", "nature": "motif", "description": "motif",
+    "ligne": "ligne",
+    "ouvrage": "ligne",
+    "line": "ligne",
+    "nom ligne": "ligne",
+    "debut": "debut",
+    "date debut": "debut",
+    "start": "debut",
+    "date de debut": "debut",
+    "fin": "fin",
+    "date fin": "fin",
+    "end": "fin",
+    "date de fin": "fin",
+    "type": "motif",
+    "type de travaux": "motif",
+    "motif": "motif",
+    "nature": "motif",
+    "description": "motif",
 }
 
 
 def normaliser(texte: str) -> str:
     """'Corte – Ajaccio' -> 'corte ajaccio' (sans accents, ni majuscules, ni ponctuation)."""
-    t = unicodedata.normalize("NFKD", str(texte)).encode("ascii", "ignore").decode().lower()
+    t = (
+        unicodedata.normalize("NFKD", str(texte))
+        .encode("ascii", "ignore")
+        .decode()
+        .lower()
+    )
     return re.sub(r"[^a-z0-9]+", " ", t).strip()
 
 
 def lire_fichier(contenu: bytes, nom_fichier: str) -> pd.DataFrame:
     """Lit un CSV (séparateur et encodage devinés) ou un Excel, et renomme les colonnes connues."""
-    if nom_fichier.lower().endswith((".xlsx", ".xls")):
-        df = pd.read_excel(io.BytesIO(contenu))
+    if not nom_fichier or not nom_fichier.lower().endswith((".xlsx", ".csv")):
+        raise ValueError("Formats acceptés : CSV ou XLSX")
+    if nom_fichier.lower().endswith(".xlsx"):
+        from zipfile import BadZipFile
+
+        try:
+            df = pd.read_excel(io.BytesIO(contenu))
+        except (ValueError, BadZipFile) as exc:
+            raise ValueError("Classeur XLSX illisible") from exc
     else:
         for encodage in ("utf-8-sig", "latin-1"):
             try:
-                df = pd.read_csv(io.StringIO(contenu.decode(encodage)), sep=None, engine="python")
+                df = pd.read_csv(
+                    io.StringIO(contenu.decode(encodage)), sep=None, engine="python"
+                )
                 break
             except UnicodeDecodeError:
                 continue
+    if len(df) > 2000:
+        raise ValueError("Import limité à 2000 chantiers par fichier")
     df.columns = [COLONNES.get(normaliser(c), normaliser(c)) for c in df.columns]
+    if df.columns.duplicated().any():
+        raise ValueError("Colonnes dupliquées après normalisation")
     manquantes = {"ligne", "debut", "fin"} - set(df.columns)
     if manquantes:
-        raise ValueError(f"Colonnes manquantes : {', '.join(sorted(manquantes))}. "
-                         f"Colonnes trouvées : {', '.join(df.columns)}")
+        raise ValueError(
+            f"Colonnes manquantes : {', '.join(sorted(manquantes))}. "
+            f"Colonnes trouvées : {', '.join(df.columns)}"
+        )
     if "motif" not in df.columns:
         df["motif"] = None
     return df
@@ -60,7 +94,9 @@ def index_des_lignes(conn) -> dict:
     index = {}
     for r in conn.execute(text("SELECT id, nom, code FROM lignes")):
         index[normaliser(r.nom)] = r.id
-        extremites = re.split(r"\s*[–—-]\s+|\s+[–—-]\s*", r.nom)   # "Corte – Ajaccio" -> ["Corte", "Ajaccio"]
+        extremites = re.split(
+            r"\s*[–—-]\s+|\s+[–—-]\s*", r.nom
+        )  # "Corte – Ajaccio" -> ["Corte", "Ajaccio"]
         if len(extremites) == 2:
             index[normaliser(extremites[1] + " " + extremites[0])] = r.id
         if r.code:
@@ -76,75 +112,152 @@ def verifier(conn, df: pd.DataFrame) -> list[dict]:
     for i, r in df.iterrows():
         msgs, statut = [], "ok"
         ligne_id = index.get(normaliser(r["ligne"]))
-        debut = pd.to_datetime(r["debut"], dayfirst=True, errors="coerce")
-        fin = pd.to_datetime(r["fin"], dayfirst=True, errors="coerce")
+
+        def date_locale(valeur):
+            resultat = pd.to_datetime(
+                valeur,
+                dayfirst=not bool(re.match(r"^\d{4}-\d{2}-\d{2}", str(valeur))),
+                errors="coerce",
+            )
+            return pd.NaT if not pd.isna(resultat) and resultat.tzinfo else resultat
+
+        debut = date_locale(r["debut"])
+        fin = date_locale(r["fin"])
         if ligne_id is None:
             statut, msgs = "erreur", msgs + [f"Ligne inconnue : « {r['ligne']} »"]
         if pd.isna(debut) or pd.isna(fin):
             statut, msgs = "erreur", msgs + ["Date de début ou de fin illisible"]
         elif fin <= debut:
             statut, msgs = "erreur", msgs + ["La fin est avant le début"]
-        lignes.append({"numero": i + 1, "ligne": str(r["ligne"]), "ligne_id": ligne_id,
-                       "nom_reconnu": noms.get(ligne_id), "debut": None if pd.isna(debut) else debut.to_pydatetime(),
-                       "fin": None if pd.isna(fin) else fin.to_pydatetime(),
-                       "motif": None if pd.isna(r["motif"]) else str(r["motif"]), "statut": statut, "messages": msgs})
+        lignes.append(
+            {
+                "numero": i + 1,
+                "ligne": str(r["ligne"]),
+                "ligne_id": ligne_id,
+                "nom_reconnu": noms.get(ligne_id),
+                "debut": None if pd.isna(debut) else debut.to_pydatetime(),
+                "fin": None if pd.isna(fin) else fin.to_pydatetime(),
+                "motif": None if pd.isna(r["motif"]) else str(r["motif"]),
+                "statut": statut,
+                "messages": msgs,
+            }
+        )
 
     valides = [l for l in lignes if l["statut"] != "erreur"]
     for l in valides:
         # Chevauchement avec un état déjà connu de la même ligne
-        n = conn.execute(text("""SELECT count(*) FROM etats_lignes WHERE ligne_id = :id
+        n = conn.execute(
+            text("""SELECT count(*) FROM etats_lignes WHERE ligne_id = :id
                                  AND debut < :f AND coalesce(fin, :f) > :d"""),
-                         {"id": l["ligne_id"], "d": l["debut"], "f": l["fin"]}).scalar()
+            {"id": l["ligne_id"], "d": l["debut"], "f": l["fin"]},
+        ).scalar()
         if n:
             l["statut"] = "avertissement"
-            l["messages"].append("Chevauche une panne ou un chantier déjà enregistré sur cette ligne")
+            l["messages"].append(
+                "Chevauche une panne ou un chantier déjà enregistré sur cette ligne"
+            )
         # Chevauchement avec un autre chantier du même fichier sur la même ligne
-        if any(o is not l and o["ligne_id"] == l["ligne_id"] and o["debut"] < l["fin"] and o["fin"] > l["debut"]
-               for o in valides):
+        if any(
+            o is not l
+            and o["ligne_id"] == l["ligne_id"]
+            and o["debut"] < l["fin"]
+            and o["fin"] > l["debut"]
+            for o in valides
+        ):
             l["statut"] = "avertissement"
-            l["messages"].append("Chevauche un autre chantier du fichier sur la même ligne")
-        # Impact sur le réseau : on simule ce chantier + ceux du fichier qui ont lieu en même temps
-        en_meme_temps = frozenset(o["ligne_id"] for o in valides if o["debut"] <= l["debut"] < o["fin"])
-        a = analyse.analyser(conn, l["debut"], en_meme_temps)
-        if a["postes_isoles"]:
-            l["statut"] = "avertissement"
-            l["messages"].append(f"Isole {', '.join(a['postes_isoles'])} pendant le chantier")
-        elif a["niveau"] == "orange":
-            l["messages"].append(f"Réseau fragilisé pendant le chantier (robustesse {a['score']}/100)")
+            l["messages"].append(
+                "Chevauche un autre chantier du fichier sur la même ligne"
+            )
+        # Contrôler chaque changement pendant le chantier, y compris les travaux
+        # du fichier qui commencent plus tard que celui-ci.
+        instants = set(analyse.instants_de_changement(conn, l["debut"], l["fin"]))
+        instants.update(
+            o[k]
+            for o in valides
+            for k in ("debut", "fin")
+            if l["debut"] <= o[k] < l["fin"]
+        )
+        for instant in sorted(instants):
+            simultanees = frozenset(
+                o["ligne_id"] for o in valides if o["debut"] <= instant < o["fin"]
+            )
+            a = analyse.analyser(conn, instant, simultanees)
+            if a["niveau"] != "vert":
+                l["statut"] = "avertissement"
+                message = f"{instant:%d/%m/%Y %H:%M} : {a['message']}"
+                if message not in l["messages"]:
+                    l["messages"].append(message)
     return lignes
 
 
 def apercu(conn, contenu: bytes, nom_fichier: str) -> dict:
     lignes = verifier(conn, lire_fichier(contenu, nom_fichier))
-    return {"fichier": nom_fichier, "nb_lignes": len(lignes),
-            "nb_ok": sum(l["statut"] == "ok" for l in lignes),
-            "nb_avertissements": sum(l["statut"] == "avertissement" for l in lignes),
-            "nb_erreurs": sum(l["statut"] == "erreur" for l in lignes),
-            "lignes": lignes}
+    return {
+        "fichier": nom_fichier,
+        "nb_lignes": len(lignes),
+        "nb_ok": sum(l["statut"] == "ok" for l in lignes),
+        "nb_avertissements": sum(l["statut"] == "avertissement" for l in lignes),
+        "nb_erreurs": sum(l["statut"] == "erreur" for l in lignes),
+        "lignes": lignes,
+    }
 
 
 def importer(conn, contenu: bytes, nom_fichier: str, remplacer_planning: bool) -> dict:
     """Enregistre les lignes sans erreur. remplacer_planning : efface d'abord les anciens travaux prévus."""
     rapport = apercu(conn, contenu, nom_fichier)
     if remplacer_planning:
-        conn.execute(text("DELETE FROM etats_lignes WHERE source = 'prevision' AND debut > now()"))
-    import_id = conn.execute(text("""
+        conn.execute(
+            text(
+                "DELETE FROM etats_lignes WHERE source = 'prevision' AND debut > now()"
+            )
+        )
+    import_id = conn.execute(
+        text("""
         INSERT INTO imports (fichier, source, nb_lignes, nb_erreurs, rapport)
         VALUES (:f, 'prevision', :n, :e, :r) RETURNING id"""),
-        {"f": nom_fichier, "n": rapport["nb_lignes"], "e": rapport["nb_erreurs"],
-         "r": "; ".join(f"ligne {l['numero']} : {', '.join(l['messages'])}" for l in rapport["lignes"] if l["messages"])}
+        {
+            "f": nom_fichier,
+            "n": rapport["nb_lignes"],
+            "e": rapport["nb_erreurs"],
+            "r": "; ".join(
+                f"ligne {l['numero']} : {', '.join(l['messages'])}"
+                for l in rapport["lignes"]
+                if l["messages"]
+            ),
+        },
     ).scalar()
     importees = 0
     for l in rapport["lignes"]:
         if l["statut"] != "erreur":
-            conn.execute(text("""INSERT INTO etats_lignes (ligne_id, etat, debut, fin, source, motif, import_id)
+            conn.execute(
+                text("""INSERT INTO etats_lignes (ligne_id, etat, debut, fin, source, motif, import_id)
                                  VALUES (:id, 'travaux', :d, :f, 'prevision', :m, :i)"""),
-                         {"id": l["ligne_id"], "d": l["debut"], "f": l["fin"], "m": l["motif"], "i": import_id})
+                {
+                    "id": l["ligne_id"],
+                    "d": l["debut"],
+                    "f": l["fin"],
+                    "m": l["motif"],
+                    "i": import_id,
+                },
+            )
             importees += 1
+    valides = [l for l in rapport["lignes"] if l["statut"] != "erreur"]
+    if valides:
+        conn.execute(
+            text("""INSERT INTO couvertures(source,debut,fin,hypothese) VALUES ('prevision',:d,:f,:h)
+          ON CONFLICT(source,debut) DO UPDATE SET fin=greatest(couvertures.fin,excluded.fin),hypothese=excluded.hypothese"""),
+            {
+                "d": min(l["debut"] for l in valides),
+                "f": max(l["fin"] for l in valides),
+                "h": "Planning importé : les lignes non citées sont supposées disponibles entre les bornes du fichier.",
+            },
+        )
     return {**rapport, "import_id": import_id, "nb_importees": importees}
 
 
-def score_minimum(conn, debut: datetime, fin: datetime, coupees_en_plus: frozenset) -> dict:
+def score_minimum(
+    conn, debut: datetime, fin: datetime, coupees_en_plus: frozenset
+) -> dict:
     """Le pire moment du réseau sur une fenêtre, en simulant des lignes coupées en plus."""
     pire = None
     for t in analyse.instants_de_changement(conn, debut, fin):
@@ -158,26 +271,46 @@ def simuler(conn, ligne_id: int, debut: datetime, fin: datetime) -> dict:
     """« Et si on faisait ce chantier à ces dates ? » : compare le réseau sans et avec le chantier."""
     sans = score_minimum(conn, debut, fin, frozenset())
     avec = score_minimum(conn, debut, fin, frozenset({ligne_id}))
-    return {"ligne_id": ligne_id, "debut": debut, "fin": fin,
-            "score_sans_chantier": sans["score"], "score_avec_chantier": avec["score"],
-            "niveau": avec["niveau"], "message": avec["message"], "pire_moment": avec["instant"]}
+    return {
+        "ligne_id": ligne_id,
+        "debut": debut,
+        "fin": fin,
+        "score_sans_chantier": sans["score"],
+        "score_avec_chantier": avec["score"],
+        "niveau": avec["niveau"],
+        "message": avec["message"],
+        "pire_moment": avec["instant"],
+    }
 
 
-def meilleures_dates(conn, ligne_id: int, duree_heures: int, debut: datetime, fin: datetime, nb: int = 5) -> list[dict]:
+def meilleures_dates(
+    conn, ligne_id: int, duree_heures: int, debut: datetime, fin: datetime, nb: int = 5
+) -> list[dict]:
     """Teste un départ chaque jour à 7 h et classe les créneaux du plus sûr au moins sûr."""
     candidats = []
     jour = debut.replace(hour=7, minute=0, second=0, microsecond=0)
     if jour < debut:
         jour += timedelta(days=1)
-    while jour + timedelta(hours=duree_heures) <= fin and len(candidats) < 180:
+    jours_testes = 0
+    while jour + timedelta(hours=duree_heures) <= fin and jours_testes < 180:
+        jours_testes += 1
         f = jour + timedelta(hours=duree_heures)
-        occupee = conn.execute(text("""SELECT count(*) FROM etats_lignes WHERE ligne_id = :id
+        occupee = conn.execute(
+            text("""SELECT count(*) FROM etats_lignes WHERE ligne_id = :id
                                        AND debut < :f AND coalesce(fin, :f) > :d"""),
-                               {"id": ligne_id, "d": jour, "f": f}).scalar()
-        if not occupee:   # on ne propose pas un créneau où la ligne est déjà coupée
+            {"id": ligne_id, "d": jour, "f": f},
+        ).scalar()
+        if not occupee:  # on ne propose pas un créneau où la ligne est déjà coupée
             pire = score_minimum(conn, jour, f, frozenset({ligne_id}))
-            candidats.append({"debut": jour, "fin": f, "score_minimum": pire["score"],
-                              "niveau": pire["niveau"], "message": pire["message"]})
+            candidats.append(
+                {
+                    "debut": jour,
+                    "fin": f,
+                    "score_minimum": pire["score"],
+                    "niveau": pire["niveau"],
+                    "message": pire["message"],
+                }
+            )
         jour += timedelta(days=1)
     return sorted(candidats, key=lambda c: (-c["score_minimum"], c["debut"]))[:nb]
 
@@ -189,31 +322,60 @@ def conflits(conn, debut: datetime, fin: datetime) -> list[dict]:
         a = analyse.analyser(conn, t)
         if a["niveau"] == "vert":
             continue
-        chantiers = [dict(r._mapping) for r in conn.execute(text("""
-            SELECT ligne_id, nom, motif, fin FROM etat_reseau(:t) WHERE etat = 'travaux'"""), {"t": t})]
+        chantiers = [
+            dict(r._mapping)
+            for r in conn.execute(
+                text("""
+            SELECT ligne_id, nom, motif, fin FROM etat_reseau(:t) WHERE etat = 'travaux'"""),
+                {"t": t},
+            )
+        ]
         if chantiers:
-            resultat.append({"instant": t, "score": a["score"], "niveau": a["niveau"],
-                             "message": a["message"], "chantiers_en_cause": chantiers})
+            resultat.append(
+                {
+                    "instant": t,
+                    "score": a["score"],
+                    "niveau": a["niveau"],
+                    "message": a["message"],
+                    "chantiers_en_cause": chantiers,
+                }
+            )
     return resultat
 
 
 def resume_semaine(conn, debut: datetime, jours: int = 7) -> dict:
     """Un résumé en français de la période à venir (sans IA : des phrases construites à partir des chiffres)."""
     fin = debut + timedelta(days=jours)
-    chantiers = [dict(r._mapping) for r in conn.execute(text("""
+    chantiers = [
+        dict(r._mapping)
+        for r in conn.execute(
+            text("""
         SELECT l.nom, e.debut, e.fin, e.motif FROM etats_lignes e JOIN lignes l ON l.id = e.ligne_id
         WHERE e.etat = 'travaux' AND e.debut < :f AND coalesce(e.fin, :f) > :d ORDER BY e.debut"""),
-        {"d": debut, "f": fin})]
+            {"d": debut, "f": fin},
+        )
+    ]
     rob = analyse.robustesse(conn, debut, fin)
-    phrases = [f"Du {debut:%d/%m} au {fin:%d/%m} : {len(chantiers)} chantier(s) prévu(s)."]
+    phrases = [
+        f"Du {debut:%d/%m} au {fin:%d/%m} : {len(chantiers)} chantier(s) prévu(s)."
+    ]
     for c in chantiers[:5]:
-        phrases.append(f"• {c['nom']} : du {c['debut']:%d/%m à %Hh} au {c['fin']:%d/%m à %Hh}"
-                       + (f" ({c['motif']})" if c['motif'] else ""))
+        phrases.append(
+            f"• {c['nom']} : du {c['debut']:%d/%m à %Hh} au {c['fin']:%d/%m à %Hh}"
+            + (f" ({c['motif']})" if c["motif"] else "")
+        )
     if rob["nb_alertes"]:
         pire = min(rob["alertes"], key=lambda a: a["score"])
-        phrases.append(f"Point de vigilance : le {pire['instant']:%d/%m à %Hh}, {pire['message'].lower()} "
-                       f"(robustesse {pire['score']}/100).")
+        phrases.append(
+            f"Point de vigilance : le {pire['instant']:%d/%m à %Hh}, {pire['message'].lower()} "
+            f"(robustesse {pire['score']}/100)."
+        )
     else:
         phrases.append("Aucune fragilité du réseau détectée sur la période.")
-    return {"debut": debut, "fin": fin, "texte": "\n".join(phrases), "nb_chantiers": len(chantiers),
-            "nb_alertes": rob["nb_alertes"]}
+    return {
+        "debut": debut,
+        "fin": fin,
+        "texte": "\n".join(phrases),
+        "nb_chantiers": len(chantiers),
+        "nb_alertes": rob["nb_alertes"],
+    }
