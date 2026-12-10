@@ -34,6 +34,36 @@ export async function envoyer<T>(methode: "POST" | "DELETE", chemin: string, cor
   return reponse.status === 204 ? null : reponse.json();
 }
 
+// Envoi d'un formulaire avec fichier (multipart) : constat de réunion
+export async function envoyerFormulaire<T>(chemin: string, donnees: FormData, methode: "POST" | "PUT" = "POST"): Promise<T> {
+  let reponse: Response;
+  try {
+    reponse = await fetch(`${API}${chemin}`, { method: methode, body: donnees });
+  } catch {
+    throw new Error("L’API est injoignable. Vérifiez que le serveur est démarré, puis réessayez.");
+  }
+  if (!reponse.ok) throw new Error(await erreurAPI(reponse));
+  return reponse.json();
+}
+
+// ---------- Constats de réunion ----------
+// Ce que l'équipe a conclu sur une situation. Rattaché à l'empreinte de la situation : toute date au même
+// schéma de réseau le retrouve.
+export type Constat = {
+  id: number; instant: string; signature: string; indisponibles: number | null;
+  scenario: { instant: string; fictifs: string[]; pertes: string[]; consignations: ConsignationDatee[]; restitues: string[] };
+  titre: string; texte: string; auteur: string; reunion: string | null;
+  fichier_nom: string | null; fichier_octets: number | null; cree_le: string;
+};
+export function useConstats(): Constat[] {
+  const { donnees } = useChargement<Constat[]>("/constats", {});
+  return donnees ?? [];
+}
+export function scenarioDuConstat(c: Constat): Scenario {
+  return { instant: c.scenario.instant.slice(0, 16), fictifs: c.scenario.fictifs ?? [], pertes: c.scenario.pertes ?? [],
+    consignations: c.scenario.consignations ?? [], restitues: c.scenario.restitues ?? [] };
+}
+
 // Quand une donnée change (annotation ajoutée…), tous les écrans rechargent ce qu'ils affichent.
 let revision = 0;
 export function rafraichir() {
@@ -138,6 +168,7 @@ export type Situation = {
   avertissements: string[];
   conclusion?: string;
   fictifs: string[]; pertes: string[];
+  signature?: string | null;   // empreinte de la situation (ensemble des ouvrages indisponibles)
   kpis: { ouvrages_indisponibles: number; postes_sans_alimentation: number | null; postes_menaces: number | null; deficit_max_mw: number | null; ouvrages_critiques: number | null };
   message: { niveau: Niveau; situation: string; probleme: string; action: string };
   indisponibles: Indisponible[]; lignes: LigneSituation[]; postes: PosteSituation[]; coupes: Secours[]; risques: Risque[];
@@ -145,7 +176,7 @@ export type Situation = {
   annotations: Annotation[];
 };
 
-export type Segment = { debut: string; fin: string; niveau: Niveau; couvert?: boolean; indisponibles: number; postes_sans_alimentation: number | null; postes_menaces: number | null };
+export type Segment = { debut: string; fin: string; niveau: Niveau; couvert?: boolean; signature?: string | null; indisponibles: number; postes_sans_alimentation: number | null; postes_menaces: number | null };
 
 export type Etape = { poste?: string; ouvrage?: string; ligne?: string };
 export type DetailPoste = {

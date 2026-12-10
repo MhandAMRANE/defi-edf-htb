@@ -140,7 +140,9 @@ export default function EspaceReseau() {
         <PanneauCarte nom={compare ? "A" : null} scenario={scenarioA} onScenario={ecrire("a")} situation={A.situation} erreur={ca.erreur || A.erreur}
           autre={B.situation} selection={selection} onSelection={choisir} vue={compare || secoursOuvert ? vue : undefined} onVue={setVue}
           differences={differences} transits={transits} equipements={equipements} fond={fond} risques={risques}
-          onSecours={(poste) => majUrl({ secours: poste, sc: null, b: null, fb: null, pb: null, cb: null, rb: null })} />
+          onSecours={(poste) => majUrl({ secours: poste, sc: null, b: null, fb: null, pb: null, cb: null, rb: null })}
+          onComparer={(s) => majUrl({ b: s.instant, fb: s.fictifs.join(",") || null, pb: s.pertes.join(",") || null,
+            cb: s.consignations.length ? JSON.stringify(s.consignations) : null, rb: s.restitues?.join(",") || null, secours: null })} />
         {secoursOuvert ? null : scenarioB ? (
           <PanneauCarte nom="B" scenario={scenarioB} onScenario={ecrire("b")} situation={B.situation} erreur={cb.erreur || B.erreur}
             autre={A.situation} selection={selection} onSelection={choisir} vue={vue} onVue={setVue}

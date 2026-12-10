@@ -7,6 +7,7 @@ Une situation = l'état réel du réseau à une date (historique 2025 ou prévis
 Ce module fait le lien entre la base de données et le moteur d'analyse (backend/moteur.py).
 """
 
+import hashlib
 import math
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -122,6 +123,12 @@ def etats_equipements(topo: Topologie, instant: datetime) -> dict:
         for periode in e.get("periodes", [])
         if actif(periode, instant)
     }
+
+
+def signature(hors) -> str:
+    """Empreinte d'une situation : l'ensemble exact des ouvrages indisponibles. Deux dates qui ont la même
+    empreinte ont le même schéma de réseau (mêmes lignes, disjoncteurs, transformateurs hors service)."""
+    return hashlib.sha1(",".join(sorted(hors)).encode()).hexdigest()[:12]
 
 
 def ouvrages_hors(etats: dict) -> frozenset:
@@ -455,6 +462,7 @@ def construire_situation(
         else "indeterminee",
         "fictifs": fictifs,
         "pertes": pertes,
+        "signature": signature(hors) if donnees["couvert"] else None,
         "kpis": kpis,
         "message": resume,
         "indisponibles": indisponibles,
@@ -868,6 +876,7 @@ def frise(
             "indisponibles": len(hors),
             "postes_sans_alimentation": coupes,
             "postes_menaces": len(menaces) if couvert else None,
+            "signature": signature(hors) if couvert else None,
         }
         precedent = segments[-1] if segments else None
         if precedent and all(
@@ -878,6 +887,7 @@ def frise(
                 "indisponibles",
                 "postes_sans_alimentation",
                 "postes_menaces",
+                "signature",
             )
         ):
             precedent["fin"] = seg["fin"]

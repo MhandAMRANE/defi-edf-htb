@@ -151,6 +151,12 @@ supporté par la construction SQLAlchemy de l'URL à partir des variables sépar
 | GET /imports, /travaux/conflits | Traçabilité et simultanéité |
 | GET/POST /annotations, DELETE /annotations/{id} | Notes des utilisateurs ; `degrade` marque une ligne dégradée (elle reste en service). Cumulées avec les annotations de `HTB_CONFIG` |
 | GET /secours | Solutions de secours : ouvrages en travaux à restituer, délai, reprise 20 kV, flux AC, tensions et tenue N-1 des transits ; options `tempete`, `bloques`, `delais`, `equipes`. Voir [SECOURS.md](SECOURS.md) |
+| GET /constats | Constats de réunion enregistrés (sans le contenu des fichiers) ; `signature` = ceux d'une situation. Voir [CONSTATS.md](CONSTATS.md) |
+| POST /constats | Enregistre un constat (formulaire : instant et simulation, titre, texte, auteur, date de réunion, fichier joint facultatif) |
+| GET /constats/{id}/fichier | Télécharge le compte rendu joint |
+| PUT /constats/{id} | Modifie un constat (titre, texte, auteur, date de réunion, compte rendu remplacé ou retiré) |
+| GET /constats/{id}/export | Le constat en Markdown, à enregistrer |
+| DELETE /constats/{id} | Supprime un constat |
 | GET /sante | Test de connexion à PostgreSQL |
 | GET /docs | Schémas complets et essais interactifs |
 

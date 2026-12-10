@@ -7,12 +7,13 @@ Puis ouvrir http://localhost:8000/docs pour tester chaque endpoint.
 import io
 import os
 from pathlib import Path
+from urllib.parse import quote
 from typing import Annotated, Literal
 import json
 from datetime import datetime, timedelta
 
 import pandas as pd
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import (
     RedirectResponse,
@@ -24,7 +25,7 @@ from fastapi.responses import (
 from pydantic import BaseModel, Field, TypeAdapter, model_validator, AfterValidator
 from sqlalchemy import text
 
-from backend import analyse, annotations, secours, stats, travaux, situation, visualisation, rapport
+from backend import analyse, annotations, constats, secours, stats, travaux, situation, visualisation, rapport
 from backend.modele import CONSIGNABLES
 from commun.configuration import configuration
 from commun.db import get_engine
@@ -729,6 +730,113 @@ def supprimer_annotation(annotation_id: int):
     with engine.begin() as conn:
         if not annotations.supprimer(conn, annotation_id):
             raise HTTPException(404, "Annotation introuvable")
+
+
+# =============================================================== constats de réunion
+@app.get("/constats", tags=["Constats de réunion"])
+def lister_constats(signature: str | None = Query(None, max_length=40)):
+    """Les constats enregistrés (sans le contenu des fichiers joints). Avec signature : ceux de cette situation."""
+    with engine.begin() as conn:
+        constats.preparer(conn)
+        return constats.lister(conn, signature)
+
+
+@app.post("/constats", tags=["Constats de réunion"], status_code=201)
+async def creer_constat(
+    instant: Annotated[datetime, Form(), AfterValidator(heure_locale)],
+    titre: Annotated[str, Form(max_length=200)],
+    auteur: Annotated[str, Form(max_length=100)],
+    texte: Annotated[str, Form(max_length=20000)] = "",
+    reunion: Annotated[str | None, Form()] = None,
+    fictifs: Annotated[str | None, Form()] = None,
+    pertes: Annotated[str | None, Form()] = None,
+    consignations: Annotated[str | None, Form()] = None,
+    restitues: Annotated[str | None, Form()] = None,
+    fichier: UploadFile | None = File(None),
+):
+    """Enregistre le constat d'une réunion sur la situation à cet instant (avec la simulation éventuelle).
+    La situation est mémorisée par son empreinte : les autres dates au même schéma de réseau le retrouvent."""
+    contenu = None
+    if fichier is not None and fichier.filename:
+        contenu = (fichier.filename, await fichier.read(constats.TAILLE_MAX + 1))
+    try:
+        jour = datetime.fromisoformat(reunion).date() if reunion else None
+    except ValueError:
+        raise HTTPException(400, "Date de réunion invalide")
+    with engine.begin() as conn:
+        constats.preparer(conn)
+        f, p, c = _simulation(conn, fictifs, pertes, consignations, restitues)
+        situ = visualisation.situation(conn, instant, f, p, c)
+        if not situ["signature"]:
+            raise HTTPException(409, "Date hors couverture des données : situation inconnue, pas de constat possible")
+        scenario = {"instant": instant.isoformat(timespec="minutes"), "fictifs": f, "pertes": p,
+                    "consignations": json.loads(consignations) if consignations else [],
+                    "restitues": visualisation.lire_ids(visualisation.topologie(conn), restitues)}
+        try:
+            return constats.creer(conn, instant, situ["signature"], scenario, situ["kpis"]["ouvrages_indisponibles"],
+                                  titre, texte, auteur, jour, contenu)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/constats/{constat_id}/fichier", tags=["Constats de réunion"])
+def fichier_constat(constat_id: int):
+    """Le compte rendu joint, en téléchargement."""
+    with engine.begin() as conn:
+        constats.preparer(conn)
+        f = constats.fichier(conn, constat_id)
+    if not f:
+        raise HTTPException(404, "Pas de fichier joint")
+    nom, type_, contenu = f
+    return Response(contenu, media_type=type_, headers={
+        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(nom)}", "X-Content-Type-Options": "nosniff"})
+
+
+@app.put("/constats/{constat_id}", tags=["Constats de réunion"])
+async def modifier_constat(
+    constat_id: int,
+    titre: Annotated[str, Form(max_length=200)],
+    auteur: Annotated[str, Form(max_length=100)],
+    texte: Annotated[str, Form(max_length=20000)] = "",
+    reunion: Annotated[str | None, Form()] = None,
+    retirer_fichier: Annotated[bool, Form()] = False,
+    fichier: UploadFile | None = File(None),
+):
+    """Modifie un constat (titre, texte, auteur, date de réunion, compte rendu joint). Sa situation ne change pas."""
+    contenu = (fichier.filename, await fichier.read(constats.TAILLE_MAX + 1)) if fichier is not None and fichier.filename else None
+    try:
+        jour = datetime.fromisoformat(reunion).date() if reunion else None
+    except ValueError:
+        raise HTTPException(400, "Date de réunion invalide")
+    with engine.begin() as conn:
+        constats.preparer(conn)
+        try:
+            c = constats.modifier(conn, constat_id, titre, texte, auteur, jour, contenu, retirer_fichier)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+    if c is None:
+        raise HTTPException(404, "Constat introuvable")
+    return c
+
+
+@app.get("/constats/{constat_id}/export", tags=["Constats de réunion"])
+def exporter_constat(constat_id: int):
+    """Le constat en texte (Markdown), à enregistrer sur son ordinateur."""
+    with engine.begin() as conn:
+        constats.preparer(conn)
+        c = constats.lire(conn, constat_id)
+    if not c:
+        raise HTTPException(404, "Constat introuvable")
+    return Response(constats.en_texte(c), media_type="text/markdown; charset=utf-8", headers={
+        "Content-Disposition": f"attachment; filename=constat-{constat_id}.md", "X-Content-Type-Options": "nosniff"})
+
+
+@app.delete("/constats/{constat_id}", tags=["Constats de réunion"], status_code=204)
+def supprimer_constat(constat_id: int):
+    with engine.begin() as conn:
+        constats.preparer(conn)
+        if not constats.supprimer(conn, constat_id):
+            raise HTTPException(404, "Constat introuvable")
 
 
 # =============================================================== solutions de secours

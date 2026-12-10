@@ -88,3 +88,22 @@ CREATE TABLE IF NOT EXISTS annotations (
     cree_le  TIMESTAMP NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS annotations_ouvrage ON annotations (ouvrage);
+
+-- Constats de réunion : ce que l'équipe a conclu sur la situation à une date. signature = empreinte de la
+-- situation (ensemble des ouvrages indisponibles) : les autres dates au même schéma retrouvent le constat.
+CREATE TABLE IF NOT EXISTS constats (
+    id           SERIAL PRIMARY KEY,
+    instant      TIMESTAMP NOT NULL,
+    signature    TEXT NOT NULL,
+    scenario     JSONB NOT NULL DEFAULT '{}',
+    indisponibles INTEGER,
+    titre        TEXT NOT NULL CHECK (length(titre) BETWEEN 1 AND 200),
+    texte        TEXT NOT NULL DEFAULT '' CHECK (length(texte) <= 20000),
+    auteur       TEXT NOT NULL CHECK (length(auteur) BETWEEN 1 AND 100),
+    reunion      DATE,
+    fichier_nom  TEXT,
+    fichier_type TEXT,
+    fichier      BYTEA,
+    cree_le      TIMESTAMP NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS constats_signature ON constats (signature);

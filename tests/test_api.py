@@ -382,3 +382,44 @@ def test_solutions_de_secours(client):
     assert centre.json()["probleme"]["cible"]["poste"] == "Poste02"
     assert {"postes", "deficit_mw", "hypothese"} <= set(centre.json()["hta"])
     assert client.get("/secours", params={**base, "poste": "Inconnu"}).status_code == 404
+
+
+def test_constat_de_reunion_retrouve_a_une_autre_date(client):
+    base = {"instant": "2027-01-04T10:00", "titre": "Consignation acceptée", "auteur": "Équipe essai",
+            "texte": "Risque N-1 accepté sous surveillance.", "reunion": "2027-01-05"}
+    r = client.post("/constats", data=base, files={"fichier": ("compte-rendu.txt", b"Compte rendu", "text/plain")})
+    assert r.status_code == 201, r.text
+    c = r.json()
+    situ = client.get("/visualisation", params={"instant": "2027-01-04T10:00"}).json()
+    assert c["signature"] == situ["signature"] and c["fichier_octets"] == len(b"Compte rendu")
+    # la frise porte la même empreinte sur la période de cette situation
+    frise = client.get("/frise", params={"debut": "2027-01-01T00:00", "fin": "2027-02-01T00:00"}).json()
+    assert any(s["signature"] == c["signature"] for s in frise)
+    memes = client.get("/constats", params={"signature": c["signature"]}).json()   # la base de test peut en garder d'anciens
+    assert memes[0]["id"] == c["id"] and {x["signature"] for x in memes} == {c["signature"]}
+    # une simulation change la situation, donc l'empreinte
+    autre = client.get("/visualisation", params={"instant": "2027-01-04T10:00", "fictifs": "L:Poste01-Poste02_B"}).json()
+    assert autre["signature"] != c["signature"]
+    f = client.get(f"/constats/{c['id']}/fichier")
+    assert f.status_code == 200 and f.content == b"Compte rendu"
+    assert f.headers["content-disposition"].startswith("attachment") and f.headers["x-content-type-options"] == "nosniff"
+    # modifier : nouveau texte, compte rendu retiré ; la situation (empreinte) ne change pas
+    m = client.put(f"/constats/{c['id']}", data={"titre": "Consignation refusée", "auteur": "Équipe essai",
+                                                 "texte": "Finalement refusée.", "retirer_fichier": "true"})
+    assert m.status_code == 200, m.text
+    assert m.json()["titre"] == "Consignation refusée" and m.json()["fichier_nom"] is None and m.json()["signature"] == c["signature"]
+    assert client.put(f"/constats/{c['id']}", data={"titre": "x", "auteur": "y", "texte": ""}).status_code == 400
+    assert client.put("/constats/999999", data={"titre": "x", "auteur": "y", "texte": "z"}).status_code == 404
+    # enregistrer sur son ordinateur : le constat en Markdown
+    e = client.get(f"/constats/{c['id']}/export")
+    assert e.status_code == 200 and e.headers["content-disposition"].startswith("attachment")
+    assert "# Consignation refusée" in e.text and "Finalement refusée." in e.text
+    assert client.delete(f"/constats/{c['id']}").status_code == 204
+    assert client.get(f"/constats/{c['id']}/fichier").status_code == 404
+
+
+def test_constat_refuse_les_saisies_invalides(client):
+    base = {"instant": "2027-01-04T10:00", "titre": "Titre", "auteur": "Équipe essai"}
+    assert client.post("/constats", data=base).status_code == 400                     # ni texte ni fichier
+    assert client.post("/constats", data=base, files={"fichier": ("x.exe", b"MZ", "application/octet-stream")}).status_code == 400
+    assert client.post("/constats", data={**base, "texte": "x", "instant": "2030-01-01T10:00"}).status_code == 409

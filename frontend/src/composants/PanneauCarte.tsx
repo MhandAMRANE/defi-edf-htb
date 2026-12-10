@@ -2,6 +2,7 @@
 // la phrase de synthèse et la carte. En comparaison, il y en a deux côte à côte (A et B).
 // Lecture en pyramide inversée : les chiffres clés en haut, la carte au milieu, le détail sous les cartes.
 import CarteReseau, { Legende, type Vue } from "./CarteReseau";
+import Constats from "./Constats";
 import Frise from "./Frise";
 import SimulationOuvrages from "./SimulationOuvrages";
 import { C, lienExport, type FondCarte, type Scenario, type Selection, type Situation } from "../api";
@@ -30,6 +31,7 @@ type Props = {
   vue?: Vue; onVue?: (v: Vue) => void;
   differences: boolean; transits: boolean; equipements: boolean; fond: FondCarte; risques: boolean;
   onFermer?: () => void;
+  onComparer?: (s: Scenario) => void;  // constat de réunion : comparer la date regardée avec celle du constat
   onSecours?: (poste: string) => void;  // ouvre le panneau « Plan de secours » pour un poste coupé (clic sur un point rouge)
 };
 
@@ -47,7 +49,8 @@ export default function PanneauCarte(p: Props) {
         {p.onFermer && <button className="lien" onClick={p.onFermer}>Fermer la comparaison ×</button>}
       </div>
 
-      <Frise scenario={p.scenario} attendre={!s} onInstant={(instant) => p.onScenario({ ...p.scenario, instant })} />
+      <Frise scenario={p.scenario} attendre={!s} onInstant={(instant) => p.onScenario({ ...p.scenario, instant })}
+        onVoir={p.onScenario} onComparer={p.onComparer} />
       <SimulationOuvrages scenario={p.scenario} onScenario={p.onScenario} />
 
       {p.erreur && <div className="erreur" role="alert">{p.erreur}</div>}
@@ -71,6 +74,7 @@ export default function PanneauCarte(p: Props) {
               <p className="discret">Cliquez sur un poste rouge pour chercher comment le réalimenter.</p>
             )}
           </div>
+          <Constats scenario={p.scenario} situation={s} onComparer={p.onComparer} />
           {(p.scenario.restitues?.length ?? 0) > 0 && (
             <p className="restitues">Plan de secours appliqué — restitué{p.scenario.restitues!.length > 1 ? "s" : ""} : {p.scenario.restitues!.map((i) => (i.startsWith("L:") ? `Ligne ${i.slice(2)}` : i)).join(", ")}{" "}
               <button className="lien" onClick={() => p.onScenario({ ...p.scenario, restitues: [] })}>Annuler</button></p>
