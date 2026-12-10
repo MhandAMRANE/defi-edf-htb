@@ -7,6 +7,8 @@ import { lazy, Suspense, useId, useState } from "react";
 import Annotations from "./Annotations";
 import SchemaPoste from "./SchemaPoste";
 import ActionsOuvrage from "./ActionsOuvrage";
+import IndicateurDossier, { BlocDossier } from "./IndicateurDossier";
+import Icone from "./Icone";
 import { useNomsPostes } from "./noms-postes";
 import BilanReseau from "./BilanReseau";
 import { BarreSecours, Courbe } from "./Graphiques";
@@ -65,10 +67,6 @@ function Actions({ id, colonne, chargement = false }: { id: string; colonne: Col
     onScenario={colonne.situation && !chargement ? colonne.onScenario : undefined} />;
 }
 
-const Mini = ({ titre, valeur, couleur }: { titre: string; valeur: string; couleur?: string }) => (
-  <div className="mini"><span>{titre}</span><strong style={{ color: couleur }}>{valeur}</strong></div>
-);
-
 // ---------------------------------------------------------------- synthèse
 function Synthese({ situation: s, onSelection, onScenario, scenario }: {
   situation: Situation; onSelection: (s: Selection) => void; onScenario: (s: Scenario) => void; scenario: Scenario;
@@ -80,57 +78,68 @@ function Synthese({ situation: s, onSelection, onScenario, scenario }: {
 
   return (
     <div className="synthese">
-      {s.coupes.length > 0 && (
-        <>
-          <h4 style={{ color: C.rouge }}>Postes sans alimentation</h4>
-          {s.coupes.map((c) => (
-            <div key={c.poste} className="ligne-liste">
-              <button className="lien" onClick={() => onSelection({ type: "poste", nom: c.poste })}>{c.poste}</button><BarreSecours s={c} />
+      <dl className="dossier-kpis dossier-kpis-principaux">
+        <IndicateurDossier titre="Ouvrages indisponibles" icone="equipement" valeur={s.kpis.ouvrages_indisponibles} />
+        <IndicateurDossier titre="Postes coupés" icone="alimentation" valeur={s.kpis.postes_sans_alimentation ?? "—"} couleur={s.kpis.postes_sans_alimentation ? C.rouge : undefined} />
+        <IndicateurDossier titre="Postes exposés N-1" icone="contraintes" valeur={s.kpis.postes_menaces ?? "—"} couleur={s.kpis.postes_menaces ? C.orange : undefined} />
+        <IndicateurDossier titre="Pire déficit" icone="secours" valeur={mw(s.kpis.deficit_max_mw)} />
+      </dl>
+      <div className="dossier-grille">
+        {s.coupes.length > 0 && (
+          <BlocDossier titre="Postes sans alimentation" icone="alimentation">
+            {s.coupes.map((c) => (
+              <div key={c.poste} className="ligne-liste">
+                <button className="lien" onClick={() => onSelection({ type: "poste", nom: c.poste })}>{c.poste}</button><BarreSecours s={c} />
+              </div>
+            ))}
+          </BlocDossier>
+        )}
+
+        <BlocDossier titre={`Ouvrages indisponibles (${s.indisponibles.length})`} icone="equipement">
+          {s.indisponibles.length === 0 && <p className="discret">{s.donnees.couvert ? "Aucun : tout le réseau est en service." : "Aucune indisponibilité explicite. L’état réel du réseau reste inconnu hors couverture."}</p>}
+          {s.indisponibles.map((o) => (
+            <div key={o.id} className="ligne-liste">
+              <div><button className="lien" onClick={() => onSelection(o.type === "ligne" && o.ligne
+                ? { type: "ligne", nom: o.ligne }
+                : { type: "equipement", nom: o.id })}>{o.libelle}</button> <span className={`etiquette-etat ${o.etat}`}>{LIBELLE_ETAT[o.etat]}</span></div>
+              <div className="discret">{o.origine === "simulation" ? "ajouté par vous" : `${o.origine}${o.fin ? ` · jusqu'au ${lisible(o.fin)}` : ""}`}</div>
+              {o.contraintes.length > 0 && (
+                <ul className="contraintes">{o.contraintes.map((t, i) => <li key={i}>{t}</li>)}</ul>
+              )}
             </div>
           ))}
-        </>
-      )}
 
-      <h4>Ouvrages indisponibles ({s.indisponibles.length})</h4>
-      {s.indisponibles.length === 0 && <p className="discret">{s.donnees.couvert ? "Aucun : tout le réseau est en service." : "Aucune indisponibilité explicite. L’état réel du réseau reste inconnu hors couverture."}</p>}
-      {s.indisponibles.map((o) => (
-        <div key={o.id} className="ligne-liste">
-          <div><button className="lien" onClick={() => onSelection(o.type === "ligne" && o.ligne
-            ? { type: "ligne", nom: o.ligne }
-            : { type: "equipement", nom: o.id })}>{o.libelle}</button> <span className={`etiquette-etat ${o.etat}`}>{LIBELLE_ETAT[o.etat]}</span></div>
-          <div className="discret">{o.origine === "simulation" ? "ajouté par vous" : `${o.origine}${o.fin ? ` · jusqu'au ${lisible(o.fin)}` : ""}`}</div>
-          {o.contraintes.length > 0 && (
-            <ul className="contraintes">{o.contraintes.map((t, i) => <li key={i}>{t}</li>)}</ul>
-          )}
-        </div>
-      ))}
-
-      <h4>Effet d’une perte supplémentaire (N-1) {s.donnees.couvert && <>({s.risques.length} ouvrage{s.risques.length > 1 ? "s" : ""} critique{s.risques.length > 1 ? "s" : ""})</>}</h4>
-      {!s.donnees.couvert && <p className="discret">Risque N-1 non évalué : cette date n’est pas couverte par les données.</p>}
-      {s.donnees.couvert && s.risques.length === 0 && <p className="discret">Aucune vulnérabilité supplémentaire créée par les indisponibilités de ce scénario. Les fragilités permanentes restent détaillées dans les fiches des postes.</p>}
-      {s.risques.length > 0 && <p className="discret">Vulnérabilités supplémentaires : consommation exposée (barre) et part non reprise par les secours (rouge), classées par déficit.</p>}
-      {risques.map((r) => {
-        const cible: Selection = r.type === "ligne" ? { type: "ligne", nom: r.court } : { type: "equipement", nom: r.ouvrage };
-        return (
-          <div key={r.ouvrage} className="risque"
-            title={r.postes.map((p) => `${p.poste} : ${p.texte}`).join("\n")}>
-            <button className="lien risque-nom" onClick={() => onSelection(cible)}>{r.court}</button>
-            {r.conso_mw !== null && r.deficit_mw !== null ? <span className="risque-barre">
-              <i style={{ width: `${((r.conso_mw - r.deficit_mw) / max) * 100}%`, background: C.gris }} />
-              <i style={{ width: `${(r.deficit_mw / max) * 100}%`, background: C.rouge }} />
-            </span> : <span className="discret">Données de secours incomplètes</span>}
-            <span className="risque-valeur">
-              {r.nb_postes} poste{r.nb_postes > 1 ? "s" : ""} · {mw(r.conso_mw)}
-              {r.deficit_mw !== null && r.deficit_mw > 0 && <b style={{ color: C.rouge }}> · déficit {mw(r.deficit_mw)}</b>}
-              {" "}<button className="lien" onClick={() => {
-                onScenario({ ...scenario, pertes: [...new Set([...scenario.pertes, r.ouvrage])] });
-              }}>Simuler cette perte supplémentaire</button>
-            </span>
-          </div>
-        );
-      })}
-      {s.risques.length > 7 && <button className="lien" onClick={() => setTout(!tout)}>{tout ? "Voir moins" : `Voir les ${s.risques.length}`}</button>}
-      {s.bilan_postes && <BilanReseau postes={s.bilan_postes} semaine={s.semaine} saison={s.saison} couvert={s.donnees.couvert} onSelection={onSelection} />}
+        </BlocDossier>
+        <BlocDossier titre={`Effet d’une perte supplémentaire (N-1)${s.donnees.couvert ? ` · ${s.risques.length} ouvrage(s) critique(s)` : ""}`} icone="contraintes">
+          {!s.donnees.couvert && <p className="discret">Risque N-1 non évalué : cette date n’est pas couverte par les données.</p>}
+          {s.donnees.couvert && s.risques.length === 0 && <p className="discret">Aucune vulnérabilité supplémentaire créée par les indisponibilités de ce scénario. Les fragilités permanentes restent détaillées dans les fiches des postes.</p>}
+          {s.risques.length > 0 && <p className="discret">Vulnérabilités supplémentaires : consommation exposée (barre) et part non reprise par les secours (rouge), classées par déficit.</p>}
+          {risques.map((r) => {
+            const cible: Selection = r.type === "ligne" ? { type: "ligne", nom: r.court } : { type: "equipement", nom: r.ouvrage };
+            return (
+              <div key={r.ouvrage} className="risque"
+                title={r.postes.map((p) => `${p.poste} : ${p.texte}`).join("\n")}>
+                <button className="lien risque-nom" onClick={() => onSelection(cible)}>{r.court}</button>
+                {r.conso_mw !== null && r.deficit_mw !== null ? <span className="risque-barre">
+                  <i style={{ width: `${((r.conso_mw - r.deficit_mw) / max) * 100}%`, background: C.gris }} />
+                  <i style={{ width: `${(r.deficit_mw / max) * 100}%`, background: C.rouge }} />
+                </span> : <span className="discret">Données de secours incomplètes</span>}
+                <span className="risque-valeur">
+                  {r.nb_postes} poste{r.nb_postes > 1 ? "s" : ""} · {mw(r.conso_mw)}
+                  {r.deficit_mw !== null && r.deficit_mw > 0 && <b style={{ color: C.rouge }}> · déficit {mw(r.deficit_mw)}</b>}
+                  {" "}<button className="lien" onClick={() => {
+                    onScenario({ ...scenario, pertes: [...new Set([...scenario.pertes, r.ouvrage])] });
+                  }}>Simuler cette perte supplémentaire</button>
+                </span>
+              </div>
+            );
+          })}
+          {s.risques.length > 7 && <button className="lien" onClick={() => setTout(!tout)}>{tout ? "Voir moins" : `Voir les ${s.risques.length}`}</button>}
+        </BlocDossier>
+        {s.bilan_postes && <BlocDossier titre="Consommation et secours" icone="consommation" className="dossier-bloc-large">
+          <BilanReseau postes={s.bilan_postes} semaine={s.semaine} saison={s.saison} couvert={s.donnees.couvert} onSelection={onSelection} />
+        </BlocDossier>}
+      </div>
     </div>
   );
 }
@@ -150,82 +159,75 @@ function FichePoste({ nom, colonne }: { nom: string; colonne: Colonne }) {
   return (
     <div className="fiche fiche-poste" aria-busy={chargement}>
       <DateFiche instant={instantAffiche} chargement={chargement} />
-      <section className="dossier-section">
-        <h3>Situation du poste</h3>
-        <div className="minis">
-          <Mini titre="Alimentation" valeur={d.alimente === null ? "Inconnue" : d.alimente ? "Alimenté" : "Coupé"} couleur={d.alimente === false ? C.rouge : undefined} />
-          <Mini titre="Chemins d'alimentation" valeur={d.chemins.nombre === null ? "—" : String(d.chemins.nombre)} couleur={d.chemins.nombre !== null && d.chemins.nombre <= 1 && d.alimente ? C.orange : undefined} />
-          <Mini titre={`Consommation · semaine ${d.semaine}`} valeur={mw(r.conso_mw)} />
-          <Mini titre={`Secours · ${d.saison === "hiver" ? "hiver" : "été"}`} valeur={mw(r.reprise_mw)} />
+      <dl className="dossier-kpis dossier-kpis-principaux">
+        <IndicateurDossier icone="alimentation" titre="Alimentation" valeur={d.alimente === null ? "Inconnue" : d.alimente ? "Alimenté" : "Coupé"} couleur={d.alimente === false ? C.rouge : undefined} />
+        <IndicateurDossier icone="reseau" titre="Chemins d'alimentation" valeur={d.chemins.nombre === null ? "—" : String(d.chemins.nombre)} couleur={d.chemins.nombre !== null && d.chemins.nombre <= 1 && d.alimente ? C.orange : undefined} />
+        <IndicateurDossier icone="consommation" titre={`Consommation · semaine ${d.semaine}`} valeur={mw(r.conso_mw)} />
+        <IndicateurDossier icone="secours" titre={`Secours · ${d.saison === "hiver" ? "hiver" : "été"}`} valeur={mw(r.reprise_mw)} />
+      </dl>
+      {d.avertissements?.length > 0 && <div className="avertissements"><ul>{d.avertissements.map((avertissement, i) => <li key={i}>{avertissement}</li>)}</ul></div>}
+      <div className="dossier-grille">
+        <BlocDossier titre="Identification du poste" icone="poste" className="dossier-bloc-large">
+          <dl className="dossier-kpis">
+            {secteur && <IndicateurDossier titre="Ville repère" icone="localisation" valeur={secteur} compact />}
+            {d.code && <IndicateurDossier titre="Référence" icone="reference" valeur={<code>{d.code}</code>} compact />}
+            <IndicateurDossier titre="Tension nominale" icone="tension" valeur={d.tension_kv == null ? "—" : `${d.tension_kv} kV`} />
+            {d.lat != null && d.lon != null && <IndicateurDossier titre="Coordonnées WGS84" icone="localisation" compact
+              valeur={`${d.lat.toLocaleString("fr-FR", { maximumFractionDigits: 5 })} / ${d.lon.toLocaleString("fr-FR", { maximumFractionDigits: 5 })}`} />}
+          </dl>
+        </BlocDossier>
+        <BlocDossier titre="Schéma du poste" icone="schema">
+          <p className="discret">Sélectionnez un jeu de barres ou un disjoncteur. Un carré plein indique un disjoncteur fermé, un carré vide un disjoncteur ouvert.</p>
+          <SchemaPoste schema={d.schema} choisi={choisi} onOuvrage={setChoisi} />
+          {choisi && (
+            <div className="choisi">
+              <b>{libelleChoisi}</b> <code>{choisi}</code>
+              <Actions id={choisi} colonne={colonne} chargement={chargement} />
+            </div>
+          )}
+          <p className="hypothese">{d.hypothese}</p>
+        </BlocDossier>
+        <div className="dossier-pile">
+          <BlocDossier titre="Secours si le poste est coupé (F4)" icone="secours">
+            <BarreSecours s={r} />
+          </BlocDossier>
+          <BlocDossier titre="Consommation annuelle et limites de secours" icone="consommation">
+            <p className="discret">Pointe de consommation par semaine, en MW.</p>
+            <Courbe points={d.consommation_annuelle.map((c) => ({ x: c.semaine, y: c.mw, etiquette: `Semaine ${c.semaine}` }))}
+              seuils={[
+                ...(d.limites_reprise?.hiver != null ? [{ y: d.limites_reprise.hiver, libelle: `secours hiver ${d.limites_reprise.hiver} MW` }] : []),
+                ...(d.limites_reprise?.ete != null ? [{ y: d.limites_reprise.ete, libelle: `secours été ${d.limites_reprise.ete} MW` }] : []),
+              ]}
+              repere={d.semaine} />
+          </BlocDossier>
         </div>
-        {d.avertissements?.length > 0 && <div className="avertissements"><ul>{d.avertissements.map((avertissement, i) => <li key={i}>{avertissement}</li>)}</ul></div>}
-      </section>
-
-      <section className="dossier-section">
-        <h3>Identification du poste</h3>
-        <dl className="dossier-attributs">
-          {secteur && <div><dt>Ville repère</dt><dd>{secteur}</dd></div>}
-          {d.code && <div><dt>Référence</dt><dd><code>{d.code}</code></dd></div>}
-          <div><dt>Tension nominale</dt><dd>{d.tension_kv == null ? "—" : `${d.tension_kv} kV`}</dd></div>
-          {d.lat != null && d.lon != null && <div><dt>Coordonnées WGS84</dt><dd>{d.lat.toLocaleString("fr-FR", { maximumFractionDigits: 5 })} / {d.lon.toLocaleString("fr-FR", { maximumFractionDigits: 5 })}</dd></div>}
-        </dl>
-      </section>
-
-      <section className="dossier-section">
-        <h3>Secours si le poste est coupé (F4)</h3>
-        <BarreSecours s={r} />
-      </section>
-
-      <section className="dossier-section">
-        <h3>Schéma du poste</h3>
-        <p className="discret">Sélectionnez un jeu de barres ou un disjoncteur. Un carré plein indique un disjoncteur fermé, un carré vide un disjoncteur ouvert.</p>
-        <SchemaPoste schema={d.schema} choisi={choisi} onOuvrage={setChoisi} />
-        {choisi && (
-          <div className="choisi">
-            <b>{libelleChoisi}</b> <code>{choisi}</code>
-            <Actions id={choisi} colonne={colonne} chargement={chargement} />
-          </div>
-        )}
-        <p className="hypothese">{d.hypothese}</p>
-      </section>
-
-      <section className="dossier-section" aria-label="Annotations du poste">
-        <Annotations ouvrage={`P:${d.nom}`} annotations={d.annotations ?? []} instant={instantAffiche} />
-      </section>
-
-      <h4>Chemins d'alimentation indépendants ({d.chemins.nombre ?? "—"})</h4>
-      {d.chemins.nombre === null && <p className="discret">Non évalués : date hors couverture des données.</p>}
-      {d.chemins.nombre === 0 && <p style={{ color: C.rouge }}>Aucun chemin : le poste n'est relié à aucune source.</p>}
-      {d.chemins.nombre === 1 && <p style={{ color: C.orange }}>Un seul chemin : la perte d'un de ses ouvrages coupe le poste.</p>}
-      <ol className="chemins">
-        {d.chemins.chemins.map((ch, i) => (
-          <li key={i}>{ch.map((e, j) => <span key={j} className={e.poste ? "etape-poste" : "etape-ligne"}>{e.poste ?? e.ligne}</span>)}</li>
-        ))}
-      </ol>
-
-      <h4>Ouvrages dont la perte couperait ce poste</h4>
-      {d.alimente === null ? <p className="discret">Menaces non évaluées : date hors couverture des données.</p>
-        : !d.alimente ? <p style={{ color: C.rouge }}>Le poste est déjà coupé : voir les ouvrages indisponibles qui l'isolent.</p>
-        : d.menaces.length === 0 ? <p className="discret">Aucun : le poste résiste à la perte de n'importe quel ouvrage.</p> : (
-        <ul className="menaces">
-          {d.menaces.map((m) => (
-            <li key={m.ouvrage}>{m.nouveau ? <b style={{ color: C.orange }}>{m.court}</b> : m.court}
-              <span className="discret">{m.nouveau ? " — créé par les indisponibilités actuelles" : " — fragilité permanente du réseau (antenne)"}</span></li>
-          ))}
-        </ul>
-      )}
-      {nouvelles.length === 0 && d.menaces.length > 0 && <p className="discret">Aucun risque nouveau à cette date.</p>}
-
-      <section className="dossier-section">
-        <h3>Consommation annuelle et limites de secours</h3>
-        <p className="discret">Pointe de consommation par semaine, en MW.</p>
-        <Courbe points={d.consommation_annuelle.map((c) => ({ x: c.semaine, y: c.mw, etiquette: `Semaine ${c.semaine}` }))}
-          seuils={[
-            ...(d.limites_reprise?.hiver != null ? [{ y: d.limites_reprise.hiver, libelle: `secours hiver ${d.limites_reprise.hiver} MW` }] : []),
-            ...(d.limites_reprise?.ete != null ? [{ y: d.limites_reprise.ete, libelle: `secours été ${d.limites_reprise.ete} MW` }] : []),
-          ]}
-          repere={d.semaine} />
-      </section>
+        <BlocDossier titre={`Chemins d'alimentation indépendants (${d.chemins.nombre ?? "—"})`} icone="reseau">
+          {d.chemins.nombre === null && <p className="discret">Non évalués : date hors couverture des données.</p>}
+          {d.chemins.nombre === 0 && <p style={{ color: C.rouge }}>Aucun chemin : le poste n'est relié à aucune source.</p>}
+          {d.chemins.nombre === 1 && <p style={{ color: C.orange }}>Un seul chemin : la perte d'un de ses ouvrages coupe le poste.</p>}
+          <ol className="chemins">
+            {d.chemins.chemins.map((ch, i) => (
+              <li key={i}>{ch.map((e, j) => <span key={j} className={e.poste ? "etape-poste" : "etape-ligne"}>{e.poste ?? e.ligne}</span>)}</li>
+            ))}
+          </ol>
+        </BlocDossier>
+        <BlocDossier titre="Ouvrages dont la perte couperait ce poste" icone="contraintes">
+          {d.alimente === null ? <p className="discret">Menaces non évaluées : date hors couverture des données.</p>
+            : !d.alimente ? <p style={{ color: C.rouge }}>Le poste est déjà coupé : voir les ouvrages indisponibles qui l'isolent.</p>
+            : d.menaces.length === 0 ? <p className="discret">Aucun : le poste résiste à la perte de n'importe quel ouvrage.</p> : (
+              <ul className="menaces">
+                {d.menaces.map((m) => (
+                  <li key={m.ouvrage}>{m.nouveau ? <b style={{ color: C.orange }}>{m.court}</b> : m.court}
+                    <span className="discret">{m.nouveau ? " — créé par les indisponibilités actuelles" : " — fragilité permanente du réseau (antenne)"}</span></li>
+                ))}
+              </ul>
+          )}
+          {nouvelles.length === 0 && d.menaces.length > 0 && <p className="discret">Aucun risque nouveau à cette date.</p>}
+        </BlocDossier>
+        <BlocDossier titre="Annotations du poste" icone="annotations" className="dossier-bloc-large">
+          <Annotations ouvrage={`P:${d.nom}`} annotations={d.annotations ?? []} instant={instantAffiche} />
+        </BlocDossier>
+      </div>
     </div>
   );
 }
@@ -243,69 +245,87 @@ function FicheLigne({ nom, colonne, onSelection, onCadrerLigne, historiqueInitia
   const deficit = d.si_perte.postes.reduce((t, p) => t + (p.deficit_mw ?? 0), 0);
 
   return (
-    <div className="fiche" aria-busy={chargement}>
+    <div className="fiche fiche-ligne" aria-busy={chargement}>
       <DateFiche instant={instantAffiche} chargement={chargement} />
       <div className="options fiche-navigation" role="group" aria-label="Sections de la fiche ligne">
         <button aria-pressed={section === "situation"} aria-controls={identifiant} onClick={() => setSection("situation")}>Situation de la ligne</button>
         <button aria-pressed={section === "historique"} aria-controls={identifiant} onClick={() => setSection("historique")}>Historique et disponibilité</button>
         <button aria-pressed={section === "chantier"} aria-controls={identifiant} onClick={() => setSection("chantier")}>Préparer un chantier</button>
       </div>
-      <p className="discret">Tension nominale {d.tension_kv === undefined ? "—" : `${d.tension_kv} kV`}{d.code && <> · Référence <code>{d.code}</code></>}</p>
-      {onCadrerLigne && <button className="lien" onClick={() => onCadrerLigne(nom)}>Cadrer la ligne sur la carte</button>}
+      <div className="dossier-reperes">
+        <dl>
+          <div><dt><Icone nom="tension" />Tension nominale</dt><dd>{d.tension_kv == null ? "—" : `${d.tension_kv} kV`}</dd></div>
+          {d.code && <div><dt><Icone nom="reference" />Référence</dt><dd><code>{d.code}</code></dd></div>}
+        </dl>
+        {onCadrerLigne && <button className="lien" onClick={() => onCadrerLigne(nom)}>Cadrer la ligne sur la carte</button>}
+      </div>
       <div id={identifiant}>
-      {section === "situation" ? <>
-      {d.avertissements?.length > 0 && <div className="avertissements"><ul>{d.avertissements.map((avertissement, i) => <li key={i}>{avertissement}</li>)}</ul></div>}
-      <div className="minis">
-        <Mini titre="État" valeur={LIBELLE_ETAT[d.etat]} couleur={d.etat === "en_service" || d.etat === "inconnu" ? undefined : d.etat === "perte" || d.etat === "panne" ? C.rouge : d.etat === "degrade" ? C.sarcelle : d.etat === "hors_service" ? C.texte : C.bleu} />
-        <Mini titre="Transit" valeur={d.transit_mw === null ? "—" : mw(d.transit_mw)} />
-        <Mini titre="Longueur (vol d'oiseau)" valeur={`${d.longueur_km} km`} />
-        <Mini titre={d.etat === "en_service" || d.etat === "degrade" || !d.couvert ? "Si elle tombait" : "Coupés par son absence"} valeur={!d.couvert ? "Non évalué" : d.si_perte.postes.length ? `${d.si_perte.postes.length} poste(s) coupé(s)` : "aucun poste coupé"}
-          couleur={d.si_perte.postes.length ? (deficit ? C.rouge : C.orange) : undefined} />
-      </div>
-      <p className="discret">
-        Entre <button className="lien" onClick={() => onSelection({ type: "poste", nom: d.depart })}>{noms.poste(d.depart)}</button> et{" "}
-        <button className="lien" onClick={() => onSelection({ type: "poste", nom: d.arrivee })}>{noms.poste(d.arrivee)}</button>
-        {d.ouverte_par && <> · ouverte car <code>{d.ouverte_par}</code> est hors service</>}
-      </p>
-      <Actions id={d.ouvrage} colonne={colonne} chargement={chargement} />
+        {section === "situation" ? <>
+          {d.avertissements?.length > 0 && <div className="avertissements"><ul>{d.avertissements.map((avertissement, i) => <li key={i}>{avertissement}</li>)}</ul></div>}
+          <dl className="dossier-kpis dossier-kpis-principaux">
+            <IndicateurDossier icone="etat" titre="État" valeur={LIBELLE_ETAT[d.etat]} couleur={d.etat === "en_service" || d.etat === "inconnu" ? undefined : d.etat === "perte" || d.etat === "panne" ? C.rouge : d.etat === "degrade" ? C.sarcelle : d.etat === "hors_service" ? C.texte : C.bleu} />
+            <IndicateurDossier icone="transit" titre="Transit" valeur={d.transit_mw === null ? "—" : mw(d.transit_mw)} />
+            <IndicateurDossier icone="distance" titre="Longueur (vol d'oiseau)" valeur={`${d.longueur_km} km`} />
+            <IndicateurDossier icone="poste" titre={d.etat === "en_service" || d.etat === "degrade" || !d.couvert ? "Postes coupés si perte" : "Postes coupés par son absence"} valeur={!d.couvert ? "Non évalué" : d.si_perte.postes.length}
+              couleur={d.si_perte.postes.length ? (deficit ? C.rouge : C.orange) : undefined} />
+          </dl>
+          <div className="dossier-grille">
+            <BlocDossier titre="Identification de la ligne" icone="reseau" className="dossier-bloc-large">
+              <dl className="dossier-kpis">
+                <IndicateurDossier titre="Poste de départ" icone="poste" compact valeur={
+                  <button className="lien" onClick={() => onSelection({ type: "poste", nom: d.depart })}>{noms.poste(d.depart)}</button>
+                } />
+                <IndicateurDossier titre="Poste d’arrivée" icone="poste" compact valeur={
+                  <button className="lien" onClick={() => onSelection({ type: "poste", nom: d.arrivee })}>{noms.poste(d.arrivee)}</button>
+                } />
+              </dl>
+              {d.ouverte_par && <p className="discret">Ouverte car <code>{d.ouverte_par}</code> est hors service.</p>}
+              <Actions id={d.ouvrage} colonne={colonne} chargement={chargement} />
+            </BlocDossier>
+            <BlocDossier titre="Schémas des postes aux extrémités" icone="schema" className="dossier-bloc-large">
+              <div className="colonnes deux">
+                {[d.depart, d.arrivee].map(poste => <SchemaExtremite key={poste} nom={poste} colonne={colonne} onSelection={onSelection} />)}
+              </div>
 
-      <h4>Schémas des postes aux extrémités</h4>
-      <div className="colonnes deux">
-        {[d.depart, d.arrivee].map(poste => <SchemaExtremite key={poste} nom={poste} colonne={colonne} onSelection={onSelection} />)}
-      </div>
+            </BlocDossier>
+            <BlocDossier titre="Annotations de la ligne" icone="annotations">
+              <Annotations ouvrage={d.ouvrage} annotations={d.annotations ?? []} instant={instantAffiche} />
+            </BlocDossier>
+            <BlocDossier titre="Contraintes pendant la consignation" icone="contraintes">
+              {d.contraintes.length === 0 ? <p className="discret">Aucune contrainte renseignée.</p> : (
+                <ul className={`contraintes ${!["en_service", "degrade", "inconnu"].includes(d.etat) ? "actives" : ""}`}>{d.contraintes.map((t, i) => <li key={i}>{t}</li>)}</ul>
+              )}
 
-      <Annotations ouvrage={d.ouvrage} annotations={d.annotations ?? []} instant={instantAffiche} />
+            </BlocDossier>
+            <BlocDossier titre={d.etat === "en_service" || d.etat === "degrade" || !d.couvert ? "Conséquence si elle tombait (N-1)" : "Postes privés d'alimentation par son absence"} icone="alimentation">
+              {!d.couvert ? <p className="discret">Conséquences non évaluées : date hors couverture des données.</p> : d.si_perte.postes.length === 0 ? <p className="discret">Aucun poste coupé : d'autres chemins existent.</p> : (
+                d.si_perte.postes.map((p) => (
+                  <div key={p.poste} className="ligne-liste">
+                    <button className="lien" onClick={() => onSelection({ type: "poste", nom: p.poste })}>{p.poste}</button><BarreSecours s={p} />
+                  </div>
+                ))
+              )}
 
-      <h4>Contraintes à respecter pendant sa consignation</h4>
-      {d.contraintes.length === 0 ? <p className="discret">Aucune contrainte renseignée.</p> : (
-        <ul className={`contraintes ${!["en_service", "degrade", "inconnu"].includes(d.etat) ? "actives" : ""}`}>{d.contraintes.map((t, i) => <li key={i}>{t}</li>)}</ul>
-      )}
+            </BlocDossier>
+            <BlocDossier titre={`Consignations de la ligne (${c.nombre_total} au total)`} icone="historique">
+              <table>
+                <tbody>
+                  {([["Précédente", c.precedente], ["En cours", c.en_cours], ["Suivante", c.suivante]] as const).map(([t, p]) => (
+                    <tr key={t}><td>{t}</td><td>{p ? `${lisible(p.debut)} → ${lisible(p.fin)}` : "—"}</td><td className="discret">{p?.source ?? ""}</td></tr>
+                  ))}
+                </tbody>
+              </table>
 
-      <h4>{d.etat === "en_service" || d.etat === "degrade" || !d.couvert ? "Conséquence si elle tombait (N-1)" : "Postes privés d'alimentation par son absence"}</h4>
-      {!d.couvert ? <p className="discret">Conséquences non évaluées : date hors couverture des données.</p> : d.si_perte.postes.length === 0 ? <p className="discret">Aucun poste coupé : d'autres chemins existent.</p> : (
-        d.si_perte.postes.map((p) => (
-          <div key={p.poste} className="ligne-liste">
-            <button className="lien" onClick={() => onSelection({ type: "poste", nom: p.poste })}>{p.poste}</button><BarreSecours s={p} />
+            </BlocDossier>
+            <BlocDossier titre="Transit autour de l'instant (± 3 jours)" icone="transit" className="dossier-bloc-large">
+              <Courbe points={d.courbe_transit.map((p) => ({ x: new Date(p.instant).getTime(), y: p.mw, etiquette: lisible(p.instant) }))}
+                repere={instant} />
+              {d.courbe_transit.length === 0 && <p className="discret">Aucune mesure de transit disponible sur cette période.</p>}
+            </BlocDossier>
           </div>
-        ))
-      )}
-
-      <h4>Consignations de la ligne ({c.nombre_total} au total)</h4>
-      <table>
-        <tbody>
-          {([["Précédente", c.precedente], ["En cours", c.en_cours], ["Suivante", c.suivante]] as const).map(([t, p]) => (
-            <tr key={t}><td>{t}</td><td>{p ? `${lisible(p.debut)} → ${lisible(p.fin)}` : "—"}</td><td className="discret">{p?.source ?? ""}</td></tr>
-          ))}
-        </tbody>
-      </table>
-
-      <h4>Transit autour de l'instant (± 3 jours)</h4>
-      <Courbe points={d.courbe_transit.map((p) => ({ x: new Date(p.instant).getTime(), y: p.mw, etiquette: lisible(p.instant) }))}
-        repere={instant} />
-      {d.courbe_transit.length === 0 && <p className="discret">Aucune mesure de transit disponible sur cette période.</p>}
-      </> : <Suspense fallback={<p role="status">Chargement des outils de la ligne…</p>}>
-        <HistoriqueLigne ligneId={d.id} instant={instantAffiche} section={section} />
-      </Suspense>}
+        </> : <Suspense fallback={<p role="status">Chargement des outils de la ligne…</p>}>
+          <HistoriqueLigne ligneId={d.id} instant={instantAffiche} section={section} />
+        </Suspense>}
       </div>
     </div>
   );
@@ -342,20 +362,17 @@ function FicheEquipement({ id, colonne, onSelection }: { id: string; colonne: Co
   const nomPoste = equipement.poste;
   return (
     <div className="fiche fiche-equipement">
-      <dl className="dossier-attributs fiche-equipement-infos">
-        <div><dt>État</dt><dd><span className="fiche-equipement-etat" data-etat={equipement.etat}>{LIBELLE_ETAT[equipement.etat]}</span></dd></div>
-        <div><dt>Type d’équipement</dt><dd>{TYPES_EQUIPEMENT[equipement.type] ?? equipement.type.replaceAll("_", " ")}</dd></div>
-        <div><dt>Poste de rattachement</dt><dd>
-          {nomPoste ? <button className="lien" type="button" onClick={() => onSelection({ type: "poste", nom: nomPoste })}>
-            {noms.poste(nomPoste)}
-          </button> : "Non renseigné"}
-        </dd></div>
-        <div><dt>Référence</dt><dd><code>{equipement.id}</code></dd></div>
+      <dl className="dossier-kpis dossier-kpis-principaux">
+        <IndicateurDossier titre="État" icone="etat" valeur={<span className="fiche-equipement-etat" data-etat={equipement.etat}>{LIBELLE_ETAT[equipement.etat]}</span>} />
+        <IndicateurDossier titre="Type d’équipement" icone="equipement" valeur={TYPES_EQUIPEMENT[equipement.type] ?? equipement.type.replaceAll("_", " ")} compact />
+        <IndicateurDossier titre="Poste de rattachement" icone="poste" compact valeur={nomPoste
+          ? <button className="lien" type="button" onClick={() => onSelection({ type: "poste", nom: nomPoste })}>{noms.poste(nomPoste)}</button>
+          : "Non renseigné"} />
+        <IndicateurDossier titre="Référence" icone="reference" valeur={<code>{equipement.id}</code>} compact />
       </dl>
-      <section className="fiche-equipement-actions">
-        <h3>Simulation</h3>
+      <BlocDossier titre="Simulation" icone="equipement">
         <Actions id={id} colonne={colonne} />
-      </section>
+      </BlocDossier>
     </div>
   );
 }

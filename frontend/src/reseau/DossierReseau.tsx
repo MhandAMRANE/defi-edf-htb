@@ -1,6 +1,7 @@
 import { Activity, useId, type KeyboardEvent } from "react";
 import Details, { type Colonne } from "../composants/Details";
 import SimulationOuvrages from "../composants/SimulationOuvrages";
+import { BlocDossier } from "../composants/IndicateurDossier";
 import { lisible, type Selection } from "../api";
 
 export type OngletDossier = "synthese" | "ouvrage" | "simulation";
@@ -64,7 +65,9 @@ export default function DossierReseau(p: Props) {
         <div className={p.colonnes.length > 1 ? "network-simulations deux" : "network-simulations"}>
           {p.colonnes.map(colonne => <section key={colonne.nom ?? "a"} aria-label={`Simulation ${colonne.nom ?? "du réseau"}`}>
             <h2>{colonne.nom ? `Scénario ${colonne.nom} · ` : "Simulation · "}{lisible(colonne.scenario.instant)}</h2>
-            <SimulationOuvrages scenario={colonne.scenario} onScenario={colonne.onScenario} />
+            <BlocDossier titre="Indisponibilités simulées" icone="equipement">
+              <SimulationOuvrages scenario={colonne.scenario} onScenario={colonne.onScenario} />
+            </BlocDossier>
           </section>)}
         </div>
       </Activity>

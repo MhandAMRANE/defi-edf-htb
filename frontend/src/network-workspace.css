@@ -192,65 +192,42 @@
 .network-analysis-tabs button:disabled { opacity: .6; }
 .network-analysis [role="tabpanel"] { min-width: 0; }
 .network-analysis [role="tabpanel"][hidden] { display: none; }
-.network-analysis .details { border: 0; border-radius: 0; padding: 26px clamp(16px, 3vw, 44px) 36px; margin: 0; }
-.network-analysis .details .colonne { min-width: 0; container-type: inline-size; }
-.network-analysis .details-titre { flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; margin-bottom: 22px; }
-.network-analysis .details-titre h2 { font-size: clamp(20px, 2vw, 26px); line-height: 1.25; color: #17283d; max-width: 48ch; font-weight: 600; overflow-wrap: anywhere; }
-.network-analysis .details h3, .network-analysis .details h4 { display: block; color: #233143; font-weight: 600; text-transform: none; letter-spacing: normal; font-size: 17px; line-height: 1.4; margin: 24px 0 10px; }
-.network-analysis .details .discret, .network-analysis .hypothese { color: #516171; font-size: 14px; line-height: 1.55; }
+.network-analysis .details { background: #f5f7fa; border: 0; border-radius: 0; padding: 18px clamp(16px, 2.5vw, 32px) 24px; margin: 0; }
+.network-analysis .details > .colonnes.deux > .colonne + .colonne { border-left: 0; padding-left: 0; }
+.network-analysis .details-titre { flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; margin-bottom: 14px; }
+.network-analysis .details-titre h2 { font-size: clamp(20px, 2vw, 24px); line-height: 1.25; color: #17283d; max-width: 48ch; font-weight: 600; overflow-wrap: anywhere; }
+.network-analysis .details .discret, .network-analysis .hypothese { color: #516171; font-size: 13px; line-height: 1.5; }
 .network-analysis .fiche p, .network-analysis .synthese > p { max-width: 78ch; }
+.network-analysis .fiche > .discret:first-child { margin: 0 0 10px; }
 .network-analysis .details code { overflow-wrap: anywhere; }
-.network-analysis .details .minis { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px 20px; }
-.network-analysis .mini { gap: 3px; border-left-width: 2px; padding-left: 12px; }
-.network-analysis .mini span { color: #516171; font-size: 13px; }
-.network-analysis .mini strong { color: #17283d; font-size: 19px; line-height: 1.35; font-variant-numeric: tabular-nums; }
-.network-analysis .dossier-section { padding-block: 20px; border-top: 1px solid var(--network-border); }
-.network-analysis .dossier-section > :first-child, .network-analysis .dossier-section .annotations > h4 { margin-top: 0; }
-.network-analysis .dossier-section > :last-child { margin-bottom: 0; }
-.dossier-attributs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 18px 24px; margin: 0; }
-.dossier-attributs dt { font-size: 13px; color: #516171; margin: 0 0 4px; }
-.dossier-attributs dd { margin: 0; font-size: 15px; line-height: 1.5; font-weight: 550; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.dossier-attributs dd .lien { padding: 0; min-height: 0; font: inherit; text-align: left; }
-.dossier-attributs dd code { background: #f1f3f6; font-size: 13px; padding: 2px 5px; }
-.fiche-equipement { display: grid; gap: 18px; align-items: start; border-top: 1px solid var(--network-border); padding-top: 20px; }
-.fiche-equipement-infos { grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 18px 30px; }
-.fiche-equipement-infos dd { font-size: 17px; }
 .fiche-equipement-etat { display: inline-flex; align-items: center; gap: 7px; }
-.fiche-equipement-etat::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #778697; }
+.fiche-equipement-etat::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #778697; }
 .fiche-equipement-etat[data-etat="en_service"]::before { background: #277059; }
 .fiche-equipement-etat:is([data-etat="perte"], [data-etat="panne"])::before { background: #b43835; }
-.fiche-equipement-actions { padding: 16px 20px; background: #f3f6fa; border-inline-start: 2px solid #c8d6e7; }
-.network-analysis .fiche-equipement-actions h3 { margin: 0 0 12px; font-size: 16px; }
-.network-analysis .fiche-equipement-actions .actions-ouvrage { margin: 0; gap: 8px; }
-.network-analysis .fiche-equipement-actions button { min-height: 36px; }
-@container (min-width: 760px) {
-  .fiche-equipement { grid-template-columns: minmax(0, 3fr) minmax(260px, 1fr); column-gap: 32px; }
-  .fiche-equipement-infos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 .network-analysis table { font-size: 14px; font-variant-numeric: tabular-nums; }
 .network-analysis th, .network-analysis td { padding: 9px 10px; line-height: 1.45; }
 .network-analysis th { color: #425266; font-weight: 600; background: #f5f7f9; }
 .network-analysis .barre-texte { flex-wrap: wrap; }
-.network-analysis svg.schema { width: auto; max-width: 100%; max-height: 380px; height: auto; display: block; margin-block: 18px; }
 .network-analysis .actions-ouvrage { flex-wrap: wrap; }
 .network-analysis .historique-ligne { overflow-x: auto; }
 .network-analysis .colonnes.deux { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
 .network-analysis .formulaire-note .deux { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
-.network-simulations { display: grid; gap: 30px; padding: 28px 30px 34px; }
+.network-simulations { display: grid; align-items: start; gap: 14px; padding: 18px clamp(16px, 2.5vw, 32px) 24px; background: #f5f7fa; }
 .network-simulations.deux { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
-.network-simulations h2 { font-size: 17px; margin-bottom: 22px; }
+.network-simulations h2 { font-size: 16px; margin: 0 0 12px; }
 .network-simulations .ajout { flex-wrap: wrap; }
 .network-simulations .ajout input { min-width: min(320px, 100%); }
 @media (max-width: 1000px) {
   .network-analysis .colonnes.deux, .network-simulations.deux { grid-template-columns: minmax(0,1fr); }
+  .network-analysis .details > .colonnes.deux > .colonne + .colonne { padding: 14px 0 0; border: 0; border-top: 1px solid var(--network-border); }
 }
 @media (max-width: 850px) {
   .network-analysis-tabs { padding-inline: 12px; }
   .network-analysis-tabs button { padding: 14px 12px; }
-  .network-analysis .details, .network-simulations { padding: 22px 16px 28px; }
+  .network-analysis .details, .network-simulations { padding: 16px 14px 22px; }
 }
 
-.network-analysis .fiche-navigation { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 22px; }
+.network-analysis .fiche-navigation { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .network-analysis .fiche-navigation button[aria-pressed="true"] { background: #001a70; border-color: #001a70; color: #fff; }
 
 /* Les deux scénarios gardent une fenêtre géographique de même hauteur.

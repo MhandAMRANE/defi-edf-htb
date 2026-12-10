@@ -20,7 +20,7 @@ const EVALUATIONS: Record<Secours["statut"], string> = {
 
 export default function BilanReseau({ postes, semaine, saison, couvert, onSelection }: Props) {
   return <section className="bilan-reseau" aria-label="Bilan consommation et secours">
-    <h3>Consommation et secours · semaine {semaine} · {saison === "ete" ? "été" : "hiver"}</h3>
+    <p className="dossier-periode">Semaine {semaine} · {saison === "ete" ? "été" : "hiver"}</p>
     {!couvert ? <p className="discret">Bilan non évalué hors couverture des disponibilités.</p> : postes.length === 0 ? (
       <p className="discret">Aucun poste isolé ou exposé à une perte supplémentaire.</p>
     ) : <>

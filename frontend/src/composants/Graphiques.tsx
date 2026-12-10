@@ -78,7 +78,7 @@ export function Courbe({ points, seuils = [], repere, unite = "MW", hauteur = 12
         {seuils.map((s) => (
           <g key={s.libelle}>
             <line x1={g} x2={L - 8} y1={Y(s.y)} y2={Y(s.y)} stroke={C.encre} strokeDasharray="4 3" strokeWidth={1} />
-            <text x={L - 10} y={Y(s.y) - 3} textAnchor="end" className="axe">{s.libelle}</text>
+            <title>{s.libelle}</title>
           </g>
         ))}
         {repere !== undefined && repere >= x0 && repere <= x1 && (
@@ -92,6 +92,7 @@ export function Courbe({ points, seuils = [], repere, unite = "MW", hauteur = 12
           </g>
         )}
       </svg>
+      {seuils.length > 0 && <ul className="courbe-seuils" aria-label="Seuils de la courbe">{seuils.map(s => <li key={s.libelle}><i aria-hidden="true" />{s.libelle}</li>)}</ul>}
       <div className="courbe-info">{survol ? `${survol.etiquette} : ${mw(survol.y)}` : " "}</div>
     </div>
   );

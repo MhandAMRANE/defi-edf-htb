@@ -1,0 +1,165 @@
+/* Chaque scénario dispose de sa propre largeur, y compris en comparaison A/B. */
+.network-analysis .details > .colonnes > .colonne {
+  min-width: 0;
+  container: dossier-colonne / inline-size;
+}
+.network-analysis .details > .colonnes > .colonne > h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  color: #233446;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.dossier-kpis, .dossier-grille {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  margin: 0;
+}
+.dossier-kpis {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+}
+.dossier-kpi, .dossier-bloc {
+  min-width: 0;
+  border: 1px solid var(--edf-bordure, #d5ddeb);
+  border-radius: 6px;
+  background: #fff;
+}
+.dossier-kpi {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  padding: 11px 13px 12px;
+}
+.dossier-kpi > dt {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #46596c;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.dossier-kpi-icone {
+  display: inline-grid;
+  flex: none;
+  width: 25px;
+  height: 25px;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--edf-marine);
+  background: #edf2fb;
+}
+.dossier-kpi-icone > svg { width: 16px; height: 16px; }
+.dossier-kpi > dd {
+  min-width: 0;
+  margin: 0;
+  color: #182b44;
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.dossier-kpi[data-compact="true"] > dd { font-size: 16px; line-height: 1.4; }
+.dossier-kpi dd :is(code, .lien) { color: inherit; font-size: inherit; line-height: inherit; overflow-wrap: anywhere; }
+.dossier-kpi dd .lien { padding: 0; color: var(--edf-marine); font-weight: inherit; text-align: left; }
+.dossier-kpi dd small { display: block; margin-top: 4px; color: #526375; font-size: 12px; line-height: 1.4; font-weight: 400; }
+
+.dossier-grille {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+@container dossier-colonne (min-width: 760px) {
+  .dossier-grille { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.dossier-bloc-large { grid-column: 1 / -1; }
+.dossier-kpis + .dossier-grille, .dossier-kpis + .dossier-bloc { margin-top: 14px; }
+.dossier-periode { color: #526375; font-size: 13px; }
+@container dossier-colonne (min-width: 760px) {
+  .dossier-kpis-principaux { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container dossier-colonne (min-width: 340px) and (max-width: 759px) {
+  .dossier-kpis-principaux { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.dossier-bloc-entete {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid #e1e7ee;
+}
+.dossier-bloc-entete > svg { width: 17px; height: 17px; flex: none; color: var(--edf-marine); }
+.network-analysis .dossier-bloc-entete > h3 {
+  margin: 0;
+  color: #1b3150;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.dossier-bloc-contenu {
+  min-width: 0;
+  padding: 12px 14px;
+  color: #293d50;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.dossier-bloc-serre > .dossier-bloc-contenu { padding-block: 9px; }
+.dossier-bloc-contenu > :first-child { margin-block-start: 0; }
+.dossier-bloc-contenu > :last-child { margin-block-end: 0; }
+.dossier-bloc-contenu h4 {
+  margin: 12px 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #273f56;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.dossier-bloc .dossier-kpi { background: #f7f9fc; border-color: #e0e6ee; }
+.dossier-bloc .dossier-kpi dd small { max-width: 48ch; }
+.dossier-bloc .risque {
+  grid-template-columns: minmax(0, 1fr) minmax(36px, .7fr) minmax(0, 1.25fr);
+  gap: 8px;
+}
+.dossier-bloc .risque-nom { white-space: normal; text-align: left; }
+.dossier-bloc .table-scroll { min-width: 0; max-width: 100%; }
+.dossier-bloc .table-scroll table { margin-block: 0; }
+.dossier-bloc .actions-ouvrage { flex-wrap: wrap; gap: 8px; }
+.dossier-bloc .actions-ouvrage button { max-width: 100%; white-space: normal; }
+.dossier-bloc .courbe svg { display: block; width: 100%; max-width: 580px; height: auto; }
+.dossier-bloc .courbe-info { min-height: 1.35em; }
+.dossier-bloc svg.schema { display: block; max-width: 100%; max-height: 250px; height: auto; margin: 6px 0; }
+.dossier-bloc .colonnes { gap: 12px; }
+@container dossier-colonne (max-width: 759px) {
+  .network-analysis .dossier-bloc .colonnes.deux { grid-template-columns: minmax(0, 1fr); }
+  .dossier-bloc .colonnes.deux > .colonne + .colonne { border-left: 0; padding-left: 0; }
+}
+@container dossier-colonne (max-width: 400px) {
+  .dossier-bloc .risque { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+  .dossier-kpis, .dossier-grille { gap: 10px; }
+  .dossier-kpi { padding: 10px; }
+  .dossier-bloc-entete, .dossier-bloc-contenu { padding-inline: 10px; }
+}
+
+.dossier-pile { display: grid; min-width: 0; gap: 14px; }
+.dossier-reperes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin: 0 0 12px; font-size: 13px; }
+.dossier-reperes dl { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0; }
+.dossier-reperes dl > div, .dossier-reperes dt { display: flex; align-items: center; gap: 6px; }
+.dossier-reperes dt { color: #526375; }
+.dossier-reperes dt svg { width: 15px; height: 15px; color: var(--edf-marine); }
+.dossier-reperes dd { margin: 0; font-weight: 600; }
+.dossier-reperes .lien { padding: 0; font-size: inherit; }
+.dossier-bloc .colonne > h4 { margin: 0 0 6px; }
+.dossier-bloc .colonne > .discret { margin: 0 0 8px; }
+.courbe-seuils { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0; margin: 5px 0 0; list-style: none; font-size: 12px; }
+.courbe-seuils li { display: flex; align-items: center; gap: 6px; }
+.courbe-seuils i { width: 18px; border-top: 1px dashed #2b2b2a; }
