@@ -50,6 +50,45 @@ quitte à **restituer des ouvrages en travaux**. Il dit combien de temps cela pr
      plan précise de remettre la charge **par paliers**.
    - Ensuite, la restitution de chaque ouvrage et le retour à la sécurité N-1.
 
+## Par le 90 kV ou par le 20 kV : deux onglets
+
+Pour un poste coupé, le panneau présente deux façons de le réalimenter, chacune dans son onglet :
+
+- **Par le réseau 90 kV (HTB)**, en trait plein : on restitue des ouvrages en travaux pour que le poste soit à
+  nouveau relié au réseau de transport. C'est l'algorithme décrit plus haut.
+- **Par le réseau 20 kV des voisins (HTA)**, en pointillé rond : le poste reste coupé côté 90 kV, mais ses départs
+  20 kV sont basculés sur ceux des postes voisins encore alimentés. C'est souvent la seule solution, ou la
+  solution d'attente le temps des travaux. Sans solution 90 kV, cet onglet s'ouvre directement.
+
+Dans l'onglet 90 kV, les étapes de reprise 20 kV qui servent d'attente portent l'étiquette « 20 kV ».
+
+### L'algorithme de reprise par le 20 kV (`backend/hta.py`)
+
+1. **Répartition optimale.** On calcule un *flot maximum à coût minimum* (networkx) sur le graphe
+   source → voisin → poste coupé → puits :
+   - capacité d'un voisin : la marge de ses transformateurs (surcharge temporaire admise) moins sa propre
+     consommation ;
+   - capacité d'une liaison : celle de la liaison 20 kV, été ou hiver ;
+   - capacité du puits : la consommation du poste coupé ;
+   - coût d'une liaison : son délai de manœuvre (télécommandée en quelques minutes, sur place en 30 à 90 min).
+
+   On reprend le plus de MW possible et, à égalité, le plus vite. Si plusieurs postes coupés partagent un voisin,
+   la répartition est optimale, pas « premier arrivé, premier servi ».
+2. **Vérification physique.** Les MW repris sont ajoutés à la consommation des voisins et on recalcule les flux
+   du 90 kV. Si une ligne devient surchargée, on plafonne les voisins qui la chargent, puis on relance la
+   répartition (3 tours au plus).
+3. **Remise sous tension par paliers.** Après une coupure, la reprise appelle environ 1,5 fois la consommation
+   normale, parce que les appareils redémarrent tous ensemble. On remet donc la charge par paliers de 15 min, en
+   restant dans la capacité des liaisons déjà manœuvrées.
+4. **S'il reste un déficit**, deux pistes chiffrées au plus :
+   - un délestage tournant, où chaque groupe de clients est coupé à tour de rôle ;
+   - des groupes électrogènes mobiles : nombre, taille et délai d'arrivée.
+
+   Ces réglages sont dans `config/secours.json`, rubrique `hta`.
+
+Les liaisons 20 kV et leurs capacités ont été **créées par hypothèse**, car EDF n'a pas fourni le réseau 20 kV.
+L'interface le rappelle : les chiffres sont illustratifs.
+
 ## D'où vient l'électricité, et pourquoi cette source ?
 
 Pour chaque solution, le panneau répond à trois questions, pour le poste choisi :

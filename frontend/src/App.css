@@ -285,3 +285,18 @@ tr.erreur td { background: #FCEBEB; } tr.avertissement td { background: #FDF6EA;
 .plan-kpi span { color: var(--texte); }
 .plan-kpi b { font-size: 17px; }
 .plan-kpi i { font-style: normal; color: var(--texte); }
+/* Deux réseaux de secours bien distincts : 90 kV (trait plein) et 20 kV (pointillé rond) */
+.plan-reseaux { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+.plan-reseaux button { text-align: left; background: #fff; border: 1px solid var(--secours-clair); border-radius: 8px; padding: 8px 10px; color: var(--encre); font-weight: 600; font-size: 13px; cursor: pointer; }
+.plan-reseaux button small { display: block; font-weight: 400; color: var(--texte); margin-top: 2px; }
+.plan-reseaux button[aria-selected="true"] { border: 2px solid var(--secours); background: var(--secours-fond); }
+.trait-htb, .trait-hta { display: inline-block; width: 26px; vertical-align: middle; margin-right: 6px; }
+.trait-htb { border-top: 4px solid var(--secours); }
+.trait-hta { border-top: 4px dotted var(--secours); }
+.etiquette-hta { border: 1px dotted var(--secours); color: var(--secours); border-radius: 4px; padding: 0 4px; font-size: 11px; font-weight: 600; }
+.badge-secours.hta { background: #fff; color: var(--secours); border: 1.5px dotted var(--secours); }
+.plan-hta-resume { background: #fff; border-left: 3px dotted var(--secours); padding: 6px 10px; margin: 0 0 8px; font-size: 13px; }
+.plan-hta-vide { background: #fff; border-left: 3px solid var(--rouge, #C62828); padding: 8px 10px; font-size: 13px; }
+.plan-paliers { margin: 4px 0; padding-left: 18px; font-size: 13px; }
+.plan-deficit { background: #fff; border: 1px solid var(--edf-bordure, #ddd); border-left: 3px solid #C62828; border-radius: 6px; padding: 6px 10px; margin: 8px 0; font-size: 13px; }
+.plan-deficit ul { margin: 4px 0 0; padding-left: 18px; }

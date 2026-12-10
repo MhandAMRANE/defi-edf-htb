@@ -14,7 +14,7 @@ import { Fragment, useEffect, useRef } from "react";
 import { divIcon } from "leaflet";
 import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { C, LIBELLE_ETAT, duree, mw, type FondCarte, type Annotation, type LigneSituation, type PosteSituation, type Selection, type Situation, type SolutionSecours } from "../api";
+import { C, LIBELLE_ETAT, duree, mw, type FondCarte, type RepriseHTA, type Annotation, type LigneSituation, type PosteSituation, type Selection, type Situation, type SolutionSecours } from "../api";
 import FondCorse from "./FondCorse";
 
 export type Vue = { centre: [number, number]; zoom: number };
@@ -118,8 +118,16 @@ function fleche(de: [number, number], vers: [number, number], petite = false) {
   const angle = (-Math.atan2(vers[0] - de[0], (vers[1] - de[1]) * Math.cos((de[0] * Math.PI) / 180)) * 180) / Math.PI;
   return divIcon({ className: petite ? "fleche-secours petite" : "fleche-secours", html: `<span style="transform:rotate(${angle}deg)">➤</span>`, iconSize: [18, 18], iconAnchor: [9, 9] });
 }
+function stylePosteHta(p: PosteSituation, cible: string, voisins: Set<string>) {
+  const contour = { color: C.texte, weight: 1.2 };
+  if (p.nom === cible) return { rayon: 10, ...contour, fillColor: C.rouge, opacite: 1 };
+  if (voisins.has(p.nom)) return { rayon: 7, color: C.secours, weight: 3, fillColor: "#fff", opacite: 1 };
+  return { rayon: 4.5, ...contour, fillColor: "#fff", opacite: 0.4 };
+}
 const SOURCE = divIcon({ className: "source-secours", html: "⚡", iconSize: [26, 26], iconAnchor: [13, 13] });
-const badge = (texte: string) => divIcon({ className: "badge-secours", html: texte, iconSize: [54, 20], iconAnchor: [27, 10] });
+const badge = (texte: string, genre: "htb" | "hta" = "htb") => genre === "hta"
+  ? divIcon({ className: "badge-secours hta", html: texte, iconSize: [96, 20], iconAnchor: [48, 10] })
+  : divIcon({ className: "badge-secours", html: texte, iconSize: [54, 20], iconAnchor: [27, 10] });
 
 // Ce qui compte pour la comparaison : une ligne ou un poste « a changé » si son état diffère sur l'autre carte
 // La pastille d'annotation : petite bulle cliquable, toujours visible (une info-bulle ne se voit qu'au survol)
@@ -148,14 +156,16 @@ type Props = {
   hauteur: number;
   plan?: SolutionSecours | null;      // panneau Secours : la solution à dessiner par-dessus la situation
   discret?: boolean;                  // réseau APRÈS le plan : couleurs habituelles, le chemin de l'électricité en simple filet
+  reprise?: RepriseHTA | null;        // reprise par le 20 kV : le réseau 90 kV passe au second plan, les liaisons 20 kV en avant
   onSecours?: (poste: string) => void; // bouton « chercher un secours » dans la fenêtre d'un poste coupé
 };
 
-export default function CarteReseau({ situation, autre, selection, onSelection, transits = false, afficherEquipements = false, afficherFond = "contour", afficherRisques = true, vue, onVue, hauteur, plan, discret = false, onSecours }: Props) {
+export default function CarteReseau({ situation, autre, selection, onSelection, transits = false, afficherEquipements = false, afficherFond = "contour", afficherRisques = true, vue, onVue, hauteur, plan, discret = false, reprise, onSecours }: Props) {
   const postes = Object.fromEntries(situation.postes.map((p) => [p.nom, p]));
   // avec un plan de secours, on cadre sur ce qui compte : la source, le chemin, le poste et ses liaisons 20 kV
-  const utiles = plan?.origine ? new Set([plan.origine.poste, ...plan.origine.chemin.flatMap((c) => [c.de, c.vers]),
-    ...plan.hta.flatMap((h) => [h.poste, ...h.liens.map((l) => l.secours ?? h.poste)])]) : null;
+  const voisins = new Set(reprise?.liens.map((l) => l.secours).filter((x): x is string => !!x) ?? []);
+  const utiles = reprise ? new Set([reprise.poste, ...voisins])
+    : plan?.origine ? new Set([plan.origine.poste, ...plan.origine.chemin.flatMap((c) => [c.de, c.vers])]) : null;
   const cadre = situation.postes.filter((p) => discret || !utiles || utiles.has(p.nom)).map((p) => [p.lat, p.lon] as [number, number]);
   const lignesAutre = autre ? Object.fromEntries(autre.lignes.map((l) => [l.nom, signatureLigne(l)])) : null;
   const postesAutre = autre ? Object.fromEntries(autre.postes.map((p) => [p.nom, signaturePoste(p)])) : null;
@@ -183,7 +193,7 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
         // sur le chemin de secours, la ligne est dessinée dans le sens du courant (les tirets avancent avec lui)
         const pos = etape && etape.de === l.arrivee ? positions(l, postes).reverse() : positions(l, postes);
         const fond = estompee(l);
-        const secours = plan && !discret ? styleLigneSecours(l, plan) : null;
+        const secours = reprise ? { style: styleLigne(l, false, false), opacite: 0.3 } : plan && !discret ? styleLigneSecours(l, plan) : null;
         const info = plan?.lignes[l.nom];
         const action = discret ? undefined : plan?.actions.find((a) => a.ligne === l.nom);
         return (
@@ -222,24 +232,30 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
         );
       })}
 
-      {!discret && plan?.hta.flatMap((h) => h.liens.filter((l) => l.secours && postes[l.secours] && postes[h.poste]).map((l) => (
-        <Polyline key={`hta:${h.poste}:${l.secours}`} positions={[[postes[l.secours!].lat, postes[l.secours!].lon], [postes[h.poste].lat, postes[h.poste].lon]]}
-          pathOptions={{ color: C.secours, weight: 2, dashArray: "2 6", lineCap: "round" }}>
-          <Popup>Reprise par le réseau 20 kV : <strong>{l.secours} → {h.poste}</strong><p>{mw(l.mw)} en {l.delai_min} min ({l.telecommande ? "télécommandé" : "manœuvre sur place"}) · limite : {l.limite}</p></Popup>
-        </Polyline>
-      )))}
+      {/* Liaisons 20 kV : pointillé rond, épaisseur selon les MW repris, étiquette MW et délai */}
+      {reprise?.liens.filter((l) => l.secours && postes[l.secours] && postes[reprise.poste]).map((l) => {
+        const a = postes[l.secours!], b = postes[reprise.poste];
+        return (
+          <Fragment key={`hta:${l.secours}`}>
+            <Polyline positions={[[a.lat, a.lon], [b.lat, b.lon]]} pathOptions={{ color: C.secours, weight: 3 + l.mw / 2, dashArray: "1 9", lineCap: "round" }}>
+              <Popup>Reprise par le réseau 20 kV : <strong>{l.secours} vers {reprise.poste}</strong><p>{mw(l.mw)} en {l.delai_min} min ({l.telecommande ? "télécommandé" : "manœuvre sur place"}){l.limite ? ` · limité par : ${l.limite}` : ""}</p></Popup>
+            </Polyline>
+            <Marker position={[a.lat * 0.45 + b.lat * 0.55, a.lon * 0.45 + b.lon * 0.55]} icon={badge(`${mw(l.mw)} · ${l.delai_min} min`, "hta")} interactive={false} />
+          </Fragment>
+        );
+      })}
 
       {situation.postes.map((p) => {
-        const sp = plan && !discret ? stylePosteSecours(p, plan) : null;
+        const sp = reprise ? stylePosteHta(p, reprise.poste, voisins) : plan && !discret ? stylePosteSecours(p, plan) : null;
         const s = sp ?? stylePoste(p, afficherRisques);
         const fond = sp ? sp.opacite < 1 : estompe(p);
         const role = plan?.postes[p.nom]?.role;
         return (
           <Fragment key={p.nom}>
-            {plan?.origine?.poste === p.nom && (
+            {(reprise ? reprise.poste === p.nom : plan?.origine?.poste === p.nom) && (
               <CircleMarker center={[p.lat, p.lon]} radius={s.rayon + 5} interactive={false} pathOptions={{ color: C.secours, weight: 3, fill: false }} />
             )}
-            {plan?.origine?.source_principale === p.nom && (
+            {!reprise && plan?.origine?.source_principale === p.nom && (
               <Marker position={[p.lat, p.lon]} icon={SOURCE} title={`Source principale : ${plan.origine.sources[0].noms.join(", ") || p.nom}`} keyboard={false}
                 eventHandlers={{ click: () => onSelection({ type: "poste", nom: p.nom }) }} />
             )}

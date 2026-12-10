@@ -9,7 +9,7 @@
 // la situation de départ : on compare avant / après côte à côte. Rien n'est enregistré.
 import { useState } from "react";
 import CarteReseau, { type Vue } from "./CarteReseau";
-import { C, duree, mw, parametres, type FondCarte, scenarioApres, useChargement, useSituation, type OptionsSecours, type Origine, type ReponseSecours, type Scenario, type Selection, type Situation, type SolutionSecours } from "../api";
+import { C, duree, mw, parametres, type FondCarte, type PlanHTA, type RepriseHTA, scenarioApres, useChargement, useSituation, type OptionsSecours, type Origine, type ReponseSecours, type Scenario, type Selection, type Situation, type SolutionSecours } from "../api";
 
 type Props = {
   poste: string; scenario: Scenario; situation: Situation | null;
@@ -35,6 +35,11 @@ export default function PanneauSecours(p: Props) {
   const [apres, setApres] = useState<string | null>(null);
   const applique = solution && apres === solution.id ? solution : null;
   const { situation: reseauApres, erreur: erreurApres } = useSituation(applique ? scenarioApres(p.scenario, applique) : null);
+  // Deux façons de réalimenter un poste coupé, présentées séparément : le 90 kV (HTB) ou le 20 kV des voisins (HTA).
+  // Sans solution HTB, on montre directement le 20 kV.
+  const reprise = r?.probleme.cible?.statut === "coupe" ? r.hta?.postes.find((h) => h.poste === p.poste) ?? null : null;
+  const [choixReseau, setReseau] = useState<"htb" | "hta" | null>(null);
+  const reseau = choixReseau ?? (r && r.solutions.length === 0 && reprise ? "hta" : "htb");
 
   return (
     <section className="panneau plan-secours" aria-label="Plan de secours">
@@ -72,56 +77,73 @@ export default function PanneauSecours(p: Props) {
             </details>
           )}
 
-          {!r.probleme.a_traiter ? <p className="plan-ok">{r.texte}</p> : r.solutions.length === 0 ? (
-            <p className="plan-aucune">{r.texte}</p>
+          {reprise && (
+            <div className="plan-reseaux" role="tablist" aria-label="Par quel réseau réalimenter">
+              <button role="tab" aria-selected={reseau === "htb"} onClick={() => setReseau("htb")}>
+                <i className="trait-htb" aria-hidden /> Par le réseau 90 kV (HTB)
+                <small>{r.solutions.length ? `${pluriel(r.solutions.length, "solution")} · restituer des travaux` : "aucune solution"}</small>
+              </button>
+              <button role="tab" aria-selected={reseau === "hta"} onClick={() => setReseau("hta")}>
+                <i className="trait-hta" aria-hidden /> Par le réseau 20 kV des voisins (HTA)
+                <small>{reprise.liens.length ? `${reprise.part_pct ?? 0} % de la consommation · ${duree((reprise.fin_min ?? 0) / 60)}` : "aucun voisin disponible"}</small>
+              </button>
+            </div>
+          )}
+          {reprise && reseau === "hta" ? (
+            <RepriseVoisins h={reprise} plan={r.hta!} situation={p.situation} selection={p.selection} onSelection={p.onSelection} fond={p.fond} />
           ) : (
             <>
-              <h4>Comment réalimenter {p.poste} ? Solutions, de la plus sûre à la moins sûre</h4>
-              <div className="plan-solutions" role="radiogroup" aria-label="Solutions de secours">
-                {r.solutions.map((s, i) => <CarteSolution key={s.id} s={s} active={s === solution} onClick={() => maj({ choix: i })} />)}
-              </div>
-            </>
-          )}
+            {!r.probleme.a_traiter ? <p className="plan-ok">{r.texte}</p> : r.solutions.length === 0 ? (
+              <p className="plan-aucune">{r.texte}</p>
+            ) : (
+              <>
+                <h4>Comment réalimenter {p.poste} ? Solutions, de la plus sûre à la moins sûre</h4>
+                <div className="plan-solutions" role="radiogroup" aria-label="Solutions de secours">
+                  {r.solutions.map((s, i) => <CarteSolution key={s.id} s={s} active={s === solution} onClick={() => maj({ choix: i })} />)}
+                </div>
+              </>
+            )}
 
-          {solution && p.situation && (
-            <>
-              <div className="plan-onglets" role="tablist" aria-label="Affichage de la carte du plan">
-                <button role="tab" aria-selected={!applique} onClick={() => setApres(null)}>Le plan : d'où vient l'électricité</button>
-                <button role="tab" aria-selected={!!applique} onClick={() => setApres(solution.id)}>Le réseau après le plan</button>
-              </div>
-              {applique ? (
-                reseauApres ? (
+            {solution && p.situation && (
+              <>
+                <div className="plan-onglets" role="tablist" aria-label="Affichage de la carte du plan">
+                  <button role="tab" aria-selected={!applique} onClick={() => setApres(null)}>Le plan : d'où vient l'électricité</button>
+                  <button role="tab" aria-selected={!!applique} onClick={() => setApres(solution.id)}>Le réseau après le plan</button>
+                </div>
+                {applique ? (
+                  reseauApres ? (
+                    <>
+                      <AvantApres avant={p.situation} apres={reseauApres} />
+                      <CarteReseau key={`apres:${solution.id}`} situation={reseauApres} plan={solution} discret selection={p.selection} onSelection={p.onSelection}
+                        afficherFond={p.fond} vue={p.vue} onVue={p.onVue} hauteur={440} />
+                      <LegendeApres />
+                    </>
+                  ) : erreurApres ? <div className="erreur" role="alert">{erreurApres}</div> : <p className="discret" role="status">Calcul du réseau après le plan…</p>
+                ) : (
                   <>
-                    <AvantApres avant={p.situation} apres={reseauApres} />
-                    <CarteReseau key={`apres:${solution.id}`} situation={reseauApres} plan={solution} discret selection={p.selection} onSelection={p.onSelection}
-                      afficherFond={p.fond} vue={p.vue} onVue={p.onVue} hauteur={440} />
-                    <LegendeApres />
+                    <CarteReseau key={solution.id} situation={p.situation} plan={solution} selection={p.selection} onSelection={p.onSelection}
+                      afficherFond={p.fond} hauteur={440} />
+                    <LegendeSecours />
                   </>
-                ) : erreurApres ? <div className="erreur" role="alert">{erreurApres}</div> : <p className="discret" role="status">Calcul du réseau après le plan…</p>
-              ) : (
-                <>
-                  <CarteReseau key={solution.id} situation={p.situation} plan={solution} selection={p.selection} onSelection={p.onSelection}
-                    afficherFond={p.fond} hauteur={440} />
-                  <LegendeSecours />
-                </>
-              )}
-              {solution.origine && <DouVient o={solution.origine} restituees={solution.actions.map((a) => a.ligne)} />}
-              <Etapes s={solution} />
-              {solution.avertissements.length > 0 && (
-                <div className="plan-alertes"><strong>Points d'attention électriques et d'exploitation</strong>
-                  <ul>{solution.avertissements.map((a, i) => <li key={i}>{a}</li>)}</ul></div>
-              )}
-              {!applique && (
-                <button className="plan-appliquer" onClick={() => { setApres(solution.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-                  Appliquer ce plan (simulation, à comparer avec la carte de droite)
-                </button>
-              )}
+                )}
+                {solution.origine && <DouVient o={solution.origine} restituees={solution.actions.map((a) => a.ligne)} />}
+                <Etapes s={solution} />
+                {solution.avertissements.length > 0 && (
+                  <div className="plan-alertes"><strong>Points d'attention électriques et d'exploitation</strong>
+                    <ul>{solution.avertissements.map((a, i) => <li key={i}>{a}</li>)}</ul></div>
+                )}
+                {!applique && (
+                  <button className="plan-appliquer" onClick={() => { setApres(solution.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+                    Appliquer ce plan (simulation, à comparer avec la carte de droite)
+                  </button>
+                )}
+              </>
+            )}
+            {r.ecartees.length > 0 && (
+              <details className="plan-ecartees"><summary>Pistes écartées pour raison électrique ({r.ecartees.length})</summary>
+                <ul>{r.ecartees.map((e, i) => <li key={i}>{e.actions.join(" + ")} : {e.raisons.join(", ")}</li>)}</ul></details>
+            )}
             </>
-          )}
-          {!solution && (r.attente_hta?.length ?? 0) > 0 && <Hta liste={r.attente_hta!} />}
-          {r.ecartees.length > 0 && (
-            <details className="plan-ecartees"><summary>Pistes écartées pour raison électrique ({r.ecartees.length})</summary>
-              <ul>{r.ecartees.map((e, i) => <li key={i}>{e.actions.join(" + ")} : {e.raisons.join(", ")}</li>)}</ul></details>
           )}
           <details className="plan-limites"><summary>Hypothèses et limites du calcul</summary>
             <ul><li>{r.origine_caracteristiques}</li><li>{r.meteo.texte}</li>{r.limites.map((l, i) => <li key={i}>{l}</li>)}</ul></details>
@@ -209,25 +231,67 @@ function Etapes({ s }: { s: SolutionSecours }) {
         {s.etapes.map((e, i) => <span key={i} className={`plan-jalon ${e.type}`} style={{ left: `${(e.t_h / fin) * 100}%` }} title={e.texte} />)}
       </div>
       <ol>
-        {s.etapes.map((e, i) => <li key={i} className={e.type}><b>{e.t_h === 0 ? "T0" : `T0 + ${duree(e.t_h)}`}</b> {e.texte}</li>)}
+        {s.etapes.map((e, i) => <li key={i} className={e.type}><b>{e.t_h === 0 ? "T0" : `T0 + ${duree(e.t_h)}`}</b> {e.type === "hta" && <span className="etiquette-hta">20 kV</span>} {e.texte}</li>)}
       </ol>
-      {s.hta.some((h) => h.liens.length) && <Hta liste={s.hta} />}
+      {s.hta.some((h) => h.liens.length) && (
+        <p className="discret">Les étapes marquées 20 kV sont une reprise partielle par les voisins en attendant les travaux (détail dans l'onglet 20 kV).</p>
+      )}
     </div>
   );
 }
 
-function Hta({ liste }: { liste: ReponseSecours["attente_hta"] & object }) {
+// L'onglet 20 kV : qui reprend combien, sur la carte, par paliers, et ce qu'on fait du reste
+function RepriseVoisins({ h, plan, situation, selection, onSelection, fond }: {
+  h: RepriseHTA; plan: PlanHTA; situation: Situation | null; selection: Selection; onSelection: (s: Selection) => void; fond: FondCarte;
+}) {
+  const conso = h.conso_mw ?? 0;
+  if (!h.liens.length) {
+    return <div className="plan-hta-vide">Aucun poste voisin alimenté ne peut reprendre {h.poste} par le réseau 20 kV.
+      {h.propositions?.map((x) => <p key={x.type}>{x.texte}</p>)}<p className="discret">{plan.hypothese}</p></div>;
+  }
+  const noms = h.liens.map((l) => l.secours ?? "voisins").join(" et ");
   return (
     <div className="plan-hta">
-      <strong>En attendant : reprise par le réseau 20 kV</strong>
-      <ul>
-        {liste.map((h) => (
-          <li key={h.poste}>{h.poste} : {h.texte}
-            {h.liens.length > 0 && <> — {h.liens.map((l) => `${l.secours ?? "voisins"} ${mw(l.mw)} (${l.delai_min} min)`).join(", ")}</>}
-            {h.paliers && <em> · remettre la charge par paliers</em>}
-          </li>
+      <p className="plan-hta-resume">
+        <b>{h.poste}</b> peut être réalimenté à <b>{h.part_pct} %</b> par le réseau 20 kV de {noms}, en {duree((h.fin_min ?? 0) / 60)}.
+        Le réseau 90 kV reste coupé : ce sont les départs 20 kV qui sont basculés sur les voisins.
+      </p>
+      <div className="plan-barre" role="img" aria-label={`${h.liens.map((l) => `${l.secours} ${mw(l.mw)}`).join(", ")}${h.deficit_mw ? `, manque ${mw(h.deficit_mw)}` : ""}`}>
+        {h.liens.map((l, i) => (
+          <span key={l.secours ?? i} style={{ width: `${(100 * l.mw) / conso}%`, background: C.secours, color: "#fff", opacity: i % 2 ? 0.75 : 1 }}>
+            {(100 * l.mw) / conso >= 18 ? `${l.secours} ${mw(l.mw)}` : ""}
+          </span>
         ))}
-      </ul>
+        {(h.deficit_mw ?? 0) > 0 && <span style={{ width: `${(100 * h.deficit_mw!) / conso}%`, background: C.rouge }} />}
+      </div>
+      <p className="discret">Consommation de {h.poste} : {mw(conso)}{(h.deficit_mw ?? 0) > 0 && <> · <b style={{ color: C.rouge }}>manque {mw(h.deficit_mw)}</b></>}</p>
+      {situation && <CarteReseau key={`hta:${h.poste}`} situation={situation} reprise={h} selection={selection} onSelection={onSelection} afficherFond={fond} hauteur={400} />}
+      <div className="legende">
+        <span><i className="trait-hta" />Liaison 20 kV (épaisseur : MW repris)</span>
+        <span><b className="rond" style={{ background: "#fff", boxShadow: `0 0 0 3px ${C.secours}` }} />Poste voisin qui reprend</span>
+        <span><b className="rond" style={{ background: C.rouge }} />Poste à réalimenter</span>
+      </div>
+      <h4>Déroulé</h4>
+      <ol className="plan-paliers">
+        {h.etapes?.map((e, i) => {
+          const manoeuvres = h.liens.filter((l) => l.delai_min === e.t_min);
+          return (
+            <li key={i}><b>T0 + {duree(e.t_min / 60)}</b>{" "}
+              {manoeuvres.length > 0 && <>{manoeuvres.map((l) => `${l.secours} (${l.telecommande ? "télécommande" : "manœuvre sur place"})`).join(", ")} : </>}
+              {i === 0 ? `${mw(e.mw)} remis` : `+${mw(e.mw)}, soit ${mw(e.cumul_mw)}`}
+            </li>
+          );
+        })}
+      </ol>
+      {h.paliers && <p className="discret">Remise par paliers : après une coupure, la reprise appelle plus que la consommation normale (appareils qui redémarrent tous ensemble).</p>}
+      {plan.limitations.length > 0 && (
+        <p className="discret">Reprise plafonnée pour ne pas surcharger le 90 kV : {plan.limitations.map((x) => `ligne ${x.ligne} (sinon ${Math.round(x.charge_pct)} %)`).join(", ")}.</p>
+      )}
+      {(h.deficit_mw ?? 0) > 0 && (h.propositions?.length ?? 0) > 0 && (
+        <div className="plan-deficit"><b>Pour les {mw(h.deficit_mw)} qui manquent</b>
+          <ul>{h.propositions!.map((x) => <li key={x.type}>{x.texte}</li>)}</ul></div>
+      )}
+      <p className="discret">{plan.hypothese}</p>
     </div>
   );
 }
@@ -265,7 +329,6 @@ function LegendeSecours() {
       <span>⚡ Source principale</span>
       <span>{trait({ borderColor: C.secours, borderTopStyle: "dashed", borderTopWidth: 5 })}Chemin de l'électricité (➤ sens du courant)</span>
       <span><b className="badge-legende">⏱</b>Ligne en travaux à restituer</span>
-      <span>{trait({ borderColor: C.secours, borderTopStyle: "dotted", borderTopWidth: 2 })}Reprise 20 kV</span>
       <span><b className="rond" style={{ background: "#fff", boxShadow: `0 0 0 3px ${C.secours}` }} />Poste à réalimenter</span>
       <span>{trait({ borderColor: C.rouge })}Ligne surchargée</span>
     </div>

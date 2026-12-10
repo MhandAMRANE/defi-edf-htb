@@ -36,7 +36,7 @@ from pathlib import Path
 
 from sqlalchemy import text
 
-from backend import electrique, moteur
+from backend import electrique, hta as reseau_hta, moteur
 from backend.electrique import CaracLigne
 from backend.modele import Topologie
 from commun.configuration import lire_json
@@ -221,53 +221,6 @@ def ordonnancer(actions: list[tuple[str, float]], equipes: int) -> list[dict]:
     return sorted(plan, key=lambda a: (a["fin_h"], a["ouvrage"]))
 
 
-def reprise_hta(topo: Topologie, poste: str, alim: frozenset, semaine: int, saison: str, d: Donnees, cfg: dict,
-                deja: dict[str, float]) -> dict:
-    """Ce que le réseau 20 kV des postes voisins encore alimentés peut reprendre du poste coupé.
-    deja : MW déjà promis par chaque poste de secours (un même voisin ne donne pas deux fois sa marge)."""
-    e, h = cfg.get("electrique", {}), cfg.get("hta", {})
-    conso = topo.postes[poste].conso.get(semaine)
-    if conso is None:
-        return {"poste": poste, "conso_mw": None, "reprise_mw": None, "deficit_mw": None, "liens": [],
-                "texte": "consommation inconnue"}
-    liens = []
-    if d.liens_hta:
-        for l in sorted(d.liens_hta.get(poste, []), key=lambda l: (l["delai_min"], l["distance_km"])):
-            v = topo.postes[l["secours"]]
-            if l["secours"] not in alim or l.get(saison) is None:
-                continue
-            # marge des transformateurs du voisin (surcharge temporaire admise) moins sa propre consommation
-            marge = sum(t.puissance_mva for t in v.transformateurs) * e.get("facteur_puissance", 0.95) \
-                * e.get("surcharge_temporaire", 1.2) - (v.conso.get(semaine) or 0) - deja.get(l["secours"], 0.0)
-            mw = max(0.0, min(l[saison], marge))
-            if mw > 0:
-                liens.append({"secours": l["secours"], "mw": round(mw, 1), "delai_min": l["delai_min"],
-                              "telecommande": l["telecommande"], "limite": "transformateurs" if marge < l[saison] else "réseau 20 kV"})
-    else:
-        r = (topo.postes[poste].reprise or {}).get(saison)
-        if r:
-            liens.append({"secours": None, "mw": r, "delai_min": h.get("delai_defaut_min", 30), "telecommande": None,
-                          "limite": "limite de reprise EDF"})
-    # on ne prend que ce qu'il faut
-    reste, retenus = conso, []
-    for l in liens:
-        if reste <= 0:
-            break
-        pris = min(l["mw"], reste)
-        retenus.append({**l, "mw": round(pris, 1)})
-        reste -= pris
-        if l["secours"]:
-            deja[l["secours"]] = deja.get(l["secours"], 0.0) + pris
-    repris = conso - max(0.0, reste)
-    froid = conso * h.get("reprise_a_froid_facteur", 1.5)
-    texte = ("aucune reprise possible" if not retenus else
-             f"{repris:.1f} MW repris sur {conso:.1f} MW" + (" (total)" if reste <= 1e-9 else f", déficit {reste:.1f} MW"))
-    return {"poste": poste, "conso_mw": round(conso, 1), "reprise_mw": round(repris, 1), "deficit_mw": round(max(0.0, reste), 1),
-            "delai_min": max((l["delai_min"] for l in retenus), default=None), "liens": retenus, "texte": texte,
-            "paliers": bool(retenus) and sum(l["mw"] for l in liens) < froid,
-            }
-
-
 # ============================================================================ la recherche
 def _libelle(topo, o):
     ouv = topo.ouvrages[o]
@@ -288,6 +241,8 @@ def rechercher(topo: Topologie, instant: datetime, hors: frozenset, pertes: froz
     duree = lambda o: float(delais.get(o, cfg.get("restitution_h", {}).get(topo.ouvrages[o].type, 2.0)))
 
     cle = lambda diag: _cle(diag, poste, base)
+    # la reprise par le 20 kV ne dépend que de la situation de départ : calculée une fois, pour les postes coupés
+    plan_hta = reseau_hta.plan(topo, _concernes(base["coupes"], poste), base["alimentes"], hors, semaine, saison, d, cfg, base["flux"])
     noms = electrique.noms_production(topo, cfg)
     probleme = _probleme(topo, base, semaine, poste)
     reponse = {"poste": poste, "instant": instant, "saison": saison, "semaine": semaine, "tempete": tempete, "equipes": equipes,
@@ -296,7 +251,7 @@ def rechercher(topo: Topologie, instant: datetime, hors: frozenset, pertes: froz
                "non_restituables": [{"ouvrage": o, "libelle": _libelle(topo, o),
                                      "raison": "détruit / perdu" if o in pertes else "déclaré non restituable"}
                                     for o in sorted(hors & (pertes | bloques))],
-               "solutions": [], "ecartees": [], "limites": _limites(topo, base, cfg, semaine)}
+               "solutions": [], "ecartees": [], "hta": plan_hta, "attente_hta": plan_hta["postes"], "limites": _limites(topo, base, cfg, semaine)}
     if poste and poste in base["alimentes"]:
         reponse["origine_actuelle"] = electrique.tracer(topo, base["flux"], poste, d.carac, noms)
     if not probleme["a_traiter"]:
@@ -341,10 +296,10 @@ def rechercher(topo: Topologie, instant: datetime, hors: frozenset, pertes: froz
         all(a <= b for a, b in zip(vecteur(x), vecteur(c))) and vecteur(x) != vecteur(c) for x in candidats)]
     front.sort(key=vecteur)
     n = cfg.get("max_solutions", 5)
-    reponse["solutions"] = [_solution(topo, i + 1, c, base, semaine, saison, d, cfg, poste, noms) for i, c in enumerate(front[:n])]
+    reponse["solutions"] = [_solution(topo, i + 1, c, base, semaine, saison, d, cfg, poste, noms, plan_hta["postes"]) for i, c in enumerate(front[:n])]
     reponse["ecartees"] = _ecartees(topo, candidats, front, base)
     reponse["texte"] = _texte(reponse)
-    reponse["attente_hta"] = _hta_tous(topo, _concernes(base["coupes"], poste), base["alimentes"], semaine, saison, d, cfg)
+    reponse["attente_hta"] = reponse["hta"]["postes"]
     return reponse
 
 
@@ -371,7 +326,7 @@ def _probleme(topo, base, semaine, poste=None) -> dict:
     }
 
 
-def _solution(topo, rang, c, base, semaine, saison, d, cfg, poste=None, noms=None) -> dict:
+def _solution(topo, rang, c, base, semaine, saison, d, cfg, poste=None, noms=None, hta=()) -> dict:
     s, diag, plan, delai = c
     flux0, flux = base["flux"] or {"lignes": {}, "postes": {}}, diag["flux"] or {"lignes": {}, "postes": {}}
     actions = [{**a, "libelle": _libelle(topo, a["ouvrage"]), "type": topo.ouvrages[a["ouvrage"]].type,
@@ -391,7 +346,6 @@ def _solution(topo, rang, c, base, semaine, saison, d, cfg, poste=None, noms=Non
     for p in diag["menaces"]:
         postes.setdefault(p, {})["role"] = postes.get(p, {}).get("role") or "menace"
 
-    hta = _hta_tous(topo, _concernes(base["coupes"], poste), base["alimentes"], semaine, saison, d, cfg)
     if poste:
         c = topo.postes[poste].conso.get(semaine)
         depart = (f"{poste} coupé" + (f" ({c:.1f} MW sans électricité)" if c else "") if poste in base["coupes"]
@@ -402,7 +356,7 @@ def _solution(topo, rang, c, base, semaine, saison, d, cfg, poste=None, noms=Non
     for h in hta:
         if h["liens"]:
             etapes.append({"t_h": h["delai_min"] / 60, "type": "hta",
-                           "texte": f"Reprise HTA de {h['poste']} : {h['texte']}" + (" — remettre la charge par paliers (appel de courant à la reprise)" if h["paliers"] else "")})
+                           "texte": f"Reprise par le 20 kV de {h['poste']} : {h['texte']}" + (f" ({len(h['etapes'])} paliers)" if h["paliers"] else "")})
     for a in actions:
         etapes.append({"t_h": a["fin_h"], "type": "restitution",
                        "texte": f"{a['libelle']} restituée (équipe {a['equipe']}, {a['duree_h']:g} h de travail)"})
@@ -445,15 +399,10 @@ def _solution(topo, rang, c, base, semaine, saison, d, cfg, poste=None, noms=Non
         "tension_min_pu": min((v["u_pu"] for v in flux["postes"].values()), default=None),
         "pertes_mw": flux.get("pertes_mw"),
         "surcharges": diag["surcharges"], "n1_flux": diag["n1_flux"][:5], "tensions": diag["tensions"], "transfos": diag["transfos"],
-        "lignes": lignes, "postes": postes, "hta": hta, "etapes": etapes, "avertissements": avert,
+        "lignes": lignes, "postes": postes, "hta": list(hta), "etapes": etapes, "avertissements": avert,
         "resume": _resume_cible(poste, actions, delai, diag) if poste else _resume_solution(actions, delai, reconnectes, securises, restants),
         "etat_cible": None if not poste else ("coupe" if poste in diag["coupes"] else "fragile" if poste in diag["menaces"] or poste in diag["mode_commun"] else "sur"),
     }
-
-
-def _hta_tous(topo, coupes, alim, semaine, saison, d, cfg):
-    deja = {}
-    return [reprise_hta(topo, p, alim, semaine, saison, d, cfg, deja) for p in coupes]
 
 
 def _depart(base) -> str:

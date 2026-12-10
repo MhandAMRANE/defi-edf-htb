@@ -165,3 +165,62 @@ def test_la_recherche_centree_sur_un_poste_ne_parle_que_de_lui():
     assert "P5" in s["resume"]
     with pytest.raises(KeyError):
         chercher(topo, set(), poste="P99")
+
+
+# ---------------------------------------------------------------- reprise par le réseau 20 kV (HTA)
+from backend import hta, moteur  # noqa: E402
+
+# P1 (production) alimente P2 et P3 ; P4 et P5 sont coupés (leurs lignes 90 kV sont hors service)
+ETOILE = ["P1-P2", "P1-P3", "P2-P4", "P3-P5"]
+COUPEES = frozenset({"L:P2-P4", "L:P3-P5"})
+
+
+def lien(secours, mw, delai, km=10):
+    return {"secours": secours, "hiver": mw, "ete": mw, "delai_min": delai, "telecommande": delai < 30, "distance_km": km}
+
+
+def reprendre(conso, liens, **carac):
+    topo = reseau(ETOILE, conso)
+    d = donnees(topo, **carac)
+    d.liens_hta = liens
+    alim = moteur.postes_alimentes(topo, COUPEES)
+    return hta.plan(topo, ["P4", "P5"], alim, COUPEES, 2, "hiver", d, config())
+
+
+def test_la_reprise_20kv_partage_les_voisins_au_mieux(monkeypatch):
+    # P2 ne peut plus donner que 10 MW (ses transformateurs sont presque pleins), P3 a de la marge mais est lent.
+    # Servir P4 en premier par P2 (le plus rapide) laisserait P5 sans rien : l'optimum envoie P3 vers P4.
+    vraie_marge = hta._marge
+    monkeypatch.setattr(hta, "_marge", lambda topo, v, *a: 10.0 if v == "P2" else vraie_marge(topo, v, *a))
+    r = reprendre({"P2": 5, "P3": 5, "P4": 10, "P5": 10},
+                  {"P4": [lien("P2", 20, 10), lien("P3", 20, 60)], "P5": [lien("P2", 20, 10)]})
+    par = {p["poste"]: {l["secours"]: l["mw"] for l in p["liens"]} for p in r["postes"]}
+    assert par == {"P4": {"P3": 10.0}, "P5": {"P2": 10.0}}
+    assert r["deficit_mw"] == 0
+
+
+def test_la_reprise_20kv_ne_surcharge_pas_le_90kv():
+    # la ligne qui alimente P3 est faible : P3 ne peut pas reprendre les 10 MW de P4 sans la surcharger
+    r = reprendre({"P2": 5, "P3": 5, "P4": 10}, {"P4": [lien("P3", 20, 10)]}, **{"P1-P3": {"s_hiver": 11.0}})
+    p4 = r["postes"][0]
+    assert r["limitations"] and r["limitations"][0]["ligne"] == "P1-P3"
+    assert 0 < p4["reprise_mw"] < 10 and p4["liens"][0]["limite"] == "lignes 90 kV"
+    topo = reseau(ETOILE, {"P2": 5, "P3": 5, "P4": 10})
+    d = donnees(topo, **{"P1-P3": {"s_hiver": 11.0}})
+    flux = electrique.ecoulement(topo, COUPEES, 2, "hiver", d.carac, config(), {"P3": p4["reprise_mw"]})
+    assert flux["lignes"]["P1-P3"]["charge_pct"] <= 100
+
+
+def test_un_deficit_20kv_donne_des_propositions_et_des_paliers():
+    r = reprendre({"P2": 5, "P3": 5, "P4": 10}, {"P4": [lien("P2", 6, 10), lien("P3", 2, 60)]})
+    p4 = r["postes"][0]
+    assert p4["reprise_mw"] == 8.0 and p4["deficit_mw"] == 2.0 and p4["part_pct"] == 80
+    assert {x["type"] for x in p4["propositions"]} == {"delestage", "groupes"}
+    paliers = p4["etapes"]
+    assert paliers[0]["t_min"] == 10 and paliers[0]["mw"] <= 6 / 1.5 + 0.05     # appel de courant à la reprise
+    assert paliers[-1]["cumul_mw"] == pytest.approx(8.0)
+
+
+def test_sans_voisin_alimente_pas_de_reprise_20kv():
+    r = reprendre({"P2": 5, "P3": 5, "P4": 10}, {"P4": [lien("P5", 20, 10)]})   # P5 est lui-même coupé
+    assert r["postes"][0]["liens"] == [] and r["postes"][0]["deficit_mw"] == 10.0

@@ -380,4 +380,5 @@ def test_solutions_de_secours(client):
     centre = client.get("/secours", params={**base, "poste": "Poste02"})
     assert centre.status_code == 200, centre.text
     assert centre.json()["probleme"]["cible"]["poste"] == "Poste02"
+    assert {"postes", "deficit_mw", "hypothese"} <= set(centre.json()["hta"])
     assert client.get("/secours", params={**base, "poste": "Inconnu"}).status_code == 404

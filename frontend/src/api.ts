@@ -287,9 +287,17 @@ export function mw(v: number | null | undefined): string {
 // ---------- Solutions de secours (/secours) ----------
 export type ActionSecours = { ouvrage: string; libelle: string; type: string; ligne: string | null; equipe: number; debut_h: number; fin_h: number; duree_h: number };
 export type EtapeSecours = { t_h: number; type: "depart" | "hta" | "restitution" | "fin"; texte: string };
+// Reprise d'un poste coupé par le réseau 20 kV (HTA) de ses voisins
 export type RepriseHTA = {
-  poste: string; conso_mw: number | null; reprise_mw: number | null; deficit_mw: number | null; delai_min?: number | null; texte: string; paliers?: boolean;
-  liens: { secours: string | null; mw: number; delai_min: number; telecommande: boolean | null; limite: string }[];
+  poste: string; conso_mw: number | null; reprise_mw: number | null; deficit_mw: number | null; part_pct?: number | null;
+  delai_min?: number | null; fin_min?: number | null; texte: string; paliers?: boolean;
+  liens: { secours: string | null; mw: number; capacite_mw?: number; delai_min: number; telecommande: boolean | null; distance_km?: number | null; limite: string | null }[];
+  etapes?: { t_min: number; mw: number; cumul_mw: number }[];
+  propositions?: { type: "delestage" | "groupes"; texte: string }[];
+};
+export type PlanHTA = {
+  postes: RepriseHTA[]; conso_mw: number; reprise_mw: number; deficit_mw: number;
+  limitations: { ligne: string; charge_pct: number }[]; hypothese: string;
 };
 export type SolutionSecours = {
   rang: number; id: string; actions: ActionSecours[]; delai_h: number; nb_actions: number; complete: boolean; resume: string;
@@ -322,7 +330,7 @@ export type ReponseSecours = {
   restituables: { ouvrage: string; libelle: string; delai_h: number }[];
   non_restituables: { ouvrage: string; libelle: string; raison: string }[];
   solutions: SolutionSecours[]; ecartees: { actions: string[]; raisons: string[] }[]; limites: string[];
-  attente_hta?: RepriseHTA[];
+  attente_hta?: RepriseHTA[]; hta?: PlanHTA;
 };
 // Les réglages du panneau Secours (gardés dans l'adresse de la page)
 export type OptionsSecours = { bloques: string[]; delais: Record<string, number>; choix: number };
