@@ -18,12 +18,14 @@ import { C, LIBELLE_ETAT, duree, mw, type FondCarte, type Annotation, type Ligne
 import FondCorse from "./FondCorse";
 
 export type Vue = { centre: [number, number]; zoom: number };
+// Le territoire reste lisible même avec un jeu de démonstration limité à quelques postes.
+const CADRE_CORSE: [number, number][] = [[41.33, 8.52], [43.07, 9.62]];
 
 // Gère la vue de la carte :
 //  - au départ et quand la taille du conteneur change, on cadre sur l'ensemble des postes ;
 //  - en comparaison, quand l'utilisateur déplace une carte, l'autre suit (onVue / vue partagée).
 // Les déplacements faits par le programme ne sont pas renvoyés à l'autre carte (sinon elles se renverraient la balle).
-function GestionVue({ cadre, vue, onVue }: { cadre: [number, number][]; vue?: Vue; onVue?: (v: Vue) => void }) {
+function GestionVue({ cadre, vue, onVue, recentrage }: { cadre: [number, number][]; vue?: Vue; onVue?: (v: Vue) => void; recentrage?: number }) {
   const carte = useMap();
   const auto = useRef(false);
   const programme = (action: () => void) => { auto.current = true; action(); auto.current = false; };
@@ -44,6 +46,13 @@ function GestionVue({ cadre, vue, onVue }: { cadre: [number, number][]; vue?: Vu
     obs.observe(carte.getContainer());
     return () => obs.disconnect();
   }, [carte]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (recentrage === undefined) return;
+    programme(() => {
+      carte.invalidateSize({ pan: false });
+      carte.fitBounds(cadre, { padding: [40, 40], maxZoom: 10.5, animate: false });
+    });
+  }, [carte, recentrage]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!vue) return;
     const c = carte.getCenter();
@@ -145,18 +154,20 @@ type Props = {
   transits?: boolean;
   afficherEquipements?: boolean; afficherFond?: FondCarte; afficherRisques?: boolean;
   vue?: Vue; onVue?: (v: Vue) => void;
-  hauteur: number;
+  recentrage?: number;
+  hauteur: number | string;
   plan?: SolutionSecours | null;      // panneau Secours : la solution à dessiner par-dessus la situation
   discret?: boolean;                  // réseau APRÈS le plan : couleurs habituelles, le chemin de l'électricité en simple filet
   onSecours?: (poste: string) => void; // bouton « chercher un secours » dans la fenêtre d'un poste coupé
 };
 
-export default function CarteReseau({ situation, autre, selection, onSelection, transits = false, afficherEquipements = false, afficherFond = "contour", afficherRisques = true, vue, onVue, hauteur, plan, discret = false, onSecours }: Props) {
+export default function CarteReseau({ situation, autre, selection, onSelection, transits = false, afficherEquipements = false, afficherFond = "contour", afficherRisques = true, vue, onVue, recentrage, hauteur, plan, discret = false, onSecours }: Props) {
   const postes = Object.fromEntries(situation.postes.map((p) => [p.nom, p]));
   // avec un plan de secours, on cadre sur ce qui compte : la source, le chemin, le poste et ses liaisons 20 kV
   const utiles = plan?.origine ? new Set([plan.origine.poste, ...plan.origine.chemin.flatMap((c) => [c.de, c.vers]),
     ...plan.hta.flatMap((h) => [h.poste, ...h.liens.map((l) => l.secours ?? h.poste)])]) : null;
-  const cadre = situation.postes.filter((p) => discret || !utiles || utiles.has(p.nom)).map((p) => [p.lat, p.lon] as [number, number]);
+  const postesCadres = situation.postes.filter((p) => discret || !utiles || utiles.has(p.nom)).map((p) => [p.lat, p.lon] as [number, number]);
+  const cadre = plan ? postesCadres : [...CADRE_CORSE, ...postesCadres];
   const lignesAutre = autre ? Object.fromEntries(autre.lignes.map((l) => [l.nom, signatureLigne(l)])) : null;
   const postesAutre = autre ? Object.fromEntries(autre.postes.map((p) => [p.nom, signaturePoste(p)])) : null;
   const estompee = (l: LigneSituation) => lignesAutre !== null && lignesAutre[l.nom] === signatureLigne(l);
@@ -167,7 +178,7 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
   const ordre = (l: LigneSituation) => (l.etat !== "en_service" ? 2 : l.critique ? 1 : 0);
   const lignes = situation.lignes.filter((l) => postes[l.depart] && postes[l.arrivee]).sort((a, b) => ordre(a) - ordre(b));
 
-  if (cadre.length === 0) return <p className="discret">Aucun poste à afficher sur la carte.</p>;
+  if (postesCadres.length === 0) return <p className="discret">Aucun poste à afficher sur la carte.</p>;
 
   return (
     <MapContainer bounds={cadre} boundsOptions={{ padding: [40, 40], maxZoom: 10.5 }}
@@ -176,7 +187,7 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
       {afficherFond !== "blanc" && <FondCorse />}
       {/* Fond OpenStreetMap passé en gris clair (CSS .fond-carte) : il situe sans concurrencer les données */}
       {afficherFond === "osm" && <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" className="fond-carte" attribution="&copy; OpenStreetMap" />}
-      <GestionVue cadre={cadre} vue={vue} onVue={onVue} />
+      <GestionVue cadre={cadre} vue={vue} onVue={onVue} recentrage={recentrage} />
 
       {lignes.map((l) => {
         const etape = plan?.origine?.chemin.find((c) => c.ligne === l.nom);
@@ -208,7 +219,7 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
                 {l.motif && <p>{l.motif}</p>}
                 {l.contraintes?.length > 0 && <><strong>Contraintes actives</strong><ul>{l.contraintes.map((c, i) => <li key={i}>{c}</li>)}</ul></>}
                 {l.critique && <p>Une perte supplémentaire de cette ligne déconnecterait : {l.postes_menaces.join(", ")}</p>}
-                <p>Le détail de cette ligne est affiché sous la carte.</p>
+                <p>Consultez le dossier pour les contraintes, les annotations et l’historique de cette ligne.</p>
               </Popup>
             </Polyline>
             {l.annotations?.length > 0 && (
@@ -260,7 +271,7 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
                 {p.equipements_indisponibles.length > 0 && <p>Équipements indisponibles : {p.equipements_indisponibles.join(", ")}</p>}
                 <p>Consommation : {mw(p.secours.conso_mw)} · secours : {mw(p.secours.reprise_mw)}</p>
                 {p.annotations?.length > 0 && <ListeNotes notes={p.annotations} />}
-                <p>Le détail de ce poste est affiché sous la carte.</p>
+                <p>Consultez le dossier pour le schéma, les secours et la consommation de ce poste.</p>
               </Popup>
             </CircleMarker>
             {p.annotations?.length > 0 && (
@@ -280,7 +291,7 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
         const angle = (voisins.findIndex((v) => v.id === e.id) / Math.max(voisins.length, 1)) * 2 * Math.PI;
         const centre: [number, number] = [p.lat + Math.cos(angle) * 0.016, p.lon + Math.sin(angle) * 0.022];
         const couleur = e.etat === "panne" || e.etat === "perte" ? C.rouge : e.etat === "en_service" ? C.texte : e.etat === "inconnu" || e.etat === "hors_service" ? C.gris : e.etat === "degrade" ? C.sarcelle : C.bleu;
-        return <CircleMarker key={`equip:${e.id}`} center={centre} radius={choisi("equipement", e.id) ? 7 : 4.5} pathOptions={{ color: couleur, weight: choisi("equipement", e.id) ? 3 : 1.5, fillColor: couleur, fillOpacity: e.etat === "en_service" ? 0.3 : 0.85 }} eventHandlers={{ click: () => onSelection({ type: "equipement", nom: e.id }) }}><Popup maxWidth={320}><strong>{e.libelle}</strong><p>{e.type.replaceAll("_", " ")} · {e.poste}</p><p>{LIBELLE_ETAT[e.etat]}</p><p>Le détail de cet équipement est affiché sous la carte.</p></Popup></CircleMarker>;
+        return <CircleMarker key={`equip:${e.id}`} center={centre} radius={choisi("equipement", e.id) ? 7 : 4.5} pathOptions={{ color: couleur, weight: choisi("equipement", e.id) ? 3 : 1.5, fillColor: couleur, fillOpacity: e.etat === "en_service" ? 0.3 : 0.85 }} eventHandlers={{ click: () => onSelection({ type: "equipement", nom: e.id }) }}><Popup maxWidth={320}><strong>{e.libelle}</strong><p>{e.type.replaceAll("_", " ")} · {e.poste}</p><p>{LIBELLE_ETAT[e.etat]}</p><p>Consultez le dossier pour les actions sur cet équipement.</p></Popup></CircleMarker>;
       })}
     </MapContainer>
   );

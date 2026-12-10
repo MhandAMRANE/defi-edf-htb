@@ -21,7 +21,7 @@ export default function Details({ colonnes, selection, onSelection, historiqueIn
   return (
     <section className="details">
       <div className="details-titre">
-        <h2>{selection ? `${selection.type === "poste" ? "Poste" : selection.type === "ligne" ? "Ligne" : "Équipement"} ${selection.type === "equipement" ? colonnes[0].situation?.equipements?.find((e) => e.id === selection.nom)?.libelle ?? selection.nom : selection.nom}` : "Synthèse"}</h2>
+        <h2>{selection ? `${selection.type === "poste" ? (/^poste/i.test(selection.nom) ? "" : "Poste") : selection.type === "ligne" ? "Ligne" : "Équipement"} ${selection.type === "equipement" ? colonnes[0].situation?.equipements?.find((e) => e.id === selection.nom)?.libelle ?? selection.nom : selection.nom}` : "Synthèse"}</h2>
         {selection && <button className="lien" onClick={() => onSelection(null)}>← Revenir à la synthèse</button>}
         {!selection && <span className="discret">Cliquez sur un poste ou une ligne de la carte pour voir son détail.</span>}
       </div>

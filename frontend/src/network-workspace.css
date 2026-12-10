@@ -1,0 +1,185 @@
+/* Réseau et comparaison : une surface cartographique, un dossier de consultation. */
+.network-workspace { --network-border: #dce2e8; display: flex; flex-direction: column; height: calc(100dvh - 66px); min-height: 640px; color: #23313e; background: #edf1f3; }
+.network-workspace * { box-sizing: border-box; }
+.network-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex: 0 0 58px; padding: 10px 24px; background: #fff; border-bottom: 1px solid var(--network-border); position: relative; z-index: 1100; }
+.network-search { display: flex; align-items: center; gap: 10px; min-width: 240px; width: min(540px, 55%); }
+.network-search svg { flex: 0 0 auto; color: #637584; }
+.network-search input { width: 100%; min-width: 0; border: 0; border-radius: 0; background: transparent; padding: 6px 2px; font-size: 13px; }
+.network-search button { padding: 5px 9px; font-size: 12px; }
+.network-toolbar-actions { display: flex; align-items: center; gap: 16px; }
+.network-toolbar-actions > button { font-size: 12px; }
+.network-territory { font-size: 12px; color: #6b7783; white-space: nowrap; }
+.network-layers { position: relative; }
+.network-layers > summary { cursor: pointer; list-style: none; font-size: 12px; font-weight: 600; color: var(--edf-marine); }
+.network-layers > summary::after { content: '⌄'; margin-left: 9px; }
+.network-layers-content { position: absolute; z-index: 1200; right: 0; top: 32px; width: 290px; padding: 18px; background: #fff; box-shadow: 0 8px 26px #162b4624; border: 1px solid var(--network-border); }
+.network-layers-content label { display: flex; gap: 9px; margin-bottom: 14px; align-items: center; font-size: 13px; }
+.network-layers-content label:first-child { align-items: stretch; flex-direction: column; }
+.network-layers-content select { width: 100%; padding: 7px; border: 1px solid var(--network-border); font: inherit; background: #fff; }
+.network-layers-content p { font-size: 11px; line-height: 1.5; color: #73808b; margin: 0; }
+.network-single-body { display: grid; grid-template-columns: 350px minmax(0, 1fr); min-height: 0; flex: 1; }
+.network-single-body.network-dossier-expanded { grid-template-columns: minmax(420px, 46%) minmax(0, 1fr); }
+.network-dossier { min-height: 0; min-width: 0; display: flex; flex-direction: column; background: #fff; border-right: 1px solid var(--network-border); z-index: 500; }
+.network-dossier-header { padding: 20px 22px 14px; border-bottom: 1px solid var(--network-border); }
+.network-dossier-eyebrow { display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .09em; color: #6b7783; }
+.network-dossier-eyebrow button { font-size: 11px; text-transform: none; font-weight: 400; }
+.network-dossier-header h2 { font-size: 18px; line-height: 1.4; font-weight: 600; color: #142646; }
+.network-period-switch { display: flex; margin-top: 15px; gap: 0; border-bottom: 1px solid #e1e6ed; }
+.network-period-switch button { background: transparent; border: 0; border-radius: 0; border-bottom: 2px solid transparent; padding: 9px 10px; flex: 1; color: #697480; font-size: 12px; }
+.network-period-switch button[aria-pressed=true] { border-color: #001a70; color: #001a70; font-weight: 600; }
+.network-source-label { font-size: 11px; line-height: 1.5; color: #75818b; margin: 10px 0 0; }
+.network-dossier-scroll { flex: 1; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.network-overview { padding: 19px 22px 0; }
+.network-overview-message { padding-left: 12px; border-left: 3px solid #9aa8b2; }
+.network-overview-message strong { font-size: 15px; line-height: 1.45; font-weight: 600; }
+.network-overview-message p { font-size: 12px; color: #687684; line-height: 1.6; margin: 6px 0 0; }
+.network-overview-message.network-status-orange { border-color: #cd842c; }
+.network-overview-message.network-status-rouge { border-color: #bd3232; }
+.network-key-figures { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin: 20px 0 16px; }
+.network-key-figures > div { display: flex; flex-direction: column; gap: 3px; }
+.network-key-figures dt { color: #707c87; font-size: 11px; }
+.network-key-figures dd { font-size: 21px; line-height: 1.3; font-weight: 500; margin: 0; }
+.network-warning { color: #9c6019; }
+.network-danger { color: #bd3232; }
+.network-action-note { margin: 0 0 18px; font-size: 12px; color: #5e6d79; line-height: 1.6; }
+.network-dossier-simulation { border-block: 1px solid var(--network-border); background: #f7f9fb; margin: 0 0 4px; }
+.network-dossier-simulation summary { padding: 14px 22px; cursor: pointer; font-size: 12px; font-weight: 600; color: #001a70; }
+.network-dossier-simulation .simulation { padding: 0 22px 15px; margin: 0; }
+.network-dossier .simulation .ajout { flex-wrap: wrap; }
+.network-dossier .simulation .ajout input { flex-basis: 100%; }
+.network-dossier .simulation .dates-consignation { display: grid; grid-template-columns: 1fr; }
+.network-dossier .simulation .dates-consignation input { width: 100%; }
+.network-dossier .details { margin: 0; padding: 18px 22px 24px; border: 0; border-radius: 0; }
+.network-dossier .details-titre { flex-wrap: wrap; gap: 8px; padding-bottom: 13px; border-bottom: 1px solid var(--network-border); }
+.network-dossier .details-titre h2 { font-size: 16px; overflow-wrap: anywhere; }
+.network-dossier .details-titre .discret { display: none; }
+.network-dossier .details-titre button { text-align: left; font-size: 11px; }
+.network-dossier .details h4 { font-size: 11px; line-height: 1.6; letter-spacing: .03em; margin-top: 20px; }
+.network-dossier .details .minis { grid-template-columns: 1fr 1fr; gap: 14px; }
+.network-dossier .details .mini { padding-left: 8px; }
+.network-dossier .details .mini strong { font-size: 15px; }
+.network-dossier .details .ligne-liste { padding: 10px 0; font-size: 12px; }
+.network-dossier .details .risque { grid-template-columns: minmax(0, 1fr); gap: 5px; padding: 10px 0; border-bottom: 1px solid #edf0f3; }
+.network-dossier .details .risque-nom { white-space: normal; }
+.network-dossier .details .risque-barre { max-width: 220px; height: 7px; }
+.network-dossier .details .risque-valeur { font-size: 11px; }
+.network-dossier .details .actions-ouvrage { flex-wrap: wrap; }
+.network-dossier .details table { font-size: 11px; }
+.network-dossier .details td { overflow-wrap: anywhere; }
+.network-dossier .details .chemins { overflow-wrap: anywhere; }
+.network-dossier .details .barre-texte { flex-wrap: wrap; gap: 5px; font-size: 11px; }
+.network-dossier .details .historique-ligne { overflow-x: auto; }
+.network-dossier .details .annotations form { min-width: 0; }
+.network-dossier .details input, .network-dossier .details textarea, .network-dossier .details select { max-width: 100%; }
+.network-dossier-footer { padding: 14px 22px; border-top: 1px solid var(--network-border); }
+.network-dossier-footer button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; padding: 9px 0; border: 0; background: #fff; color: #001a70; text-align: left; font-size: 12px; font-weight: 500; }
+.network-dossier-footer button span { font-size: 18px; }
+.network-rescue-button { margin: 15px 22px; max-width: calc(100% - 44px); }
+.network-map-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #fff; position: relative; }
+.network-map-surface { position: relative; flex: 1; min-height: 250px; overflow: hidden; background: #e8eff0; }
+.network-map-surface .carte { border-radius: 0; width: 100%; min-height: 100%; background: #e8eff0; }
+.network-map-surface .carte.fond-blanc { background: #f5f7f8; }
+.network-map-surface .carte .fond-carte { filter: grayscale(.2) saturate(.55) contrast(.9); opacity: .8; }
+.network-map-surface .leaflet-control-zoom { border: 1px solid #cbd4df; box-shadow: 0 1px 5px #14264612; margin: 18px; }
+.network-map-surface .leaflet-control-attribution { font-family: inherit; font-size: 9px; }
+.network-map-status { position: absolute; top: 18px; left: 64px; z-index: 700; display: flex; align-items: center; gap: 7px; max-width: calc(100% - 95px); padding: 8px 12px; background: #ffffffed; border: 1px solid #dfe5e7; color: #475866; font-size: 11px; box-shadow: 0 2px 6px #14264609; pointer-events: none; }
+.network-map-status > span { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: #7e8d95; }
+.network-map-status.network-status-orange > span { background: #d9822b; }
+.network-map-status.network-status-rouge > span { background: #c62828; }
+.network-data-warning { position: absolute; z-index: 720; left: 18px; bottom: 24px; max-width: min(420px, calc(100% - 36px)); background: #fffaf0f5; border: 1px solid #eadcbe; padding: 9px 12px; color: #795821; font-size: 11px; }
+.network-data-warning summary { cursor: pointer; }
+.network-data-warning ul { margin: 10px 0 0; padding-left: 16px; line-height: 1.6; }
+.network-loading { display: grid; place-content: center; flex: 1; color: #687684; font-size: 13px; }
+.network-time-console { flex: 0 0 auto; padding: 14px 22px 9px; background: #fff; border-top: 1px solid var(--network-border); position: relative; z-index: 800; }
+.network-time-console .frise { margin: 0; }
+.network-time-console .frise-boutons { display: flex; gap: 5px; margin-bottom: 10px; }
+.network-time-console .frise-boutons button { padding: 5px 7px; font-size: 11px; background: #fff; border-color: #d8dfe7; border-radius: 3px; }
+.network-time-console .frise-boutons button[aria-pressed=true] { background: #001a70; color: #fff; }
+.network-time-console .frise-boutons input { width: 181px; min-width: 0; padding: 5px 7px; font-size: 12px; border-color: #d8dfe7; border-radius: 3px; }
+.network-time-console .frise-range { margin: 4px 0; height: 8px; }
+.network-time-console .frise-info { margin: 7px 0 4px; min-height: 14px; font-size: 10px; color: #73808a; }
+.network-time-console .frise-mois { font-size: 10px; color: #73808a; }
+.network-map-footer { display: flex; align-items: start; justify-content: space-between; gap: 16px; padding-top: 8px; border-top: 1px solid #edf0f3; }
+.network-map-footer summary { cursor: pointer; font-size: 11px; color: #526371; }
+.network-map-footer .legende, .network-map-footer .exports { padding-top: 10px; font-size: 10px; gap: 8px 12px; }
+.network-quick-exports { max-width: 53%; }
+.network-map-footer .exports a { white-space: nowrap; }
+.network-scenario-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 22px 10px; }
+.network-scenario-title { display: flex; align-items: center; gap: 10px; }
+.network-scenario-title > div { display: flex; flex-direction: column; gap: 3px; }
+.network-scenario-title strong { font-size: 13px; font-weight: 600; }
+.network-scenario-title > div > span { font-size: 11px; color: #73808a; }
+.network-scenario-header .lettre { border-radius: 3px; width: 29px; height: 29px; font-size: 13px; }
+.network-scenario-summary { display: flex; gap: 14px; flex-wrap: wrap; padding: 0 22px 12px; font-size: 11px; color: #687684; border-bottom: 1px solid #e8edf1; }
+.network-scenario-summary b { font-size: 13px; font-weight: 500; }
+.network-panel-simulation { border-bottom: 1px solid #e8edf1; }
+.network-panel-simulation > summary { padding: 10px 22px; font-size: 11px; color: #001a70; cursor: pointer; }
+.network-panel-simulation .simulation { padding: 4px 22px 12px; }
+.network-panel-simulation .ajout { flex-wrap: wrap; }
+.network-panel-simulation .ajout input { min-width: 150px; }
+.network-panel-simulation[open] { max-height: 260px; overflow: auto; flex-shrink: 0; }
+.network-comparison, .network-rescue-workspace { height: auto; min-height: calc(100dvh - 66px); }
+.network-comparison-tools { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 19px 26px; background: #f6f8fa; border-bottom: 1px solid var(--network-border); }
+.network-comparison-tools h2 { font-size: 18px; font-weight: 600; }
+.network-comparison-tools p { font-size: 11px; margin: 5px 0 0; color: #73808a; }
+.network-comparison-shortcuts { display: flex; flex-wrap: wrap; gap: 6px; }
+.network-comparison-shortcuts button { font-size: 11px; }
+.network-dual-body { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 1px; min-height: 700px; height: calc(100dvh - 205px); background: var(--network-border); }
+.network-dual-body .network-map-surface { min-height: 260px; }
+.network-dual-body .network-time-console { padding: 12px 18px 9px; }
+.network-dual-body .network-map-status { max-width: calc(100% - 83px); left: 58px; font-size: 10px; }
+.network-full-dossier { flex-shrink: 0; background: #fff; border-block: 1px solid var(--network-border); }
+.network-full-dossier > summary { padding: 17px 26px; cursor: pointer; color: #001a70; font-size: 13px; font-weight: 500; }
+.network-full-dossier > .details { margin: 0; border: 0; border-radius: 0; padding: 5px 26px 26px; }
+.network-differences { padding: 0 26px 24px; background: #fff; }
+.network-differences > section { margin-top: 0; }
+.network-rescue-scroll { overflow: auto; min-width: 0; background: #fff; }
+.network-rescue-scroll .plan-secours { border: 0; border-radius: 0; padding: 18px 22px; }
+.network-rescue-workspace .network-dual-body { min-height: 750px; height: calc(100dvh - 124px); }
+.network-rescue-workspace .network-map-panel .network-map-surface { min-height: 420px; }
+@media (min-width: 1700px) {
+  .network-single-body { grid-template-columns: 385px minmax(0,1fr); }
+  .network-dossier-header, .network-overview, .network-dossier .details { padding-inline: 26px; }
+}
+@media (max-width: 1150px) {
+  .network-toolbar { padding-inline: 16px; }
+  .network-territory { display: none; }
+  .network-single-body { grid-template-columns: 310px minmax(0,1fr); }
+  .network-dossier-header, .network-overview, .network-dossier .details { padding-inline: 17px; }
+  .network-comparison-tools { align-items: start; }
+  .network-comparison-shortcuts { justify-content: end; }
+  .network-map-status { font-size: 10px; }
+}
+@media (max-width: 850px) {
+  .network-workspace { height: auto; min-height: calc(100dvh - 66px); }
+  .network-toolbar { flex-wrap: wrap; gap: 10px; padding: 12px 16px; }
+  .network-search { width: 100%; }
+  .network-toolbar-actions { width: 100%; justify-content: space-between; }
+  .network-single-body, .network-single-body.network-dossier-expanded { grid-template-columns: minmax(0,1fr); }
+  .network-single-body > .network-map-panel { order: -1; height: 700px; }
+  .network-dossier { max-height: none; border-right: 0; }
+  .network-dossier-scroll { overflow: visible; }
+  .network-dual-body { grid-template-columns: minmax(0,1fr); height: auto; gap: 16px; }
+  .network-dual-body > .network-map-panel { height: 760px; }
+  .network-comparison-tools { align-items: stretch; flex-direction: column; padding: 18px 16px; }
+  .network-comparison-shortcuts { justify-content: start; }
+  .network-rescue-workspace .network-dual-body { height: auto; }
+  .network-rescue-scroll { max-height: none; overflow: visible; }
+  .network-full-dossier .colonnes.deux { grid-template-columns: 1fr; }
+  .network-time-console { padding-inline: 14px; }
+  .network-full-dossier > .details { padding-inline: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .network-workspace * { scroll-behavior: auto !important; } }
+
+.network-scenario-explanation { border-bottom: 1px solid #e8edf1; padding: 8px 22px; color: #64727e; font-size: 11px; }
+.network-scenario-explanation summary { cursor: pointer; }
+.network-scenario-explanation p { margin: 8px 0 2px; line-height: 1.5; }
+.network-dossier .formulaire-note .deux { grid-template-columns: minmax(0,1fr); }
+
+.network-mobile-selection { display: none; }
+[data-network-dossier] { scroll-margin-top: 82px; }
+[data-network-dossier]:focus-visible { outline: 2px solid #1057c8; outline-offset: -2px; }
+@media (max-width: 850px) {
+  .network-mobile-selection { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 12px 16px; border: 0; border-radius: 0; border-bottom: 1px solid #d5ddeb; background: #eaf0fa; text-align: left; font-size: 12px; }
+  .network-mobile-selection span { font-weight: 600; white-space: nowrap; }
+}

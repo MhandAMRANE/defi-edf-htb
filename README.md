@@ -36,8 +36,10 @@ interactions sont simulées ; les ressources et captures sont dans `maquettes/`.
 
 ## Utiliser l'espace Réseau
 
-L'interface TRK réunit les deux situations A/B, la frise des risques, les
-simulations datées, les détails d'ouvrages et les exports. Cliquer sur un ouvrage
+L’interface reprend les maquettes dans cinq espaces : **Réseau**, **Comparer**,
+**Travaux**, **Rapports** et **Réglages**. Elle conserve le moteur et les outils
+de TRK : deux situations A/B, frise des risques, simulations datées, détails
+d’ouvrages, annotations et plans de secours. Cliquer sur un ouvrage
 pour consulter sa popup. La recherche de ligne ouvre aussi son historique, sa
 disponibilité et les outils de préparation de travaux. Le lien de la page
 conserve les dates, les ouvrages simulés et les intervalles des deux scénarios.
@@ -50,6 +52,21 @@ La configuration et les hypothèses du graphe sont éditables par JSON. Le scrip
 `python -m scripts.verifier_configuration --base` vérifie les fichiers et leurs
 références contre le jeu importé. Les mêmes calculs alimentent la carte, les fiches,
 les rapports et les anciennes routes d'API.
+
+## Mettre à jour une installation existante
+
+Après récupération de `dev`, reconstruire le service et appliquer la migration
+idempotente (les données existantes sont conservées) :
+
+```bash
+docker compose -p htb-demo --env-file .env.demo.example up -d --build api
+docker compose -p htb-demo --env-file .env.demo.example exec api python -m scripts.init_db
+```
+
+Les préférences cartographiques de **Réglages** sont locales au navigateur. Les
+hypothèses serveur sont consultables et exportables en JSON ; leur modification
+reste réalisée dans les fichiers de configuration. Le PDF utilise l’impression
+du rapport HTML ; Word, SVG, PNG et CSV sont des téléchargements directs.
 
 ## Installation locale pour le développement
 
@@ -157,6 +174,7 @@ est créé : [données enrichies](docs/DONNEES_ENRICHIES.md).
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest -q tests demo/test_donnees_demo.py
+npm --prefix frontend test
 npm --prefix frontend run build
 npm --prefix frontend run lint
 ```

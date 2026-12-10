@@ -195,3 +195,23 @@ docker rm -f htb-test
 Ces tests chargent le jeu fictif dans cette base. Sans `TEST_DATABASE_URL`, les
 tests unitaires sont exécutés et les tests PostGIS sont explicitement ignorés.
 Le build TypeScript et le lint sont les autres contrôles attendus.
+
+
+## Interface issue des maquettes
+
+La coque React comporte cinq routes principales sous `/app/` : `/`, `/comparaison`,
+`/travaux`, `/rapports` et `/parametres`. Les anciennes routes `/comparer`, `/ligne/:id`,
+`/outils/*` et `/importer` restent redirigées avec leurs paramètres utiles.
+
+Les pages sont chargées à la demande. `scenario-url.ts` relit les mêmes scénarios
+pour la carte et les rapports ; la navigation transporte leurs paramètres.
+`preferences.ts` et `PreferencesProvider` partagent les options cartographiques,
+enregistrées localement avec validation et repli si le stockage est indisponible.
+Le dossier et la carte réutilisent les composants métier de TRK ; `api.ts` reste
+l’unique accès commun aux situations et paramètres. Les imports annulent un aperçu
+obsolète et empêchent une seconde soumission pendant l’enregistrement.
+
+Travaux lit `/evenements` et `/travaux/conflits`. Rapports prévisualise le HTML
+produit par `/rapport` dans une iframe isolée ; les liens d’export emploient les
+mêmes paramètres de scénario, dont les restitutions. Réglages lit `/parametres`
+et `/periode`, et n’écrit pas de configuration métier sur le serveur.

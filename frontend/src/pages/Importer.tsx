@@ -2,16 +2,18 @@
 //   1. l'aperçu : l'API vérifie le fichier SANS rien enregistrer et dit ce qui va ou ne va pas ;
 //   2. l'import : on enregistre les chantiers valides.
 // En bas : les conflits du planning et le journal des imports.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   API,
   decaler,
   invaliderPeriode,
-  get,
+  erreurAPI,
+  rafraichir as rafraichirDonnees,
+  useChargement,
   lisible,
   maintenant,
-  usePeriode,
+  usePeriodeEtat,
 } from "../api";
 
 type LigneApercu = {
@@ -51,16 +53,16 @@ type Import = {
 const ICONES = { ok: "Valide", avertissement: "Avertissement", erreur: "Erreur" };
 
 // Envoie le fichier à l'API (formulaire "multipart", comme un formulaire web avec pièce jointe)
-async function envoyer(chemin: string, fichier: File) {
+async function envoyer(chemin: string, fichier: File, signal?: AbortSignal) {
   const formulaire = new FormData();
   formulaire.append("fichier", fichier);
   const r = await fetch(`${API}${chemin}`, {
     method: "POST",
     body: formulaire,
+    signal,
   });
-  const json = await r.json();
-  if (!r.ok) throw new Error(json.detail ?? "Erreur de l'API");
-  return json;
+  if (!r.ok) throw new Error(await erreurAPI(r));
+  return r.json();
 }
 
 export default function Importer() {
@@ -70,42 +72,49 @@ export default function Importer() {
   const [remplacer, setRemplacer] = useState(false);
   const [message, setMessage] = useState("");
   const [erreur, setErreur] = useState("");
-  const [conflits, setConflits] = useState<Conflit[]>([]);
-  const [journal, setJournal] = useState<Import[]>([]);
+  const [lecture, setLecture] = useState(false);
+  const [enregistrement, setEnregistrement] = useState(false);
+  const lectureCourante = useRef<AbortController | null>(null);
+  const importEnCours = useRef(false);
   const [toutVoir, setToutVoir] = useState(false);
 
-  // Conflits sur les 4 prochains mois + journal des imports (rechargés après chaque import)
-  const periode = usePeriode();
-  function rafraichir() {
-    // toute la période du prévisionnel (EDF : mars à novembre 2027), sinon les 4 prochains mois
-    const d = periode?.prevision?.debut.slice(0, 16) ?? maintenant();
-    const f = periode?.prevision?.fin.slice(0, 16) ?? decaler(d, 24 * 120);
-    get<Conflit[]>("/travaux/conflits", { debut: d, fin: f })
-      .then(setConflits)
-      .catch((e: Error) => setErreur(e.message));
-    get<Import[]>("/imports")
-      .then(setJournal)
-      .catch((e: Error) => setErreur(e.message));
-  }
-  useEffect(rafraichir, [periode]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Les hooks annulent les lectures devenues obsolètes et se rafraîchissent après import.
+  const { periode, erreur: erreurPeriode } = usePeriodeEtat();
+  const d = periode?.prevision?.debut.slice(0, 16) ?? maintenant();
+  const f = periode?.prevision?.fin.slice(0, 16) ?? decaler(d, 24 * 120);
+  const controle = useChargement<Conflit[]>("/travaux/conflits", periode ? { debut: d, fin: f } : null);
+  const imports = useChargement<Import[]>("/imports", {});
+  const conflits = controle.donnees ?? [];
+  const journal = imports.donnees ?? [];
+  useEffect(() => () => lectureCourante.current?.abort(), []);
 
   // Étape 1 : dès qu'on choisit un fichier, on demande l'aperçu
   async function choisir(f: File | undefined) {
-    if (!f) return;
+    if (!f || importEnCours.current) return;
+    lectureCourante.current?.abort();
+    const controleur = new AbortController();
+    lectureCourante.current = controleur;
+    setLecture(true);
     setFichier(f);
     setApercu(null);
     setMessage("");
     setErreur("");
     try {
-      setApercu(await envoyer("/travaux/apercu", f));
+      const resultat = await envoyer("/travaux/apercu", f, controleur.signal);
+      if (!controleur.signal.aborted) setApercu(resultat);
     } catch (e) {
-      setErreur((e as Error).message);
+      if (!controleur.signal.aborted) setErreur((e as Error).message);
+    } finally {
+      if (!controleur.signal.aborted) setLecture(false);
     }
   }
 
   // Étape 2 : on enregistre
   async function importer() {
-    if (!fichier) return;
+    if (!fichier || !apercu || importEnCours.current || lecture) return;
+    importEnCours.current = true;
+    setEnregistrement(true);
+    setErreur("");
     try {
       const r = await envoyer(
         `/travaux/importer?remplacer_planning=${remplacer}`,
@@ -117,9 +126,12 @@ export default function Importer() {
       setApercu(null);
       setFichier(null);
       invaliderPeriode();
-      rafraichir();
+      rafraichirDonnees();
     } catch (e) {
       setErreur((e as Error).message);
+    } finally {
+      importEnCours.current = false;
+      setEnregistrement(false);
     }
   }
 
@@ -144,6 +156,7 @@ export default function Importer() {
         <input
           type="file"
           accept=".csv,.xlsx"
+          disabled={enregistrement}
           hidden
           onChange={(e) => choisir(e.target.files?.[0])}
         />
@@ -155,8 +168,10 @@ export default function Importer() {
         {fichier && <em>{fichier.name}</em>}
       </label>
 
-      {erreur && <div className="erreur">{erreur}</div>}
-      {message && <div className="alerte vert">{message}</div>}
+      {erreur && <div className="erreur" role="alert">{erreur}</div>}
+      {lecture && <p role="status">Vérification du fichier…</p>}
+      {enregistrement && <p role="status">Enregistrement du programme…</p>}
+      {message && <div className="alerte vert" role="status">{message}</div>}
 
       {/* ---------- L'aperçu ---------- */}
       {apercu && (
@@ -171,7 +186,7 @@ export default function Importer() {
               {apercu.nb_erreurs} erreur(s) (ne seront pas importées)
             </span>
           </div>
-          <table>
+          <div className="table-scroll"><table>
             <thead>
               <tr>
                 <th></th>
@@ -198,22 +213,23 @@ export default function Importer() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
           <div className="actions">
             <label>
               <input
                 type="checkbox"
                 checked={remplacer}
+                disabled={enregistrement}
                 onChange={(e) => setRemplacer(e.target.checked)}
               />
               Remplacer les travaux prévus qui n’ont pas encore commencé
             </label>
             <button
               className="bouton"
-              disabled={aImporter === 0}
+              disabled={aImporter === 0 || enregistrement || lecture}
               onClick={importer}
             >
-              Importer les {aImporter} chantier(s) valides
+              {enregistrement ? "Import en cours…" : `Importer les ${aImporter} chantier(s) valides`}
             </button>
           </div>
         </div>
@@ -222,7 +238,9 @@ export default function Importer() {
       {/* ---------- Les conflits du planning ---------- */}
       <div className="carte-blanche">
         <h3>Moments où le planning fragilise le réseau (risque N-1)</h3>
-        {conflits.length === 0 && <p>Aucun conflit détecté.</p>}
+        {(erreurPeriode || controle.erreur) && <p className="erreur" role="alert">{erreurPeriode || controle.erreur}</p>}
+        {(controle.chargement || (!periode && !erreurPeriode)) && <p role="status">Analyse des conflits du programme…</p>}
+        {controle.donnees && conflits.length === 0 && <p>Aucun conflit détecté.</p>}
         <ul className="conflits">
           {/* les plus graves d'abord (score le plus bas), et seulement 5 sauf si on demande tout */}
           {[...conflits]
@@ -254,7 +272,10 @@ export default function Importer() {
       {/* ---------- Le journal des imports ---------- */}
       <div className="carte-blanche">
         <h3>Journal des imports</h3>
-        <table>
+        {imports.erreur && <p className="erreur" role="alert">{imports.erreur}</p>}
+        {imports.chargement && <p role="status">Chargement du journal…</p>}
+        {imports.donnees && journal.length === 0 && <p>Aucun import enregistré.</p>}
+        <div className="table-scroll"><table>
           <thead>
             <tr>
               <th>Date</th>
@@ -275,7 +296,7 @@ export default function Importer() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </div>
     </>
   );
