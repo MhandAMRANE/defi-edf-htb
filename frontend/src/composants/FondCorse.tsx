@@ -5,25 +5,9 @@ import { GeoJSON, Pane } from "react-leaflet";
 import type { PathOptions } from "leaflet";
 import type { GeoJsonObject } from "geojson";
 
-export const ATTRIBUTION_CORSE =
-  'Contour Corse : <a href="https://www.data.gouv.fr/datasets/contours-administratifs" target="_blank" rel="noopener noreferrer">data.gouv.fr · IGN Admin Express</a> — <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL 1.0</a>';
+import { ATTRIBUTION_CORSE, chargerContour } from "./contour-corse";
 
 const STYLE_CONTOUR: PathOptions = { color: "#a5afa4", weight: 1.2, fillColor: "#eef0e7", fillOpacity: 1, opacity: 1 };
-
-let chargement: Promise<GeoJsonObject> | null = null;
-
-function chargerContour(): Promise<GeoJsonObject> {
-  chargement ??= fetch(`${import.meta.env.BASE_URL}contour-corse.geojson`)
-    .then((reponse) => {
-      if (!reponse.ok) throw new Error("Contour local indisponible");
-      return reponse.json() as Promise<GeoJsonObject>;
-    })
-    .catch((erreur) => {
-      chargement = null;
-      throw erreur;
-    });
-  return chargement;
-}
 
 // Sous les tuiles OSM et les ouvrages : visible sans accès Internet.
 // Aucun clic, infobulle ni donnée d'infrastructure dans ce fond administratif.

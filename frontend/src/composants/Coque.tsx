@@ -2,6 +2,7 @@ import { Suspense, useEffect, useMemo, type MouseEvent } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useChargement, usePeriode } from "../api";
 import { cibleNavigation } from "../navigation";
+import { destinationRapport } from "../rapport-contexte";
 import Icone from "./Icone";
 import { useAdresseLecture } from "../reseau/useAdresseLecture";
 import { creerNomsPostes } from "./libelles-postes";
@@ -30,7 +31,7 @@ export default function Coque() {
   )), [reseau]);
   const postes = reseau?.features.filter(ouvrage => ouvrage.properties.objet === "poste").length;
   const lignes = reseau?.features.filter(ouvrage => ouvrage.properties.objet === "ligne").length;
-  const cible = (path: string) => cibleNavigation(path, search);
+  const cible = (path: string) => path === "/rapports" ? destinationRapport(adresse.url, { origine: pathname }) : cibleNavigation(path, search);
   const donnees = new URLSearchParams(search);
   donnees.set("reglage", "donnees");
 
@@ -51,7 +52,7 @@ export default function Coque() {
           {periode && <span>{periode.jeu_fictif ? "Démonstration fictive" : "Réseau de référence"}</span>}
           {reseau && <small>{postes} postes · {lignes} lignes</small>}
         </Link>
-        <Link onClick={memoriserAvantLien} className="platform-primary" to={cible("/rapports")}><Icone nom="export" /> Exporter</Link>
+        <Link onClick={memoriserAvantLien} className="platform-primary" to={destinationRapport(adresse.url, { origine: pathname })}><Icone nom="export" /> Exporter</Link>
       </div>
     </header>
     <div className="platform-shell">

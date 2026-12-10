@@ -24,7 +24,7 @@ from fastapi.responses import (
 from pydantic import BaseModel, Field, TypeAdapter, model_validator, AfterValidator
 from sqlalchemy import text
 
-from backend import analyse, annotations, secours, stats, travaux, situation, visualisation, rapport
+from backend import analyse, annotations, secours, stats, travaux, situation, visualisation, rapport, rapport_contexte
 from backend.modele import CONSIGNABLES
 from commun.configuration import configuration
 from commun.db import get_engine
@@ -658,22 +658,59 @@ def rapport_situation(
     consignations: ConsignationsQuery = None,
     restitues: OuvragesQuery = None,
     format: str = "html",
+    sections: Annotated[str | None, Query(max_length=400)] = None,
+    sel: Annotated[str | None, Query(max_length=220)] = None,
+    focus: Annotated[str | None, Query(max_length=100)] = None,
+    planning_debut: Instant | None = None,
+    planning_fin: Instant | None = None,
+    planning_etat: Annotated[str, Query(max_length=30)] = "tous",
+    planning_recherche: Annotated[str, Query(max_length=500)] = "",
+    planning_ids: Annotated[str | None, Query(max_length=11000)] = None,
 ):
-    """Rapport complet d'une situation : carte, état, alertes et leur description.
-    format = html (imprimable en PDF depuis le navigateur) ou docx (Word)."""
+    """Rapport composé d'une situation, en HTML imprimable ou en Word.
+
+    sections est une liste de rubriques séparées par une virgule. Son absence
+    conserve le rapport complet ; une chaîne vide conserve uniquement le contexte.
+    """
+    if format not in ("html", "docx"):
+        raise HTTPException(400, "format doit valoir html ou docx")
+    try:
+        selection = rapport.normaliser_sections(
+            [cle.strip() for cle in sections.split(",") if cle.strip()]
+            if sections is not None
+            else None
+        )
+        options = rapport_contexte.preparer_options(
+            sel, focus, selection, planning_debut=planning_debut, planning_fin=planning_fin,
+            planning_etat=planning_etat, planning_recherche=planning_recherche, planning_ids=planning_ids,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
     with engine.connect() as conn:
         f, p, c = _simulation(conn, fictifs, pertes, consignations, restitues)
-        situ, details = donnees_rapport(conn, instant, f, p, c)
+        situ, details = donnees_rapport(
+            conn, instant, f, p, c,
+            avec_details=bool(set(selection) & rapport.SECTIONS_AVEC_DETAILS),
+        )
+        contexte = None
+        if sel or focus or set(selection) & rapport_contexte.SECTIONS.keys():
+            try:
+                contexte = rapport_contexte.charger_contexte(
+                    conn, situ, options, selection, fictifs=f, pertes=p, consignations=c,
+                )
+            except KeyError as exc:
+                raise HTTPException(404, str(exc.args[0])) from exc
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from exc
     nom = f"rapport_reseau_{instant:%Y%m%d_%H%M}"
     if format == "docx":
         return Response(
-            rapport.en_word(situ, details),
+            rapport.en_word(situ, details, sections=selection, contexte=contexte),
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             headers={"Content-Disposition": f'attachment; filename="{nom}.docx"'},
         )
     if format == "html":
-        return HTMLResponse(rapport.en_html(situ, details))
-    raise HTTPException(400, "format doit valoir html ou docx")
+        return HTMLResponse(rapport.en_html(situ, details, sections=selection, contexte=contexte))
 
 
 @app.get("/export/carte", tags=["Export"])

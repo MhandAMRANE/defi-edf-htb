@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { destinationRapport } from "../rapport-contexte";
 import { FONDS, invaliderPeriode, lisible, rafraichir, useChargement, usePeriodeEtat } from "../api";
 import { PREFERENCES_PAR_DEFAUT, usePreferences, type Preferences } from "../preferences";
 
@@ -31,12 +32,6 @@ export default function Parametres() {
     setPreferences(valeurs);
     setMessage("Préférences appliquées.");
   }
-  function exporter() {
-    if (!hypotheses) return;
-    const adresse = URL.createObjectURL(new Blob([JSON.stringify(hypotheses, null, 2)], {type:"application/json"}));
-    const lien = document.createElement("a"); lien.href = adresse; lien.download = "hypotheses-htb-actives.json"; lien.click();
-    setTimeout(() => URL.revokeObjectURL(adresse), 1000);
-  }
   const sources = hypotheses?.alimentation?.sources ?? [];
   const moisHiver = hypotheses?.saisons?.mois_hiver ?? [];
   return <section className="settings-page">
@@ -59,7 +54,7 @@ export default function Parametres() {
         {section === "modele" && <>
           <h2>Hypothèses actives</h2><p className="settings-intro">Valeurs effectives du serveur. Elles sont configurées par les fichiers JSON du projet et rechargées après modification.</p>
           {erreur && <p className="erreur" role="alert">{erreur}</p>}{chargement && <p role="status">Chargement des hypothèses…</p>}
-          {hypotheses && <><dl className="settings-values"><dt>Sources d’alimentation</dt><dd>{sources.length ? sources.join(", ") : "Sans source explicite : analyse de connectivité uniquement"}</dd><dt>Mois d’hiver</dt><dd>{moisHiver.length ? moisHiver.map(m => MOIS[m-1] ?? m).join(", ") : "Non renseignés"}</dd><dt>Pertes supplémentaires N−1</dt><dd>{hypotheses.analyse_n1?.types_ouvrages?.map(t => TYPES[t] ?? t).join(", ") || "Non renseignées"}</dd><dt>Double jeu de barres</dt><dd>À partir de {hypotheses.modele_postes?.nb_lignes_pour_double_jeu_de_barres ?? "—"} lignes</dd><dt>Transformateurs par défaut</dt><dd>{hypotheses.modele_postes?.transformateurs_par_poste ?? "—"}</dd><dt>Gamme de puissance</dt><dd>{hypotheses.modele_postes?.puissances_transformateurs_mva?.join(" / ") ?? "—"} MVA</dd></dl><button onClick={exporter}>Télécharger les hypothèses actives (JSON)</button><details className="settings-json"><summary>Consulter la configuration complète</summary><pre>{JSON.stringify(hypotheses,null,2)}</pre></details></>}
+          {hypotheses && <><dl className="settings-values"><dt>Sources d’alimentation</dt><dd>{sources.length ? sources.join(", ") : "Sans source explicite : analyse de connectivité uniquement"}</dd><dt>Mois d’hiver</dt><dd>{moisHiver.length ? moisHiver.map(m => MOIS[m-1] ?? m).join(", ") : "Non renseignés"}</dd><dt>Pertes supplémentaires N−1</dt><dd>{hypotheses.analyse_n1?.types_ouvrages?.map(t => TYPES[t] ?? t).join(", ") || "Non renseignées"}</dd><dt>Double jeu de barres</dt><dd>À partir de {hypotheses.modele_postes?.nb_lignes_pour_double_jeu_de_barres ?? "—"} lignes</dd><dt>Transformateurs par défaut</dt><dd>{hypotheses.modele_postes?.transformateurs_par_poste ?? "—"}</dd><dt>Gamme de puissance</dt><dd>{hypotheses.modele_postes?.puissances_transformateurs_mva?.join(" / ") ?? "—"} MVA</dd></dl><Link to={destinationRapport(url, { origine: "/parametres", sections: ["hypotheses"] })}>Exporter les hypothèses</Link><details className="settings-json"><summary>Consulter la configuration complète</summary><pre>{JSON.stringify(hypotheses,null,2)}</pre></details></>}
           <p className="settings-note">Les caractéristiques électriques et les secours ajoutés au référentiel sont des hypothèses documentées. Les résultats servent à l’étude du prototype.</p>
         </>}
         {section === "identite" && <>

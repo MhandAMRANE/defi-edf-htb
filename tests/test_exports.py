@@ -1,12 +1,15 @@
 """Exports autonomes construits depuis un seul snapshot TRK, sans base."""
 
 import io
+import re
 from datetime import datetime
 from xml.etree import ElementTree as ET
 
 from docx import Document
 
 from backend import rapport
+
+import pytest
 
 
 def donnees():
@@ -212,3 +215,88 @@ def test_les_alternatives_fictives_gardent_leur_classement_dans_les_deux_rapport
         assert "Déficit résiduel" in texte
         assert texte.count("Alternative mobile") == 1
         assert "données anonymisées" not in texte.lower()
+
+
+@pytest.mark.parametrize("format_", ["html", "word"])
+def test_une_composition_ninclut_que_les_rubriques_choisies_et_dans_lordre_du_document(format_, monkeypatch):
+    s, details = donnees()
+
+    def image_interdite(*args, **kwargs):
+        pytest.fail("Une rubrique décochée ne doit pas générer d’image")
+
+    monkeypatch.setattr(rapport, "carte", image_interdite)
+    monkeypatch.setattr(rapport, "schema_poste", image_interdite)
+    if format_ == "html":
+        texte = rapport.en_html(s, details, sections=["lignes", "contraintes", "lignes"])
+        assert re.findall(r'<section class="rapport-section" id="([^"]+)"', texte) == ["contraintes", "lignes"]
+    else:
+        texte, document = texte_word(rapport.en_word(s, details, sections=["lignes", "contraintes", "lignes"]))
+        assert len(document.tables) == 2
+        assert not document.inline_shapes
+    assert texte.index("Contraintes actives et annotations") < texte.index("État détaillé des lignes")
+    assert "Contrainte fictive" in texte
+    assert "Chemins restants" not in texte
+    assert "Alternatives de secours fictives — à valider" not in texte
+    assert "Sous-schémas des postes concernés" not in texte
+
+
+@pytest.mark.parametrize("format_", ["html", "word"])
+def test_une_composition_vide_conserve_la_date_la_provenance_et_les_limites(format_, monkeypatch):
+    s, details = donnees()
+
+    def image_interdite(*args, **kwargs):
+        pytest.fail("Une composition vide ne doit pas générer d’image")
+
+    monkeypatch.setattr(rapport, "carte", image_interdite)
+    monkeypatch.setattr(rapport, "schema_poste", image_interdite)
+    if format_ == "html":
+        texte = rapport.en_html(s, details, sections=[])
+        assert '<section class="rapport-section"' not in texte
+        assert "&lt;à valider&gt;" in texte
+    else:
+        texte, document = texte_word(rapport.en_word(s, details, sections=[]))
+        assert not document.tables
+        assert not document.inline_shapes
+    for obligatoire in ["04/01/2027", "Prévisionnel fictif", "Prototype pédagogique", "Architecture hypothétique"]:
+        assert obligatoire in texte
+    assert "Jeu de barres consigné" not in texte
+    assert "Contrainte fictive" not in texte
+
+
+@pytest.mark.parametrize("format_", ["html", "word"])
+def test_les_transits_choisis_sans_mesure_restent_explicitement_indisponibles(format_):
+    s, details = donnees()
+    texte = rapport.en_html(s, details, sections=["transits"]) if format_ == "html" else texte_word(rapport.en_word(s, details, sections=["transits"]))[0]
+    assert "Transits à cet instant (historique)" in texte
+    assert "Aucune mesure de transit disponible à cet instant." in texte
+
+
+@pytest.mark.parametrize("format_", ["html", "word"])
+def test_hors_couverture_ne_devient_pas_une_absence_de_contrainte(format_):
+    s, details = donnees()
+    s["donnees"]["couvert"] = False
+    texte = rapport.en_html(s, details, sections=["contraintes"]) if format_ == "html" else texte_word(rapport.en_word(s, details, sections=["contraintes"]))[0]
+    assert "Non déterminé : hors couverture." in texte
+    assert "Données hors couverture" in texte
+
+
+def test_une_cle_de_rubrique_inconnue_est_refusee():
+    s, details = donnees()
+    for rendre in (rapport.en_html, rapport.en_word):
+        with pytest.raises(ValueError, match="inconnue"):
+            rendre(s, details, sections=["inventee"])
+
+
+def test_les_tableaux_word_tiennent_dans_la_page_et_repetent_leur_entete():
+    from docx.oxml.ns import qn
+    from docx.shared import Cm
+
+    s, details = donnees()
+    _, doc = texte_word(rapport.en_word(s, details, sections=["indispo", "contraintes", "lignes", "equipements", "chemins"]))
+    largeur_page = doc.sections[0].page_width - doc.sections[0].left_margin - doc.sections[0].right_margin
+    for tableau in doc.tables:
+        assert abs(sum(colonne.width for colonne in tableau.columns) - largeur_page) < Cm(0.01)
+        assert tableau.rows[0]._tr.find("w:trPr/w:tblHeader", tableau.rows[0]._tr.nsmap) is not None
+        for ligne in tableau.rows[1:]:
+            assert ligne._tr.find("w:trPr/w:cantSplit", ligne._tr.nsmap) is not None
+    assert doc.sections[0].footer._element.find(f".//{qn('w:fldSimple')}").get(qn("w:instr")) == "PAGE"

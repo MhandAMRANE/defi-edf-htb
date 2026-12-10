@@ -8,12 +8,14 @@ Le même rapport sert pour :
 import html
 import io
 import textwrap
+from collections.abc import Sequence
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 
-from backend import sous_schemas
+from backend import rapport_contexte, sous_schemas
 
 # Même code couleur que le site : gris pour le normal, couleur réservée à ce qui demande l'attention
 GRIS, BLEU, ORANGE, ROUGE = "#9A9A96", "#1F5FBF", "#D9822B", "#C62828"
@@ -495,193 +497,426 @@ LIMITES = (
     "topologique : elle ne vérifie pas la capacité thermique des lignes restantes."
 )
 
+# Ordre commun à l’aperçu HTML, au PDF imprimé et au document Word.
+SECTIONS = {
+    "synthese": "Synthèse de la situation",
+    "carte": "Carte du réseau",
+    "indispo": "Ouvrages indisponibles",
+    "coupes": "Postes sans alimentation",
+    "alertes": "Alertes N-1 : ouvrages dont la perte couperait des postes",
+    "contraintes": "Contraintes actives et annotations",
+    "lignes": "État détaillé des lignes",
+    "equipements": "Équipements des postes concernés",
+    "chemins": "Chemins restants",
+    "options": "Alternatives de secours fictives — à valider",
+    "schemas": "Sous-schémas des postes concernés",
+    "transits": "Transits à cet instant (historique)",
+}
+SECTIONS_PAR_DEFAUT = tuple(SECTIONS)
+SECTIONS.update(rapport_contexte.SECTIONS)
+SECTIONS_AVEC_DETAILS = frozenset(("equipements", "chemins", "options", "schemas"))
+LARGEURS = {
+    "indispo": (4.1, 2.4, 2.1, 2.5, 5.9),
+    "coupes": (3.1, 2.2, 2.4, 9.3),
+    "alertes": (3.3, 1.5, 1.8, 2.2, 8.2),
+    "contraintes": (3.4, 2.5, 3.2, 7.9),
+    "lignes": (3.7, 2.6, 2.6, 2.7, 3.7, 1.7),
+    "equipements": (2.4, 3.5, 3.1, 2.5, 5.5),
+    "chemins": (2.6, 2.6, 11.8),
+    "options": (2.1, 0.9, 6.8, 3.5, 3.7),
+    "transits": (12, 5),
+}
+
+
+def normaliser_sections(sections: Sequence[str] | None = None) -> tuple[str, ...]:
+    """None conserve le rapport complet ; une séquence vide choisit le dossier vide."""
+    if sections is None:
+        return SECTIONS_PAR_DEFAUT
+    choisies = set(sections)
+    inconnues = choisies - SECTIONS.keys()
+    if inconnues:
+        raise ValueError(f"Rubrique inconnue : {', '.join(sorted(inconnues))}")
+    return tuple(cle for cle in SECTIONS if cle in choisies)
+
+
+def _texte_vide(situ: dict, cle: str) -> str:
+    if not situ["donnees"]["couvert"]:
+        return "Non déterminé : hors couverture."
+    if cle == "transits":
+        return "Aucune mesure de transit disponible à cet instant."
+    if cle == "schemas":
+        return "Aucun poste concerné."
+    return "Aucun."
+
 
 # ============================================================================ HTML (imprimable en PDF)
-def en_html(situ: dict, details_postes=()) -> str:
-    s = _sections(situ, details_postes)
+STYLE_HTML = """
+:root { color-scheme: light; --marine: #20354a; --texte: #222; --muted: #555; --bord: #bbb; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--texte); font: 13px/1.5 Arial, Helvetica, sans-serif; }
+.document { max-width: 1040px; margin: auto; padding: 22px 28px 28px; }
+a { color: #28485f; text-underline-offset: 3px; }
+a:focus-visible, .table-wrap:focus-visible, summary:focus-visible { outline: 2px solid #28485f; outline-offset: 3px; }
+.entete { padding: 0 0 9px; border-bottom: 1px solid #444; }
+.masthead { margin: 0 0 6px; font-size: 10px; font-weight: 700; color: var(--marine); letter-spacing: .03em; }
+h1 { margin: 0 0 8px; color: var(--marine); font-size: 20px; font-weight: 600; line-height: 1.25; }
+.metadata { margin: 0; font-size: 11px; line-height: 1.6; }
+.metadata > div { display: flex; flex-wrap: wrap; column-gap: 5px; }
+.metadata dt { font-weight: 700; }
+.metadata dd { margin: 0; overflow-wrap: break-word; }
+.metadata .couverture { margin-left: 9px; }
+.renvoi-qualite { margin: 4px 0 0; font-size: 10px; }
+.sommaire { margin: 8px 0 12px; font-size: 11px; }
+.sommaire summary { cursor: pointer; color: #444; width: fit-content; padding: 2px 0; }
+.sommaire ol, .sommaire-impression ol { padding: 0; margin: 5px 0; list-style: none; display: flex; flex-wrap: wrap; gap: 3px 14px; }
+.sommaire li { min-width: 0; }
+.sommaire a { text-decoration: none; }
+.sommaire a:hover { text-decoration: underline; }
+.sommaire span, .sommaire-impression span { padding-right: 5px; font-variant-numeric: tabular-nums; }
+.sommaire-impression { display: none; }
+.rapport-section { margin: 18px 0 0; scroll-margin-top: 12px; }
+.section-entete { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.section-numero { color: var(--marine); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+h2 { color: var(--marine); font-size: 14px; line-height: 1.35; margin: 0; font-weight: 700; }
+h3 { color: var(--marine); font-size: 12px; margin: 12px 0 5px; }
+.indicateurs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 9px; border-block: 1px solid #999; }
+.indicateurs > div { padding: 6px 9px 5px 0; min-width: 0; }
+.indicateurs dt { font-size: 10px; line-height: 1.35; color: #444; }
+.indicateurs dd { margin: 3px 0 0; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.message p { margin: 3px 0; font-size: 11px; }
+.message strong { color: #222; }
+.table-wrap { width: 100%; overflow-x: auto; }
+table { width: 100%; min-width: 640px; border-collapse: collapse; table-layout: fixed; font-size: 11px; line-height: 1.45; }
+table[data-colonnes="2"] { min-width: 380px; }
+caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+th { padding: 6px 7px; background: #eee; border-block: 1px solid #999; color: #222; font-weight: 700; text-align: left; vertical-align: top; }
+td { border-bottom: 1px solid #ccc; padding: 6px 7px; vertical-align: top; }
+th, td { overflow-wrap: break-word; hyphens: auto; }
+.vide { margin: 0; color: #555; font-size: 11px; }
+.sous { color: #555; font-size: 10px; margin: 0 0 7px; }
+.carte-reseau { max-width: 360px; margin: 0 auto; }
+figure { margin: 0; }
+figcaption { margin-top: 5px; color: #444; font-size: 10px; line-height: 1.4; }
+svg { display: block; width: 100%; height: auto; }
+.sous-schema { margin: 12px 0 0; break-inside: avoid; }
+.sous-schema h3 { margin-top: 0; }
+.qualite { margin-top: 25px; padding-top: 10px; border-top: 1px solid #999; scroll-margin-top: 12px; }
+.qualite h2, .limites h2 { font-size: 12px; }
+.qualite p, .qualite li { font-size: 10px; line-height: 1.5; }
+.qualite p { margin: 6px 0; }
+.qualite ul { margin: 6px 0 0; padding-left: 18px; }
+.limites { margin-top: 15px; padding-top: 10px; border-top: 1px solid #ccc; }
+.limites p { margin: 5px 0 0; color: #555; font-size: 10px; line-height: 1.5; }
+@media (max-width: 680px) {
+  .document { padding: 16px; }
+  h1 { font-size: 18px; }
+  .metadata .couverture { margin-left: 0; }
+  .indicateurs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .indicateurs > div:nth-child(n+3) { border-top: 1px solid #ccc; }
+  h2 { font-size: 13px; }
+}
+@page { size: A4 portrait; margin: 16mm 17mm; }
+@media print {
+  body { font-size: 10pt; }
+  .document { max-width: none; padding: 0; }
+  .noprint, details.sommaire { display: none; }
+  .sommaire-impression { display: block; font-size: 8pt; margin-top: 8px; }
+  .sommaire-impression a { color: #222; text-decoration: none; }
+  h1 { font-size: 16pt; }
+  .rapport-section { margin-top: 16px; }
+  .section-entete, h3 { break-after: avoid; }
+  h2 { font-size: 11pt; }
+  .metadata, .indicateurs, .message { break-inside: avoid; }
+  .indicateurs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .indicateurs > div:nth-child(n+3) { border-top: 0; }
+  .table-wrap { overflow: visible; }
+  table, table[data-colonnes="2"] { min-width: 0; width: 100%; font-size: 8pt; }
+  th, td { overflow-wrap: anywhere; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  .carte-reseau { max-width: 90mm; break-inside: avoid; }
+  figure, .sous-schema { break-inside: avoid; }
+  .sous-schema svg { max-height: 165mm; }
+  .limites { break-inside: avoid; }
+}
+"""
+
+
+def en_html(situ: dict, details_postes=(), *, sections: Sequence[str] | None = None, contexte: dict | None = None) -> str:
+    selection = normaliser_sections(sections)
+    contexte = contexte or {}
+    for cle in set(selection) & rapport_contexte.SECTIONS.keys():
+        if cle not in contexte.get("rubriques", {}):
+            raise ValueError(f"Données manquantes pour la rubrique {cle}.")
+    s = _sections(situ, [*(details_postes.values() if isinstance(details_postes, dict) else details_postes), *contexte.get("details_postes", [])])
     e = html.escape
     m, k = situ["message"], situ["kpis"]
 
-    def tableau(cle, lignes):
+    def tableau(cle, lignes, entetes=None, largeurs=None, vide=None):
         if not lignes:
-            texte = (
-                "Aucun."
-                if situ["donnees"]["couvert"]
-                else "Non déterminé : hors couverture."
-            )
-            return f"<p class='vide'>{texte}</p>"
-        tete = "".join(f"<th>{e(h)}</th>" for h in ENTETES[cle])
+            return f'<p class="vide">{e(vide or _texte_vide(situ, cle))}</p>'
+        entetes = entetes if entetes is not None else ENTETES[cle]
+        largeurs = largeurs if largeurs is not None else LARGEURS[cle]
+        colonnes = "".join(f'<col style="width:{largeur / 17 * 100:.2f}%">' for largeur in largeurs)
+        tete = "".join(f'<th scope="col">{e(h)}</th>' for h in entetes)
         corps = "".join(
             "<tr>" + "".join(f"<td>{e(c)}</td>" for c in l) + "</tr>" for l in lignes
         )
-        return f"<table><thead><tr>{tete}</tr></thead><tbody>{corps}</tbody></table>"
+        return f'<div class="table-wrap" tabindex="0" role="region" aria-label="Tableau : {e(SECTIONS[cle])}"><table data-colonnes="{len(entetes)}"><caption>{e(SECTIONS[cle])}</caption><colgroup>{colonnes}</colgroup><thead><tr>{tete}</tr></thead><tbody>{corps}</tbody></table></div>'
 
-    svg = carte(situ, "svg").decode("utf-8")
-    svg = svg[svg.find("<svg") :]
-    kpi = lambda titre, v, alerte: (
-        f"<div class='kpi{' alerte' if alerte else ''}'><span>{e(titre)}</span><strong>{e(nombre(v))}</strong></div>"
+    def synthese():
+        indicateurs = (
+            ("Ouvrages indisponibles", k["ouvrages_indisponibles"], False),
+            ("Postes sans alimentation", k["postes_sans_alimentation"], True),
+            ("Postes menacés (N-1)", k["postes_menaces"], True),
+            ("Déficit de secours max (MW)", k["deficit_max_mw"], True),
+        )
+        kpis = "".join(
+            f'<div><dt>{e(titre)}</dt><dd>{e(nombre(valeur))}</dd></div>'
+            for titre, valeur, _ in indicateurs
+        )
+        message = "".join(f'<p><strong>{titre}.</strong> {e(m[cle])}</p>' for titre, cle in (("Situation", "situation"), ("Problème", "probleme"), ("Action", "action")))
+        return f'<dl class="indicateurs">{kpis}</dl><div class="message">{message}</div>'
+
+    numero_figure = 0
+
+    def figure(caption, dessin, classe=""):
+        nonlocal numero_figure
+        numero_figure += 1
+        legende = f"Figure {numero_figure} — {caption}"
+        return f'<figure class="{classe}" aria-label="{e(legende)}">{dessin}<figcaption>{e(legende)}</figcaption></figure>'
+
+    def contenu(cle):
+        if cle in rapport_contexte.SECTIONS:
+            rubrique = contexte["rubriques"][cle]
+            resultat = "".join(f'<p class="sous">{e(note)}</p>' for note in rubrique.get("notes", []))
+            if rubrique.get("graphe") is not None:
+                graphe = rubrique["graphe"]
+                resultat += figure(graphe["caption"], _svg_inline(rapport_contexte.dessiner_graphique(graphe, "svg")))
+            for t in rubrique.get("tableaux", []):
+                resultat += tableau(cle, t["lignes"], t["entetes"], t["largeurs"], t.get("vide"))
+            return resultat
+        if cle == "synthese":
+            return synthese()
+        if cle == "carte":
+            return figure(f"Réseau à la situation du {situ['instant']:%d/%m/%Y à %H:%M} (Europe/Paris).", _svg_inline(carte(situ, "svg")), "carte-reseau")
+        if cle == "schemas":
+            schemas = "".join(
+                '<section class="sous-schema"><h3>' + e(d["nom"]) + '</h3><p class="sous">'
+                + e(d.get("hypothese", "")) + "</p>" + figure(f"Sous-schéma du poste {d['nom']}.", _svg_inline(schema_poste(d))) + "</section>"
+                for d in s["details"]
+            )
+            return schemas or f'<p class="vide">{e(_texte_vide(situ, cle))}</p>'
+        note = '<p class="sous">Classement fourni par le moteur ; ces alternatives ne constituent pas une procédure de manœuvre.</p>' if cle == "options" else ""
+        return note + tableau(cle, s[cle])
+
+    sommaire = "".join(f'<li><a href="#{cle}"><span>{i:02d}</span>{e(SECTIONS[cle])}</a></li>' for i, cle in enumerate(selection, 1))
+    navigation = (
+        f'<details class="sommaire"><summary>Sommaire · {len(selection)} rubrique(s)</summary><nav aria-label="Sommaire du rapport"><ol>{sommaire}</ol></nav></details>'
+        f'<nav class="sommaire-impression" aria-label="Sommaire imprimé"><ol>{sommaire}</ol></nav>'
+        if selection else '<p class="vide" style="margin-top:12px">Aucune rubrique sélectionnée. Choisissez les données à inclure dans votre rapport.</p>'
     )
-    alerte = lambda v: v is not None and v > 0
-    qualite = "".join(f"<li>{e(t)}</li>" for t in situ.get("avertissements", []))
-    schemas = "".join(
-        '<section class="sous-schema"><h3>'
-        + e(d["nom"])
-        + "</h3><p class='sous'>"
-        + e(d.get("hypothese", ""))
-        + "</p>"
-        + _svg_inline(schema_poste(d))
-        + "</section>"
-        for d in s["details"]
+    rubriques = "".join(
+        f'<section class="rapport-section" id="{cle}" aria-labelledby="titre-{cle}"><header class="section-entete"><span class="section-numero" aria-hidden="true">{i:02d}</span><h2 id="titre-{cle}">{e(SECTIONS[cle])}</h2></header>{contenu(cle)}</section>'
+        for i, cle in enumerate(selection, 1)
     )
-    vide_schemas = (
-        "Aucun poste concerné."
-        if situ["donnees"]["couvert"]
-        else "Non déterminé : hors couverture."
+    avertissements = "".join(f"<li>{e(t)}</li>" for t in dict.fromkeys([*situ.get("avertissements", []), *contexte.get("avertissements", [])]))
+    couvert = situ["donnees"]["couvert"]
+    couverture = "Couverture confirmée" if couvert else "Données hors couverture · état non déterminé"
+    qualite = (
+        '<aside class="qualite" id="qualite" aria-labelledby="titre-qualite"><h2 id="titre-qualite">Hypothèses et qualité des données</h2>'
+        f'<p>Source : {e(situ["donnees"]["libelle"])}. {couverture}.</p>'
+        + (f'<ul>{avertissements}</ul>' if avertissements else '<p>Aucun avertissement complémentaire fourni par la situation.</p>')
+        + '</aside>'
     )
-    return f"""<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>{e(s["titre"])}</title>
-<style>
-body{{font-family:system-ui,sans-serif;color:#2b2b2a;max-width:1000px;margin:24px auto;padding:0 16px;font-size:13px}}
-h1{{font-size:20px;margin:0}} h2{{font-size:15px;margin:22px 0 8px;border-bottom:1px solid #ddd;padding-bottom:4px}}
-.sous{{color:#6b6b68}} .grille{{display:grid;grid-template-columns:360px 1fr;gap:18px;align-items:start}}
-.kpis{{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}}
-.kpi{{border-left:3px solid #ccc;padding:4px 10px}} .kpi span{{display:block;color:#6b6b68;font-size:11px}}
-.kpi strong{{font-size:22px}} .kpi.alerte{{border-color:#C62828}} .kpi.alerte strong{{color:#C62828}}
-.message{{background:#f6f6f4;padding:10px 12px;border-left:4px solid {"#C62828" if m["niveau"] == "rouge" else "#D9822B" if m["niveau"] == "orange" else "#9A9A96"}}}
-table{{width:100%;border-collapse:collapse;margin-bottom:6px}} th{{text-align:left;color:#6b6b68;font-weight:500;border-bottom:2px solid #ddd;padding:4px}}
-td{{border-bottom:1px solid #eee;padding:4px;vertical-align:top}} .vide{{color:#6b6b68}} svg{{width:100%;height:auto}}
-.limites{{color:#6b6b68;font-size:11px;margin-top:24px}} .sous-schema{{break-inside:avoid}} @media print{{body{{margin:0}} .noprint{{display:none}}}}
-</style></head><body>
-<p class="noprint sous">Pour obtenir un PDF : Ctrl + P → « Enregistrer au format PDF ».</p>
-<h1>{e(s["titre"])}</h1>
-<p class="sous">Situation du {situ["instant"]:%d/%m/%Y à %H:%M} · semaine {situ["semaine"]} · limites de reprise {situ["saison"]} ·
-données : {e(situ["donnees"]["libelle"])} · généré le {datetime.now():%d/%m/%Y %H:%M}</p>
-<ul class="sous">{qualite}</ul>
-<div class="kpis">{kpi("Ouvrages indisponibles", k["ouvrages_indisponibles"], False)}{kpi("Postes sans alimentation", k["postes_sans_alimentation"], alerte(k["postes_sans_alimentation"]))}
-{kpi("Postes menacés (N-1)", k["postes_menaces"], alerte(k["postes_menaces"]))}{kpi("Déficit de secours max (MW)", k["deficit_max_mw"], alerte(k["deficit_max_mw"]))}</div>
-<div class="message"><strong>Situation.</strong> {e(m["situation"])}<br><strong>Problème.</strong> {e(m["probleme"])}<br><strong>Action.</strong> {e(m["action"])}</div>
-<div class="grille"><div>{svg}</div><div>
-<h2>Ouvrages indisponibles</h2>{tableau("indispo", s["indispo"])}
-<h2>Postes sans alimentation</h2>{tableau("coupes", s["coupes"])}
-</div></div>
-<h2>Alertes N-1 : ouvrages dont la perte couperait des postes</h2>{tableau("alertes", s["alertes"])}
-<h2>Contraintes actives et annotations</h2>{tableau("contraintes", s["contraintes"])}
-<h2>État détaillé des lignes</h2>{tableau("lignes", s["lignes"])}
-<h2>Équipements des postes concernés</h2>{tableau("equipements", s["equipements"])}
-<h2>Chemins restants</h2>{tableau("chemins", s["chemins"])}
-<h2>Alternatives de secours fictives — à valider</h2><p class="sous">Classement fourni par le moteur ; ces alternatives ne constituent pas une procédure de manœuvre.</p>{tableau("options", s["options"])}
-<h2>Sous-schémas des postes concernés</h2>{schemas or '<p class="vide">' + vide_schemas + "</p>"}
-{"<h2>Transits à cet instant (historique)</h2>" + tableau("transits", s["transits"]) if s["transits"] else ""}
-<p class="limites">{e(LIMITES)}</p></body></html>"""
+    genere = datetime.now(ZoneInfo("Europe/Paris"))
+    return f"""<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{e(s["titre"])}</title>
+<style>{STYLE_HTML}</style></head><body><main class="document">
+<header class="entete"><p class="masthead">RÉSEAU HTB · CORSE / RAPPORT DE SITUATION</p><h1>{e(s["titre"])}</h1>
+<dl class="metadata"><div><dt>Situation :</dt><dd>{situ["instant"]:%d/%m/%Y à %H:%M} (Europe/Paris) · semaine {situ["semaine"]} · limites de reprise {e(situ["saison"])}</dd></div>
+<div><dt>Source :</dt><dd>{e(situ["donnees"]["libelle"])}</dd><dd class="couverture">{couverture}</dd></div>
+<div><dt>Généré le :</dt><dd>{genere:%d/%m/%Y à %H:%M} (Europe/Paris)</dd></div></dl>
+<p class="renvoi-qualite"><a href="#qualite">Hypothèses et qualité des données</a></p></header>
+{navigation}{rubriques}{qualite}
+<footer class="limites"><h2>Périmètre et limites de l’analyse</h2><p>{e(LIMITES)}</p></footer>
+</main></body></html>"""
 
 
 # ============================================================================ Word
-def en_word(situ: dict, details_postes=()) -> bytes:
-    from docx import Document
-    from docx.oxml import OxmlElement
-    from docx.shared import Cm, Pt
 
-    s = _sections(situ, details_postes)
+def en_word(situ: dict, details_postes=(), *, sections: Sequence[str] | None = None, contexte: dict | None = None) -> bytes:
+    from docx import Document
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import Cm, Pt, RGBColor
+
+    selection = normaliser_sections(sections)
+    contexte = contexte or {}
+    for cle in set(selection) & rapport_contexte.SECTIONS.keys():
+        if cle not in contexte.get("rubriques", {}):
+            raise ValueError(f"Données manquantes pour la rubrique {cle}.")
+    s = _sections(situ, [*(details_postes.values() if isinstance(details_postes, dict) else details_postes), *contexte.get("details_postes", [])])
     m, k = situ["message"], situ["kpis"]
     doc = Document()
     page = doc.sections[0]
     page.page_width, page.page_height = Cm(21), Cm(29.7)
     page.top_margin = page.bottom_margin = Cm(1.7)
     page.left_margin = page.right_margin = Cm(2)
+    page.header_distance = page.footer_distance = Cm(0.8)
     normal = doc.styles["Normal"]
+    normal.font.name = "Calibri"
     normal.font.size = Pt(10)
+    normal.font.color.rgb = RGBColor.from_string("222222")
     normal.paragraph_format.space_after = Pt(4)
-    doc.add_heading(s["titre"], level=1)
-    doc.add_paragraph(
-        f"Situation du {situ['instant']:%d/%m/%Y à %H:%M} — semaine {situ['semaine']} — "
-        f"limites de reprise {situ['saison']} — données : {situ['donnees']['libelle']}"
-    )
-    for avertissement in situ.get("avertissements", []):
-        doc.add_paragraph(avertissement)
-    for titre, texte in (
-        ("Situation", m["situation"]),
-        ("Problème", m["probleme"]),
-        ("Action", m["action"]),
-    ):
-        p = doc.add_paragraph()
-        p.add_run(f"{titre}. ").bold = True
-        p.add_run(texte)
-    t = doc.add_table(rows=2, cols=4)
-    t.style = "Light Grid Accent 1"
-    for i, (titre, v) in enumerate(
-        (
-            ("Ouvrages indisponibles", k["ouvrages_indisponibles"]),
-            ("Postes sans alimentation", k["postes_sans_alimentation"]),
-            ("Postes menacés (N-1)", k["postes_menaces"]),
-            ("Déficit de secours max (MW)", k["deficit_max_mw"]),
-        )
-    ):
-        t.cell(0, i).text, t.cell(1, i).text = titre, nombre(v)
-    doc.add_picture(io.BytesIO(carte(situ, "png")), height=Cm(12))
+    normal.paragraph_format.line_spacing = 1.12
+    for style, taille in (("Title", 19), ("Heading 1", 14), ("Heading 2", 12), ("Heading 3", 10)):
+        h = doc.styles[style]
+        h.font.name = "Calibri"
+        h.font.size = Pt(taille)
+        h.font.color.rgb = RGBColor.from_string("20354A")
+        h.paragraph_format.keep_with_next = True
+        h.paragraph_format.space_before = Pt(11)
+        h.paragraph_format.space_after = Pt(5)
 
-    def tableau(titre, cle, lignes, largeurs=None):
-        doc.add_heading(titre, level=2)
+    entete = page.header.paragraphs[0]
+    entete.text = "RÉSEAU HTB · CORSE / RAPPORT DE SITUATION"
+    entete.runs[0].font.size = Pt(8)
+    entete.runs[0].font.color.rgb = RGBColor.from_string("555555")
+    pied = page.footer.paragraphs[0]
+    pied.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    pied.add_run(f"Situation du {situ['instant']:%d/%m/%Y %H:%M}  ·  Page ").font.size = Pt(8)
+    champ = OxmlElement("w:fldSimple")
+    champ.set(qn("w:instr"), "PAGE")
+    pied._p.append(champ)
+    doc.add_heading(s["titre"], level=0)
+    genere = datetime.now(ZoneInfo("Europe/Paris"))
+    couverture = "Couverture confirmée" if situ["donnees"]["couvert"] else "Données hors couverture · état non déterminé"
+    doc.add_paragraph(f"Situation du {situ['instant']:%d/%m/%Y à %H:%M} (Europe/Paris) · semaine {situ['semaine']} · limites de reprise {situ['saison']}")
+    doc.add_paragraph(f"Source : {situ['donnees']['libelle']} · {couverture}\nGénéré le {genere:%d/%m/%Y à %H:%M} (Europe/Paris)")
+
+    def couleur_cellule(cellule, couleur):
+        fond = OxmlElement("w:shd")
+        fond.set(qn("w:fill"), couleur)
+        cellule._tc.get_or_add_tcPr().append(fond)
+
+    def regles_tableau(table):
+        table.style = "Normal Table"
+        bordures = OxmlElement("w:tblBorders")
+        for cote in ("top", "bottom", "insideH"):
+            bordure = OxmlElement(f"w:{cote}")
+            bordure.set(qn("w:val"), "single")
+            bordure.set(qn("w:sz"), "4")
+            bordure.set(qn("w:color"), "BBBBBB")
+            bordures.append(bordure)
+        table._tbl.tblPr.append(bordures)
+
+    def texte_cellule(cellule, texte, entete=False):
+        cellule.text = texte
+        for paragraphe in cellule.paragraphs:
+            paragraphe.paragraph_format.space_after = Pt(3)
+            paragraphe.paragraph_format.space_before = Pt(3)
+            for run in paragraphe.runs:
+                run.font.size = Pt(9)
+                run.bold = entete
+                if entete:
+                    run.font.color.rgb = RGBColor.from_string("222222")
+
+    def tableau(cle, donnees=None):
+        lignes = donnees["lignes"] if donnees is not None else s[cle]
+        entetes = donnees["entetes"] if donnees is not None else ENTETES[cle]
+        largeurs = donnees["largeurs"] if donnees is not None else LARGEURS[cle]
         if not lignes:
-            doc.add_paragraph(
-                "Aucun."
-                if situ["donnees"]["couvert"]
-                else "Non déterminé : hors couverture."
-            )
+            doc.add_paragraph(donnees.get("vide", "Aucune donnée disponible.") if donnees is not None else _texte_vide(situ, cle))
             return
-        tab = doc.add_table(rows=1, cols=len(ENTETES[cle]))
-        tab.style = "Light List Accent 1"
+        tab = doc.add_table(rows=1, cols=len(entetes))
+        regles_tableau(tab)
         tab.autofit = False
-        if largeurs:
-            for colonne, largeur in zip(tab.columns, largeurs):
-                colonne.width = Cm(largeur)
-        for i, h in enumerate(ENTETES[cle]):
-            tab.rows[0].cells[i].text = h
-            tab.rows[0].cells[i].width = tab.columns[i].width
+        for colonne, largeur in zip(tab.columns, largeurs):
+            colonne.width = Cm(largeur)
+        for i, h in enumerate(entetes):
+            cellule = tab.rows[0].cells[i]
+            cellule.width = tab.columns[i].width
+            texte_cellule(cellule, h, True)
+            couleur_cellule(cellule, "EEEEEE")
         tab.rows[0]._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
         for l in lignes:
             ligne = tab.add_row()
             ligne._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
             for i, (cellule, contenu) in enumerate(zip(ligne.cells, l)):
                 cellule.width = tab.columns[i].width
-                cellule.text = contenu
+                texte_cellule(cellule, contenu)
+        doc.add_paragraph().paragraph_format.space_after = Pt(0)
 
-    tableau("Ouvrages indisponibles", "indispo", s["indispo"], (4, 3, 2, 3, 5))
-    tableau("Postes sans alimentation", "coupes", s["coupes"])
-    tableau(
-        "Alertes N-1 : ouvrages dont la perte couperait des postes",
-        "alertes",
-        s["alertes"],
-    )
-    if s["transits"]:
-        tableau("Transits à cet instant (historique)", "transits", s["transits"])
-    tableau(
-        "Contraintes actives et annotations",
-        "contraintes",
-        s["contraintes"],
-        (3.4, 2.8, 3, 7.8),
-    )
-    tableau("État détaillé des lignes", "lignes", s["lignes"], (4, 2, 2, 3, 4, 2))
-    tableau(
-        "Équipements des postes concernés",
-        "equipements",
-        s["equipements"],
-        (2, 4, 3, 2.7, 5.3),
-    )
-    tableau("Chemins restants", "chemins", s["chemins"])
-    doc.add_paragraph(
-        "Classement fourni par le moteur ; les alternatives fictives ne constituent pas une procédure de manœuvre."
-    )
-    tableau("Alternatives de secours fictives — à valider", "options", s["options"])
-    doc.add_heading("Sous-schémas des postes concernés", level=2)
-    for detail in s["details"]:
-        doc.add_heading(detail["nom"], level=3)
-        doc.add_picture(io.BytesIO(schema_poste(detail, "png")), width=Cm(13))
-    if not s["details"]:
-        doc.add_paragraph(
-            "Aucun poste concerné."
-            if situ["donnees"]["couvert"]
-            else "Non déterminé : hors couverture."
-        )
-    doc.add_paragraph(LIMITES).runs[0].italic = True
+    numero_figure = 0
+    for numero, cle in enumerate(selection, 1):
+        doc.add_heading(f"{numero:02d}  {SECTIONS[cle]}", level=2)
+        if cle in rapport_contexte.SECTIONS:
+            rubrique = contexte["rubriques"][cle]
+            for note in rubrique.get("notes", []):
+                doc.add_paragraph(note)
+            if rubrique.get("graphe") is not None:
+                graphe = rubrique["graphe"]
+                doc.add_picture(io.BytesIO(rapport_contexte.dessiner_graphique(graphe, "png")), width=Cm(16.5))
+                numero_figure += 1
+                doc.add_paragraph(f"Figure {numero_figure} — {graphe['caption']}", style="Caption")
+            for donnees_tableau in rubrique.get("tableaux", []):
+                tableau(cle, donnees_tableau)
+        elif cle == "synthese":
+            t = doc.add_table(rows=2, cols=4)
+            regles_tableau(t)
+            t.autofit = False
+            for colonne in t.columns:
+                colonne.width = Cm(4.25)
+            for i, (titre, valeur) in enumerate((
+                ("Ouvrages indisponibles", k["ouvrages_indisponibles"]),
+                ("Postes sans alimentation", k["postes_sans_alimentation"]),
+                ("Postes menacés (N-1)", k["postes_menaces"]),
+                ("Déficit de secours max (MW)", k["deficit_max_mw"]),
+            )):
+                for ligne in t.rows:
+                    ligne.cells[i].width = Cm(4.25)
+                texte_cellule(t.cell(0, i), titre, True)
+                couleur_cellule(t.cell(0, i), "EEEEEE")
+                texte_cellule(t.cell(1, i), nombre(valeur))
+            for titre, texte in (("Situation", m["situation"]), ("Problème", m["probleme"]), ("Action", m["action"])):
+                p = doc.add_paragraph()
+                p.add_run(f"{titre}. ").bold = True
+                p.add_run(texte)
+        elif cle == "carte":
+            p = doc.add_paragraph()
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p.add_run().add_picture(io.BytesIO(carte(situ, "png")), height=Cm(13))
+            numero_figure += 1
+            doc.add_paragraph(f"Figure {numero_figure} — Réseau à la situation du {situ['instant']:%d/%m/%Y à %H:%M} (Europe/Paris).", style="Caption")
+        elif cle == "schemas":
+            for detail in s["details"]:
+                doc.add_heading(detail["nom"], level=3)
+                if detail.get("hypothese"):
+                    doc.add_paragraph(detail["hypothese"])
+                doc.add_picture(io.BytesIO(schema_poste(detail, "png")), width=Cm(16.5))
+                numero_figure += 1
+                doc.add_paragraph(f"Figure {numero_figure} — Sous-schéma du poste {detail['nom']}.", style="Caption")
+            if not s["details"]:
+                doc.add_paragraph(_texte_vide(situ, cle))
+        else:
+            if cle == "options":
+                doc.add_paragraph("Classement fourni par le moteur ; les alternatives fictives ne constituent pas une procédure de manœuvre.")
+            tableau(cle)
+    if not selection:
+        doc.add_paragraph("Aucune rubrique sélectionnée. Choisissez les données à inclure dans votre rapport.")
+    doc.add_heading("Hypothèses et qualité des données", level=2)
+    doc.add_paragraph(f"Source : {situ['donnees']['libelle']}. {couverture}.")
+    avertissements = list(dict.fromkeys([*situ.get("avertissements", []), *contexte.get("avertissements", [])]))
+    for avertissement in avertissements:
+        doc.add_paragraph(avertissement)
+    if not avertissements:
+        doc.add_paragraph("Aucun avertissement complémentaire fourni par la situation.")
+    doc.add_heading("Périmètre et limites de l’analyse", level=2)
+    p = doc.add_paragraph(LIMITES)
+    for run in p.runs:
+        run.italic = True
+        run.font.size = Pt(8)
     tampon = io.BytesIO()
     doc.save(tampon)
     return tampon.getvalue()

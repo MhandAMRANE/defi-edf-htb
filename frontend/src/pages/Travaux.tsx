@@ -1,4 +1,4 @@
-import { useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { instantParDefaut, LIBELLE_ETAT, lisible, useChargement, usePeriodeEtat, invaliderPeriode, rafraichir } from "../api";
 import { useNomsPostes } from "../composants/noms-postes";
@@ -19,8 +19,9 @@ export default function Travaux() {
   const id = useId();
   const noms = useNomsPostes();
   const { periode, erreur: erreurPeriode } = usePeriodeEtat();
-  const [recherche, setRecherche] = useState("");
-  const [filtre, setFiltre] = useState("tous");
+  const recherche = url.get("planning_recherche") ?? "";
+  const etatDemande = url.get("planning_etat") ?? "tous";
+  const filtre = Object.hasOwn(ETATS_EVENEMENT, etatDemande) ? etatDemande : "tous";
   const [tousLesConflits, setTousLesConflits] = useState(false);
   const importer = url.get("onglet") === "import";
   const choix = url.get("semaine");
@@ -33,9 +34,14 @@ export default function Travaux() {
   const evenements = useChargement<Evenement[]>("/evenements", params);
   const conflits = useChargement<Conflit[]>("/travaux/conflits", params);
   function mettre(cle: string, valeur: string | null) {
-    const n = new URLSearchParams(url);
-    if (valeur) n.set(cle, valeur); else n.delete(cle);
-    setUrl(n);
+    setUrl(precedente => {
+      const prochaine = new URLSearchParams(precedente);
+      if (valeur) prochaine.set(cle, valeur); else prochaine.delete(cle);
+      if (["semaine", "planning_etat", "planning_recherche", "onglet"].includes(cle)) {
+        for (const champ of ["planning_cle", "planning_ids", "planning_debut", "planning_fin"]) prochaine.delete(champ);
+      }
+      return prochaine;
+    }, { replace: cle.startsWith("planning_"), preventScrollReset: true });
   }
   function parcourirOnglets(event: KeyboardEvent<HTMLDivElement>) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -57,6 +63,38 @@ export default function Travaux() {
     .map(e => ({ ...e, libelle: noms.texte(e.nom) }))
     .filter(e => (filtre === "tous" || e.etat === filtre)
       && `${e.nom} ${e.libelle} ${e.motif ?? ""}`.toLocaleLowerCase("fr").includes(terme));
+  const clePlanning = JSON.stringify([debut, fin, filtre, recherche]);
+  // Les identifiants reproduisent aussi les recherches par ville, dont le libellé
+  // est enrichi côté interface. Aucune liste tronquée n’est présentée comme exacte.
+  const idsPlanning = lignes.length <= 500 ? lignes.map(e => e.id).join(",") : null;
+  useEffect(() => {
+    const champs = ["planning_cle", "planning_ids", "planning_debut", "planning_fin"];
+    const pret = !importer && !!debut && !!fin && evenements.donnees !== null
+      && !evenements.chargement && !evenements.erreur && idsPlanning !== null;
+    if (pret && url.get("planning_cle") === clePlanning && url.get("planning_ids") === idsPlanning
+      && url.get("planning_debut") === debut && url.get("planning_fin") === fin) return;
+    if (!pret && !champs.some(champ => url.has(champ))) return;
+    setUrl(precedente => {
+      const prochaine = new URLSearchParams(precedente);
+      const instantCourant = prochaine.get("semaine") || prochaine.get("a") || prochaine.get("instant")?.slice(0, 16)
+        || (periode ? instantParDefaut(periode) : "");
+      const debutCourant = debutSemaine(instantCourant);
+      const finCourante = debutCourant ? decalerJours(debutCourant, 7) : null;
+      const etat = prochaine.get("planning_etat") ?? "tous";
+      const filtreCourant = Object.hasOwn(ETATS_EVENEMENT, etat) ? etat : "tous";
+      const cleCourante = JSON.stringify([debutCourant, finCourante, filtreCourant, prochaine.get("planning_recherche") ?? ""]);
+      for (const champ of champs) prochaine.delete(champ);
+      if (pret && cleCourante === clePlanning && prochaine.get("onglet") !== "import") {
+        prochaine.set("planning_cle", clePlanning);
+        prochaine.set("planning_ids", idsPlanning!);
+        prochaine.set("planning_debut", debut!);
+        prochaine.set("planning_fin", fin!);
+        if (filtre === "tous") prochaine.delete("planning_etat");
+      }
+      return prochaine;
+    }, { replace: true, preventScrollReset: true });
+  }, [url, setUrl, importer, debut, fin, filtre, recherche, clePlanning, idsPlanning,
+    evenements.donnees, evenements.chargement, evenements.erreur, periode]);
   const jours = debut ? Array.from({ length: 7 }, (_, i) => decalerJours(debut, i)!) : [];
   const dateCourte = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
   const dernierJour = fin ? decalerJours(fin, -1) : null;
@@ -74,8 +112,8 @@ export default function Travaux() {
       <div className="wr-toolbar">
         <div className="wr-week"><button aria-label="Semaine précédente" disabled={!debut} onClick={() => debut && mettre("semaine", decalerJours(debut, -7))}>←</button><strong>{libelleSemaine}</strong><button aria-label="Semaine suivante" disabled={!debut} onClick={() => debut && mettre("semaine", decalerJours(debut, 7))}>→</button></div>
         <label className="wr-inline-field">Semaine du<input type="date" value={debut?.slice(0, 10) ?? ""} onChange={e => e.target.value && mettre("semaine", `${e.target.value}T00:00`)} /></label>
-        <label className="wr-inline-field">État<select value={filtre} onChange={e => setFiltre(e.target.value)}><option value="tous">Tous les événements</option>{Object.entries(ETATS_EVENEMENT).map(([v, libelle]) => <option key={v} value={v}>{libelle}</option>)}</select></label>
-        <input aria-label="Rechercher dans le planning" placeholder="Ville, ligne ou motif…" value={recherche} onChange={e => setRecherche(e.target.value)} />
+        <label className="wr-inline-field">État<select value={filtre} onChange={e => mettre("planning_etat", e.target.value === "tous" ? null : e.target.value)}><option value="tous">Tous les événements</option>{Object.entries(ETATS_EVENEMENT).map(([v, libelle]) => <option key={v} value={v}>{libelle}</option>)}</select></label>
+        <input aria-label="Rechercher dans le planning" placeholder="Ville, ligne ou motif…" value={recherche} onChange={e => mettre("planning_recherche", e.target.value || null)} />
       </div>
       {erreurDate && <p className="erreur" role="alert">{erreurDate}{periode && <button onClick={() => mettre("semaine", instantParDefaut(periode))}>Choisir une semaine couverte</button>}</p>}
       {(erreurPeriode || evenements.erreur) && <p className="erreur" role="alert">{erreurPeriode || evenements.erreur} <button onClick={() => { invaliderPeriode(); rafraichir(); }}>Réessayer</button></p>}

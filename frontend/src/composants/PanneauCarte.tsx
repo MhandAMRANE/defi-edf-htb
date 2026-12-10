@@ -1,4 +1,7 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type MouseEvent } from "react";
+import { Link, useLocation, useOutletContext } from "react-router-dom";
+import { destinationRapport } from "../rapport-contexte";
+import type { AdresseLecture } from "../reseau/useAdresseLecture";
 import CarteReseau, { type Vue } from "./CarteReseau";
 import { useNomsPostes } from "./noms-postes";
 import DateScenario from "./DateScenario";
@@ -7,7 +10,7 @@ import PeriodesReseau from "./PeriodesReseau";
 import Frise from "./Frise";
 import { prochainInstantLecture } from "../lecture-temporelle";
 import SimulationOuvrages from "./SimulationOuvrages";
-import { C, lienExport, usePeriode, type FondCarte, type Scenario, type Selection, type Situation } from "../api";
+import { C, usePeriode, type FondCarte, type Scenario, type Selection, type Situation } from "../api";
 
 type Props = {
   nom: "A" | "B" | null;
@@ -46,6 +49,8 @@ function Indicateur({ titre, icone, valeur, autre, couleur, unite = "" }: {
 // La comparaison utilise exactement le même panneau et le même moteur de scénario.
 export default function PanneauCarte(p: Props) {
   const noms = useNomsPostes();
+  const adresse = useOutletContext<AdresseLecture>();
+  const { pathname } = useLocation();
   const s = p.situation;
   const [lecture, setLecture] = useState(false);
   const periode = usePeriode();
@@ -64,6 +69,10 @@ export default function PanneauCarte(p: Props) {
   const comparable = !!s?.donnees.couvert && !!p.autre?.donnees.couvert;
   const kpisAutres = comparable ? p.autre?.kpis : undefined;
   const simulations = p.scenario.fictifs.length + p.scenario.pertes.length + p.scenario.consignations.length;
+
+  function memoriserAvantExport(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) adresse.memoriserDepart();
+  }
 
   return (
     <section className={`network-map-panel ${p.nom ? "network-map-panel-compare" : ""}`} aria-label={p.nom ? `Situation ${p.nom}` : "Carte du réseau"}>
@@ -105,13 +114,9 @@ export default function PanneauCarte(p: Props) {
             lecture={lecture} onLecture={setLecture} onInstant={p.onInstant} onPas={p.onPas} preparer={p.preparer} />
           {(p.scenario.restitues?.length ?? 0) > 0 && <p className="restitues">Plan appliqué : {p.scenario.restitues!.map(noms.texte).join(", ")} <button className="lien" onClick={() => p.onScenario({ ...p.scenario, restitues: [] })}>Annuler les restitutions</button></p>}
           {s && <div className="network-map-footer">
-            <details className="network-quick-exports"><summary>Exporter cette situation</summary><div className="exports">
-              <a href={lienExport("/rapport", p.scenario)} target="_blank" rel="noreferrer">Rapport HTML / impression PDF</a>
-              <a href={lienExport("/rapport", p.scenario, { format: "docx" })}>Word</a>
-              <a href={lienExport("/export/carte", p.scenario)}>Carte SVG</a>
-              <a href={lienExport("/export/carte", p.scenario, { format: "png" })}>Carte PNG</a>
-              <a href={lienExport("/export/etat", { ...p.scenario, fictifs: [], pertes: [], consignations: [], restitues: [] })}>État de référence CSV</a>
-            </div></details>
+            <Link className="network-quick-exports" onClick={memoriserAvantExport} to={destinationRapport(adresse.url, {
+              origine: pathname, cote: p.nom === "B" ? "b" : "a", scenario: p.scenario, selection: p.selection,
+            })}>Exporter cette situation</Link>
           </div>}
         </div>
     </section>

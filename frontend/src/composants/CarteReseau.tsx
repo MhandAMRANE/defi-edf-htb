@@ -16,6 +16,8 @@ import { MapContainer, Marker, Pane, Popup, ScaleControl, useMap, useMapEvents }
 import "leaflet/dist/leaflet.css";
 import { C, LIBELLE_ETAT, duree, mw, type FondCarte, type Annotation, type LigneSituation, type PosteSituation, type Selection, type Situation, type SolutionSecours, type Scenario, type DetailPoste, parametres, useChargement } from "../api";
 import FondCorse from "./FondCorse";
+import { useContourHeatmap } from "./useContourHeatmap";
+import CarteHeatmap, { CommandesHeatmap, type ModeHeatmap } from "./CarteHeatmap";
 import LegendeCarte from "./LegendeCarte";
 import { PointCarte, TraceLigne } from "./TracesCarte";
 import FondOpenStreetMap from "./FondOpenStreetMap";
@@ -277,6 +279,8 @@ type Props = {
 
 export default function CarteReseau({ situation, scenario, onScenario, autre, selection, onSelection, transits = false, actualisation = false, afficherEquipements = false, afficherFond = "contour", afficherRisques = true, vue, onVue, recentrage, cadrageLigne, posteReduit: posteReduitControle, onPosteReduit, hauteur, plan, discret = false, onDossier, onSecours }: Props) {
   const [pleinEcran, setPleinEcran] = useState(false);
+  const [heatmap, setHeatmap] = useState<ModeHeatmap>(null);
+  const contourHeatmap = useContourHeatmap(!!heatmap && !plan);
   const espaceCarte = useRef<HTMLDivElement>(null);
   const noms = useNomsPostes();
   const [equipementChoisi, setEquipementChoisi] = useState<{ poste: string; id: string } | null>(null);
@@ -342,6 +346,7 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
 
   return (
     <div ref={espaceCarte} className={`carte-cadre fond-${afficherFond}${pleinEcran ? " carte-plein-ecran" : ""}`} style={pleinEcran ? undefined : { height: hauteur }}>
+      {!plan && <CommandesHeatmap mode={heatmap} onMode={setHeatmap} situation={situation} actualisation={actualisation} contourPret={!!contourHeatmap.contour} erreurContour={contourHeatmap.erreur} onReessayer={contourHeatmap.reessayer} />}
       <button type="button" className="carte-agrandir" aria-pressed={pleinEcran} onClick={() => setPleinEcran(!pleinEcran)}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d={pleinEcran ? "M9 3v6H3m12-6v6h6M9 21v-6H3m12 6v-6h6" : "M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"} /></svg>
         {pleinEcran ? "Quitter le plein écran" : "Agrandir la carte"}
@@ -352,6 +357,7 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
       {/* Contour de la Corse : fichier local, s'affiche sans connexion */}
       <FondCorse visible={afficherFond !== "blanc"} />
       <FondOpenStreetMap visible={afficherFond === "osm"} />
+      {heatmap && !plan && <CarteHeatmap situation={situation} metrique={heatmap} contour={contourHeatmap.contour} />}
       <ScaleControl position="bottomleft" imperial={false} />
       <LegendeCarte mode={plan ? (discret ? "apres" : "secours") : "reseau"} comparaison={!!autre} couvert={situation.donnees.couvert} />
       <LimitesCorse />

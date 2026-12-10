@@ -1,0 +1,27 @@
+.carte-affichage { min-width: 0; flex: 0 0 auto; padding: 8px 12px; background: #fff; border-bottom: 1px solid #dce1e8; color: #233143; }
+.carte-affichage-commandes { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; }
+.carte-affichage-modes { display: inline-flex; gap: 0; border: 1px solid #cbd4df; border-radius: 4px; overflow: hidden; }
+.carte-affichage-modes button { border: 0; border-radius: 0; padding: 6px 12px; font-size: .875rem; background: #fff; color: #33475b; }
+.carte-affichage-modes button + button { border-left: 1px solid #cbd4df; }
+.carte-affichage-modes button[aria-pressed="true"] { background: #001a70; color: #fff; }
+.carte-affichage-modes button:focus-visible { outline: 2px solid #ee9b19; outline-offset: -3px; }
+.heatmap-metrique { min-width: 0; max-width: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: .875rem; }
+.heatmap-metrique select { font: inherit; max-width: 100%; padding: 5px 28px 5px 8px; border: 1px solid #cbd4df; border-radius: 3px; background-color: #fff; color: #233143; }
+.heatmap-information { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 20px; margin-top: 9px; }
+.heatmap-echelle { flex: 0 1 270px; min-width: min(220px, 100%); }
+.heatmap-gradient { display: block; height: 9px; border-radius: 2px; background: linear-gradient(90deg, #1e5bb8, #1cb4cb 25%, #f6e04b 50%, #f29131 75%, #cc2b33); }
+.heatmap-echelle > div { display: flex; justify-content: space-between; margin-top: 3px; font-size: .75rem; color: #475866; }
+.heatmap-information p { margin: 0; font-size: .75rem; line-height: 1.4; }
+.heatmap-instant { color: #233143; font-variant-numeric: tabular-nums; }
+.heatmap-explication { flex-basis: 100%; color: #637083; }
+.heatmap-toile { position: absolute; pointer-events: none; }
+.carte-cadre:has(.carte-affichage) > .carte-agrandir { top: 62px; }
+.carte-cadre:has(.heatmap-information) > .carte-agrandir { top: 135px; }
+@media (max-width: 700px) {
+  .carte-affichage { padding: 7px 10px; }
+  .carte-affichage-commandes { gap: 6px 12px; }
+  .heatmap-metrique { gap: 5px; }
+  .heatmap-information { gap: 6px; }
+  .heatmap-instant { flex-basis: 100%; }
+  .carte-cadre:has(.heatmap-information) > .carte-agrandir { top: auto; bottom: 60px; right: 12px; }
+}
