@@ -21,6 +21,19 @@ Ouvrir [Réseau HTB en démonstration](http://localhost:8026/app/). Suivre le
 historique, comparer deux scénarios et générer un rapport Word. Les données
 fictives et leurs références sont décrites dans [Données de démonstration](docs/DONNEES_DEMO.md).
 
+## Maquettes de l’interface
+
+Les [maquettes interactives](maquettes/README.md) présentent cinq écrans : Réseau,
+Comparaison, Travaux, Rapports et Réglages. Pour les ouvrir indépendamment de
+l’application :
+
+```bash
+python3 -m http.server 8030 --bind 127.0.0.1 --directory maquettes
+```
+
+Ouvrir [les maquettes](http://localhost:8030/?page=reseau). Les données et
+interactions sont simulées ; les ressources et captures sont dans `maquettes/`.
+
 ## Utiliser l'espace Réseau
 
 L'interface TRK réunit les deux situations A/B, la frise des risques, les
