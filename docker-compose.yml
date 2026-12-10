@@ -1,3 +1,5 @@
+name: htb-dev-demo
+
 services:
   postgres:
     image: postgis/postgis:16-3.4      # PostgreSQL 16 + l'extension géographique PostGIS
@@ -18,7 +20,7 @@ services:
   api:
     build: .
     ports:
-      - "127.0.0.1:${API_PORT:-8000}:8000"
+      - "127.0.0.1:${API_PORT:-8020}:8000"
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -27,7 +29,7 @@ services:
       POSTGRES_PORT: 5432
       HTB_CONFIG: ${HTB_CONFIG:-config/reseau.json}
       HTB_PARAMETRES: ${HTB_PARAMETRES:-config/parametres.json}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8020}
     volumes:
       - ./config:/app/config:ro
     depends_on:

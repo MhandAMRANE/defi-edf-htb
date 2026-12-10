@@ -1,15 +1,24 @@
 # Démonstration fonctionnelle — cinq minutes
 
-Ouvrir l'[instance synthétique dédiée](http://localhost:8026/app/), utilisant
-`HTB_CONFIG=config/demo.json`. La source fictive est `Poste01`. Les données sont
-inventées ; leur [provenance et leurs formules](DONNEES_DEMO.md) sont documentées.
+## Présentation du réseau de référence
 
-Préparer avant de lancer le chronomètre : le jeu chargé, l'onglet Réseau ouvert,
-le 4 janvier 2027 à 10 h sélectionné, aucun ajout de simulation, et le fichier
-`demo/travaux_fictifs.csv` accessible pour l'aperçu final. Pour une installation
-autre que l'instance dédiée, suivre le README puis charger `python -m scripts.demo`
-sur une base vide. `--remplacer` concerne uniquement une base de démonstration à
-réinitialiser explicitement.
+Ouvrir la [webapp locale](http://localhost:8020/app/). L’en-tête indique
+« Réseau de référence », 36 postes et 48 lignes.
+
+| Chronomètre | Manipulation dans la webapp |
+| --- | --- |
+| 0:00–1:00 | Ouvrir un poste sur la carte, sélectionner un équipement, puis fermer son schéma. |
+| 1:00–2:00 | Basculer entre Historique et Prévisionnel et lire la date et la couverture des données. |
+| 2:00–3:00 | Ouvrir Comparer, choisir une autre date en B et déplacer les cartes synchronisées. |
+| 3:00–4:00 | Consulter le programme d’une semaine dans Travaux et ouvrir une fiche depuis un événement. |
+| 4:00–5:00 | Ouvrir Rapports et afficher le rapport HTML ou télécharger le document Word de la situation sélectionnée. |
+
+## Scénario reproductible sur les données fictives
+
+Les valeurs ci-dessous correspondent au jeu synthétique de cinq postes.
+Ce jeu et les vérifications isolées sont décrits dans [Données de démonstration](DONNEES_DEMO.md).
+Le point de départ du scénario est le 4 janvier 2027 à 10 h, sans simulation
+supplémentaire. Le fichier d’exemple est `demo/travaux_fictifs.csv`.
 
 | Chronomètre | Action | Résultat attendu |
 | --- | --- | --- |

@@ -22,7 +22,7 @@ const attenduB = {
 };
 
 test('un ancien lien conserve les deux scénarios complets et leurs restitutions', () => {
-  const url = new URL(ancienLien, 'http://localhost:8026').searchParams;
+  const url = new URL(ancienLien, 'http://localhost:8020').searchParams;
   const avant = url.toString();
   assert.deepEqual(lireScenarioUrl(url, 'a', '2028-01-01T10:00'), { scenario: attenduA, erreur: '' });
   assert.deepEqual(lireScenarioUrl(url, 'b', '2028-01-01T10:00'), { scenario: attenduB, erreur: '' });
@@ -66,7 +66,7 @@ test('les consignations mal formées ou à dates impossibles ne sont pas supprim
 });
 
 test('une liste invalide de A ne compromet pas B dans le lien', () => {
-  const url = new URL(ancienLien, 'http://localhost:8026').searchParams;
+  const url = new URL(ancienLien, 'http://localhost:8020').searchParams;
   url.set('ca', 'liste invalide');
   assert.equal(lireScenarioUrl(url, 'a', '').scenario, null);
   assert.deepEqual(lireScenarioUrl(url, 'b', '').scenario, attenduB);

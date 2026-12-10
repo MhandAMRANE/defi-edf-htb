@@ -107,13 +107,12 @@ python -m scripts.demo --verifier-seulement
 python -m pytest -q demo/test_donnees_demo.py
 ```
 
-Le chargement utilise la base indiquée par `DATABASE_URL` ou `POSTGRES_*` et se
-fait dans une transaction. Il refuse une base contenant des postes :
+Pour charger le jeu synthétique sur une base de test vide et dédiée,
+fournir son URL explicitement. Les variables de connexion de l’installation
+locale désignent la base de référence.
 
 ```bash
-python -m scripts.demo
-# Pour remplacer explicitement le contenu d'une base dédiée à la démonstration :
-python -m scripts.demo --remplacer
+DATABASE_URL="${TEST_DATABASE_URL:?Définir l’URL de la base de test dédiée}" python -m scripts.demo
 ```
 
 Le script valide les identifiants, les références, les heures, les couvertures,
@@ -126,5 +125,4 @@ vers la même base **jetable** : `tests/test_api.py` y recharge le jeu. Le charg
 de démonstration n'exécute pas l'importeur du classeur à huit feuilles ; il alimente
 les mêmes tables à partir du JSON synthétique.
 
-Voir le [parcours de cinq minutes](DEMONSTRATION.md). L'instance de démonstration
-dédiée de cette installation est [http://localhost:8026/app/](http://localhost:8026/app/).
+Voir le [parcours de cinq minutes](DEMONSTRATION.md) pour les manipulations et les résultats attendus sur chaque jeu.

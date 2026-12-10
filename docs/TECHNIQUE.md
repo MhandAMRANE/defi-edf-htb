@@ -185,9 +185,10 @@ proxy avec authentification, TLS, sauvegardes et accès restreint pour un serveu
 Exécuter les tests d'intégration sur une base **jetable** :
 
 ```bash
-docker run --name htb-test -d -e POSTGRES_USER=htb -e POSTGRES_PASSWORD=htb_local_demo -e POSTGRES_DB=htb_test -p 127.0.0.1:55439:5432 postgis/postgis:16-3.4
+docker run --name htb-test -d -e POSTGRES_USER=htb -e POSTGRES_PASSWORD=htb_local_demo -e POSTGRES_DB=htb_test -p 127.0.0.1::5432 postgis/postgis:16-3.4
 # Attendre que pg_isready -U htb -d htb_test réussisse dans le conteneur.
-export TEST_DATABASE_URL=postgresql+psycopg2://htb:htb_local_demo@localhost:55439/htb_test
+adresse_test=$(docker port htb-test 5432/tcp)
+export TEST_DATABASE_URL="postgresql+psycopg2://htb:htb_local_demo@${adresse_test}/htb_test"
 DATABASE_URL="$TEST_DATABASE_URL" python -m pytest -q
 docker rm -f htb-test
 ```

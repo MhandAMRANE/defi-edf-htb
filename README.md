@@ -5,37 +5,26 @@ consigner plusieurs ouvrages, analyser les contingences N-1 et exporter un rappo
 Les données de démonstration sont fictives. Les résultats ne doivent pas guider
 une manœuvre réelle.
 
-## Reprendre le réseau déjà importé
+## Démarrer ou mettre à jour la webapp
 
-Lancer le projet Compose de l’installation existante avec son `.env`, puis
-appliquer le schéma sans réimporter les données. Pour cette installation locale :
-
-```bash
-docker compose -p htb-dev-demo --env-file .env up -d --build
-docker compose -p htb-dev-demo --env-file .env exec api python -m scripts.init_db
-```
-
-Ouvrir [le réseau de référence](http://localhost:8020/app/). L’en-tête affiche
-le jeu actif et le nombre de postes et de lignes. La carte propose OpenStreetMap,
-le contour local ou un fond blanc, un agrandissement plein écran et des fiches au clic.
-Sous les cartes, le dossier regroupe la synthèse, la fiche d’ouvrage et les simulations.
-La fiche de ligne donne accès à l’historique, à la disponibilité et aux outils de chantier.
-
-## Démarrer avec le jeu fictif
-
-Docker avec Compose suffit pour lancer le prototype et PostgreSQL dans un projet
-dédié. Depuis la racine :
+Depuis la racine du dépôt, Docker Compose utilise le projet `htb-dev-demo` et
+le fichier `.env` de l’installation. À la première installation, créer ce
+fichier avec `cp -n .env.example .env` et choisir un mot de passe PostgreSQL.
 
 ```bash
-docker compose -p htb-demo --env-file .env.demo.example up -d --build
-docker compose -p htb-demo --env-file .env.demo.example exec api python -m scripts.demo
-docker compose -p htb-demo --env-file .env.demo.example exec api python -m scripts.verifier_configuration --base
+docker compose up -d --build
+docker compose exec api python -m scripts.init_db
 ```
 
-Ouvrir [Réseau HTB en démonstration](http://localhost:8026/app/). Suivre le
-[parcours de cinq minutes](docs/DEMONSTRATION.md) pour afficher l'incident
-historique, comparer deux scénarios et générer un rapport Word. Les données
-fictives et leurs références sont décrites dans [Données de démonstration](docs/DONNEES_DEMO.md).
+Ouvrir [la webapp locale](http://localhost:8020/app/). La base de référence
+déjà importée contient 36 postes et 48 lignes. Sur une installation vierge,
+suivre la section [Importer le classeur de référence](#importer-le-classeur-de-référence).
+L’en-tête indique le jeu actif et ses effectifs. Les schémas des postes
+s’ouvrent directement dans la carte de Corse. Le dossier sous la carte
+regroupe synthèse, historique et simulations.
+
+Les fichiers fictifs de `demo/` servent aux tests reproductibles. Ils peuvent
+être [vérifiés hors base](docs/DONNEES_DEMO.md).
 
 ## Utiliser l'espace Réseau
 
@@ -56,82 +45,26 @@ La configuration et les hypothèses du graphe sont éditables par JSON. Le scrip
 références contre le jeu importé. Les mêmes calculs alimentent la carte, les fiches,
 les rapports et les anciennes routes d'API.
 
-## Mettre à jour une installation existante
+Les préférences cartographiques de **Réglages** sont locales au navigateur.
+Les hypothèses serveur se consultent et s’exportent en JSON. Le PDF utilise
+l’impression du rapport HTML. Word, SVG, PNG et CSV se téléchargent directement.
 
-Après récupération de `dev`, reconstruire le service et appliquer la migration
-idempotente (les données existantes sont conservées) :
+## Développement et hébergement Linux
 
-```bash
-docker compose -p htb-demo --env-file .env.demo.example up -d --build api
-docker compose -p htb-demo --env-file .env.demo.example exec api python -m scripts.init_db
-```
+La même commande Docker Compose sert React et FastAPI, en local comme sur
+Linux. La [documentation interactive de l’API](http://localhost:8020/docs)
+utilise le même port que la webapp. Les ports sont liés à `127.0.0.1`.
+Pour une exposition distante, placer un reverse proxy HTTPS avec contrôle
+d’accès devant l’API. Voir le [guide d’exploitation](docs/TECHNIQUE.md).
 
-Pour rouvrir le réseau de référence déjà importé, utiliser le `.env` et le nom du
-projet Compose qui hébergeaient la base lors de l’import. Sur l’installation
-locale de référence (`htb-dev-demo`, port 8020) :
-
-```bash
-docker compose -p htb-dev-demo --env-file .env up -d --build
-docker compose -p htb-dev-demo --env-file .env exec api python -m scripts.init_db
-```
-
-Ouvrir [le réseau de référence](http://localhost:8020/app/). L’en-tête indique
-quel jeu est chargé. Le port 8026 reste celui du projet de démonstration.
-
-Les préférences cartographiques de **Réglages** sont locales au navigateur. Les
-hypothèses serveur sont consultables et exportables en JSON ; leur modification
-reste réalisée dans les fichiers de configuration. Le PDF utilise l’impression
-du rapport HTML ; Word, SVG, PNG et CSV sont des téléchargements directs.
-
-## Installation locale pour le développement
-
-Prérequis : Python 3.12+, Node.js 24+, Docker avec Compose. Depuis la racine :
+Pour exécuter les scripts et les tests depuis la machine hôte, installer
+Python 3.12+ et Node.js 24+, puis exécuter les commandes suivantes.
 
 ```bash
-cp .env.example .env
-# Modifier POSTGRES_PASSWORD dans .env avant le démarrage.
 python3.12 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 npm --prefix frontend ci
-# Adapter POSTGRES_PORT si le port 5432 est occupé.
-docker compose up -d postgres
-python -m scripts.init_db
-python -m scripts.demo
-HTB_CONFIG=config/demo.json uvicorn backend.main:app --reload
-```
-
-Dans un autre terminal :
-
-```bash
-VITE_API_URL=http://localhost:8000 npm --prefix frontend run dev
-```
-
-Ouvrir [l'application](http://localhost:5173/app/) et choisir le **4 janvier 2027 à
-10 h**. La documentation interactive est sur [FastAPI](http://localhost:8000/docs).
-Les commandes refusent de remplacer une base non vide sans l'option explicite
-`--remplacer`. Une simulation n'écrit jamais dans la base.
-
-## Un seul serveur / Linux
-
-```bash
-# Après configuration du .env :
-docker compose up -d --build
-# Créer le schéma et charger la démonstration une seule fois :
-docker compose exec api python -m scripts.init_db
-docker compose exec api python -m scripts.demo
-```
-
-Pour la démonstration, définir `HTB_CONFIG=config/demo.json` dans `.env`, puis
-`docker compose up -d api`. Ouvrir [l'application](http://localhost:8000/app/).
-Les ports sont liés à `127.0.0.1`. Pour une exposition distante, placer un reverse
-proxy HTTPS avec contrôle d'accès devant l'API ; voir [l'exploitation](docs/TECHNIQUE.md).
-
-Sans conteneur pour l'API, construire l'interface et servir le tout avec FastAPI :
-
-```bash
-VITE_API_URL= npm --prefix frontend run build
-HTB_CONFIG=config/demo.json uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
 ## Importer le classeur de référence

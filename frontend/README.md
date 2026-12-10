@@ -4,14 +4,9 @@ La webapp React est servie sous `/app/`. Le menu ouvre les espaces Réseau, Comp
 
 ## Développement
 
-Démarrer l’API et sa base avec le [guide d’installation](../README.md). Depuis la racine du dépôt, avec Node.js 24 ou supérieur, exécuter les commandes suivantes.
+La [webapp locale](http://localhost:8020/app/) et l’API sont servies par le même projet Docker Compose. Après une modification de l’interface, exécuter `docker compose up -d --build api` depuis la racine. Le [guide d’installation](../README.md) décrit le premier démarrage.
 
-```sh
-npm --prefix frontend ci
-VITE_API_URL=http://localhost:8000 npm --prefix frontend run dev
-```
-
-Ouvrir [la webapp locale](http://localhost:5173/app/). L’instance complète sous Docker sert l’interface et l’API sur le même port.
+Pour lancer les contrôles ci-dessous sur l’hôte, installer les dépendances avec Node.js 24 ou supérieur et `npm --prefix frontend ci`.
 
 ## Vérification
 
