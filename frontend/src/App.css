@@ -208,3 +208,16 @@ tr.erreur td { background: #FCEBEB; } tr.avertissement td { background: #FDF6EA;
 .formulaire-note .lien { align-self: flex-start; }
 .formulaire-note .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 @media (max-width: 640px) { .formulaire-note .deux { grid-template-columns: 1fr; } }
+
+/* ---------- Risques météo (composants/RisquesMeteo.tsx) ---------- */
+.risques-meteo { margin: 12px 0; }
+.risques-meteo h2 { margin: 0; font-size: 18px; }
+.pastille-niveau { padding: 2px 8px; border-radius: 6px; font-size: 13px; font-weight: 600; }
+.pastille-niveau.rouge { background: #FCEBEB; color: #791F1F; }
+.pastille-niveau.orange { background: #FAEEDA; color: #633806; }
+.liste-risques-meteo { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
+.risque-meteo { border-left: 4px solid; border-radius: 6px; padding: 8px 12px; background: #FAFAF8; font-size: 14px; display: grid; gap: 3px; }
+.risque-meteo.rouge { border-color: #E24B4A; }
+.risque-meteo.orange { border-color: #EF9F27; }
+.risque-meteo .lien { font-weight: 600; text-align: left; padding: 0; }
+.alerte.orange { background: #FAEEDA; color: #633806; }

@@ -1,0 +1,36 @@
+{
+  "_explication": "Réglages des risques météo (backend/meteo.py), modifiables sans toucher au code et relus à chaque appel. Les seuils de sécurité et de thermosensibilité sont des HYPOTHÈSES à faire valider par EDF.",
+
+  "sources": {
+    "_note": "La source dépend de la date demandée : observation Météo-France (passé, tables créées par scripts/meteo_corse.py), prévision Open-Meteo (de aujourd'hui à horizon_prevision_jours), climatologie Météo-France 2005-2024 (au-delà).",
+    "horizon_prevision_jours": 15,
+    "open_meteo_url": "https://api.open-meteo.com/v1/forecast",
+    "delai_max_secondes": 8,
+    "cache_minutes": 30
+  },
+
+  "ligne_critique": {
+    "_note": "Risque 1 : une ligne dont la perte couperait des postes (risque N-1) est exposée à une météo qui la fait tomber plus souvent. Rafales en km/h.",
+    "rafale_vigilance_kmh": 80,
+    "rafale_danger_kmh": 100,
+    "orage_est_danger": true,
+    "climatologie_vigilance": 0.10,
+    "climatologie_danger": 0.25
+  },
+
+  "chantier": {
+    "_note": "Risque 2 : météo défavorable pendant un chantier. Au-delà de ces rafales, ou en cas d'orage, le travail en hauteur sur pylône est suspendu (seuil à confirmer avec les règles de sécurité d'EDF).",
+    "rafale_arret_kmh": 60,
+    "orage_arret": true,
+    "climatologie_vigilance": 0.15
+  },
+
+  "secours": {
+    "_note": "Risque 3 : la consommation d'un poste coupé (pointe Q80 de la semaine, données EDF) augmente par grand froid ou forte chaleur, ce qui creuse le déficit de secours. Pourcentage d'augmentation par degré au-delà du seuil.",
+    "froid_seuil_tmin": 0,
+    "froid_hausse_par_degre": 0.03,
+    "chaleur_seuil_tmax": 35,
+    "chaleur_hausse_par_degre": 0.02,
+    "climatologie_jours_vigilance": 2
+  }
+}

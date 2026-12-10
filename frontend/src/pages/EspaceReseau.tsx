@@ -9,6 +9,7 @@ import { useSearchParams } from "react-router-dom";
 import PanneauCarte from "../composants/PanneauCarte";
 import Details, { type Colonne } from "../composants/Details";
 import ComparaisonDetaillee from "../composants/ComparaisonDetaillee";
+import RisquesMeteo from "../composants/RisquesMeteo";
 import { type Vue } from "../composants/CarteReseau";
 import { decaler, instantParDefaut, invaliderPeriode, usePeriodeEtat, useSituation, type ConsignationDatee, type Scenario, type Selection } from "../api";
 
@@ -31,6 +32,7 @@ export default function EspaceReseau() {
   const [equipements, setEquipements] = useState(false);
   const [fond, setFond] = useState(true);
   const [risques, setRisques] = useState(true);
+  const [meteo, setMeteo] = useState(true);
   const [recherche, setRecherche] = useState("");
 
   // Première visite : on se place sur une date parlante du prévisionnel
@@ -105,6 +107,7 @@ export default function EspaceReseau() {
         <label><input type="checkbox" checked={equipements} onChange={(e) => setEquipements(e.target.checked)} /> Équipements</label>
         <label><input type="checkbox" checked={fond} onChange={(e) => setFond(e.target.checked)} /> Tuiles OpenStreetMap</label>
         <label><input type="checkbox" checked={risques} onChange={(e) => setRisques(e.target.checked)} /> Alertes N-1</label>
+        <label><input type="checkbox" checked={meteo} onChange={(e) => setMeteo(e.target.checked)} /> Risques météo</label>
         {compare && <label><input type="checkbox" checked={differences} onChange={(e) => setDifferences(e.target.checked)} /> Estomper ce qui ne change pas</label>}
       </div>
       <p className="discret">N-1 : évaluer la tenue du réseau après la perte d’un ouvrage supplémentaire. Les mesures de transit ne sont pas recalculées en simulation.</p>
@@ -123,6 +126,7 @@ export default function EspaceReseau() {
           </button>
         )}
       </div>
+      {meteo && <RisquesMeteo scenario={scenarioA} onSelection={choisir} />}
       {A.situation && B.situation && <ComparaisonDetaillee a={A.situation} b={B.situation} onSelection={choisir} />}
       <Details colonnes={colonnes} selection={selection} onSelection={choisir} historiqueInitial={url.get("historique") === "1"} />
     </>

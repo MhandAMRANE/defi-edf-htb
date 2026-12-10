@@ -24,7 +24,7 @@ from fastapi.responses import (
 from pydantic import BaseModel, Field, TypeAdapter, model_validator, AfterValidator
 from sqlalchemy import text
 
-from backend import analyse, annotations, stats, travaux, situation, visualisation, rapport
+from backend import analyse, annotations, meteo, stats, travaux, situation, visualisation, rapport
 from backend.modele import CONSIGNABLES
 from commun.configuration import configuration
 from commun.db import get_engine
@@ -562,6 +562,23 @@ def situation_reseau(
     with engine.connect() as conn:
         f, p, c = _simulation(conn, fictifs, pertes, consignations)
         return visualisation.situation(conn, instant, f, p, c)
+
+
+@app.get("/meteo/risques", tags=["Météo"])
+def risques_meteo(
+    instant: Instant,
+    fictifs: OuvragesQuery = None,
+    pertes: OuvragesQuery = None,
+    consignations: ConsignationsQuery = None,
+):
+    """Les risques météo de la situation (mêmes paramètres que /visualisation) :
+    1. lignes critiques N-1 exposées au vent ou à l'orage ; 2. chantiers sous mauvais temps ;
+    3. postes coupés dont le déficit de secours augmente par grand froid ou forte chaleur.
+    Source : observation Météo-France (passé), prévision Open-Meteo (jusqu'à J+15), climatologie (au-delà).
+    Exemple : /meteo/risques?instant=2027-03-01T10:00"""
+    with engine.connect() as conn:
+        f, p, c = _simulation(conn, fictifs, pertes, consignations)
+        return meteo.risques_meteo(conn, visualisation.situation(conn, instant, f, p, c))
 
 
 @app.get("/detail/poste", tags=["Situation du réseau"])
