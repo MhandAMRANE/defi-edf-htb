@@ -18,8 +18,6 @@ import { C, LIBELLE_ETAT, duree, mw, type FondCarte, type Annotation, type Ligne
 import FondCorse from "./FondCorse";
 
 export type Vue = { centre: [number, number]; zoom: number };
-// Le territoire reste lisible même avec un jeu de démonstration limité à quelques postes.
-const CADRE_CORSE: [number, number][] = [[41.33, 8.52], [43.07, 9.62]];
 
 // Gère la vue de la carte :
 //  - au départ et quand la taille du conteneur change, on cadre sur l'ensemble des postes ;
@@ -166,8 +164,7 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
   // avec un plan de secours, on cadre sur ce qui compte : la source, le chemin, le poste et ses liaisons 20 kV
   const utiles = plan?.origine ? new Set([plan.origine.poste, ...plan.origine.chemin.flatMap((c) => [c.de, c.vers]),
     ...plan.hta.flatMap((h) => [h.poste, ...h.liens.map((l) => l.secours ?? h.poste)])]) : null;
-  const postesCadres = situation.postes.filter((p) => discret || !utiles || utiles.has(p.nom)).map((p) => [p.lat, p.lon] as [number, number]);
-  const cadre = plan ? postesCadres : [...CADRE_CORSE, ...postesCadres];
+  const cadre = situation.postes.filter((p) => discret || !utiles || utiles.has(p.nom)).map((p) => [p.lat, p.lon] as [number, number]);
   const lignesAutre = autre ? Object.fromEntries(autre.lignes.map((l) => [l.nom, signatureLigne(l)])) : null;
   const postesAutre = autre ? Object.fromEntries(autre.postes.map((p) => [p.nom, signaturePoste(p)])) : null;
   const estompee = (l: LigneSituation) => lignesAutre !== null && lignesAutre[l.nom] === signatureLigne(l);
@@ -178,7 +175,7 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
   const ordre = (l: LigneSituation) => (l.etat !== "en_service" ? 2 : l.critique ? 1 : 0);
   const lignes = situation.lignes.filter((l) => postes[l.depart] && postes[l.arrivee]).sort((a, b) => ordre(a) - ordre(b));
 
-  if (postesCadres.length === 0) return <p className="discret">Aucun poste à afficher sur la carte.</p>;
+  if (cadre.length === 0) return <p className="discret">Aucun poste à afficher sur la carte.</p>;
 
   return (
     <MapContainer bounds={cadre} boundsOptions={{ padding: [40, 40], maxZoom: 10.5 }}

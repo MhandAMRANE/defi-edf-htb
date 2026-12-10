@@ -6,7 +6,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import PanneauCarte from "../composants/PanneauCarte";
 import SimulationOuvrages from "../composants/SimulationOuvrages";
 import { usePreferences } from "../preferences";
-import { lireScenarioUrl } from "../scenario-url";
+import { initialiserComparaison, lireScenarioUrl } from "../scenario-url";
 import "../network-workspace.css";
 import Details, { type Colonne } from "../composants/Details";
 import ComparaisonDetaillee from "../composants/ComparaisonDetaillee";
@@ -67,40 +67,32 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
   const selection: Selection = sel && /^(poste|ligne|equipement):.+/.test(sel) ? { type: sel.split(":")[0] as "poste" | "ligne" | "equipement", nom: sel.split(":").slice(1).join(":") } : null;
   const choisir = (s: Selection) => majUrl({ sel: s ? `${s.type}:${s.nom}` : null, historique: null });
 
-  const dossierDisponible = scenarioA !== null;
   function montrerDossier() {
     const panneau = espace.current?.querySelector<HTMLElement>("[data-network-dossier]");
     if (!panneau) return;
     panneau.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     panneau.focus({ preventScroll: true });
   }
-  useEffect(() => {
-    if (!sel || !window.matchMedia("(max-width: 850px)").matches) return;
-    const frame = requestAnimationFrame(montrerDossier);
-    return () => cancelAnimationFrame(frame);
-  }, [sel, dossierDisponible]);
 
   const A = useSituation(ca.erreur ? null : scenarioA);
   const B = useSituation(cb.erreur ? null : scenarioB);
 
   useEffect(() => {
-    const id = url.get("ligne_id");
+    let n = new URLSearchParams(url);
+    const id = n.get("ligne_id");
     const ligne = id && A.situation?.lignes.find((l) => String(l.id) === id);
-    if (ligne) majUrl({ sel: `ligne:${ligne.nom}`, ligne_id: null });
-    if ((url.get("comparer") || mode === "comparaison") && scenarioA && !url.get("b") && !url.get("secours")) {
-      majUrl({ b: decaler(scenarioA.instant, 24), fb: url.get("fa"), pb: url.get("pa"), cb: url.get("ca"), rb: url.get("ra"), comparer: null });
+    if (ligne) {
+      n.set("sel", `ligne:${ligne.nom}`);
+      n.delete("ligne_id");
     }
-  }, [A.situation, instantA, url, mode]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!n.has("secours") && (n.has("comparer") || mode === "comparaison")) {
+      n = initialiserComparaison(n, n.has("comparer") ? 1 : 7);
+    }
+    if (n.toString() !== url.toString()) setUrl(n, { replace: true });
+  }, [A.situation, url, mode, setUrl]);
 
   function comparer() {
-    if (!scenarioA) return;
-    const n = new URLSearchParams(url);
-    n.set("a", scenarioA.instant);
-    n.set("b", decaler(scenarioA.instant, 24));
-    for (const prefixe of ["f", "p", "c", "r"]) {
-      const valeur = url.get(`${prefixe}a`);
-      if (valeur) n.set(`${prefixe}b`, valeur); else n.delete(`${prefixe}b`);
-    }
+    const n = initialiserComparaison(url, url.has("comparer") ? 1 : 7);
     n.delete("secours");
     navigate({ pathname: "/comparaison", search: `?${n}` });
   }

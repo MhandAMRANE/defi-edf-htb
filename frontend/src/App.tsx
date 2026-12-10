@@ -3,6 +3,7 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useParams } from "
 
 import Icone from "./composants/Icone";
 import { usePeriode } from "./api";
+import { initialiserComparaison } from "./scenario-url";
 import PreferencesProvider from "./composants/PreferencesProvider";
 import "./App.css";
 import "./platform.css";
@@ -42,8 +43,11 @@ function Coque() {
   ];
   // Chaque section conserve les scénarios partageables dans l’adresse.
   const cible = (path: string) => {
-    const params = new URLSearchParams(search);
-    if (path === "/comparaison") for (const cle of ["secours", "st", "se", "sb", "sc", "sd"]) params.delete(cle);
+    let params = new URLSearchParams(search);
+    if (path === "/comparaison") {
+      for (const cle of ["secours", "st", "se", "sb", "sc", "sd"]) params.delete(cle);
+      params = initialiserComparaison(params, params.has("comparer") ? 1 : 7);
+    }
     if (path === "/") for (const cle of ["b", "fb", "pb", "cb", "rb", "comparer"]) params.delete(cle);
     return { pathname: path, search: params.size ? `?${params}` : "" };
   };
@@ -56,7 +60,7 @@ function Coque() {
       </Link>
       <span className="platform-context">Systèmes énergétiques insulaires</span>
       <div className="platform-header-actions">
-        <span className="platform-environment">{periode?.jeu_fictif ? "Données fictives · " : ""}Prototype pédagogique</span>
+        <span className="platform-environment">{periode && (periode.jeu_fictif ? "Données fictives · " : "Données de référence · ")}Prototype pédagogique</span>
         <Link className="platform-primary" to={cible("/rapports")}><Icone nom="export" /> Exporter</Link>
       </div>
     </header>

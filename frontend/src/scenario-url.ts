@@ -37,3 +37,25 @@ export function lireScenarioUrl(url: URLSearchParams, cote: "a" | "b", defaut = 
     erreur: "",
   };
 }
+
+/** Ajoute B à un lien de comparaison en reprenant les modifications de A. */
+export function initialiserComparaison(url: URLSearchParams, jours = 7): URLSearchParams {
+  const resultat = new URLSearchParams(url);
+  if (resultat.has("b")) return resultat;
+  const { scenario } = lireScenarioUrl(url, "a");
+  if (!scenario) return resultat;
+
+  // On décale le jour du calendrier tout en conservant l’heure locale du scénario.
+  const date = new Date(`${scenario.instant}Z`);
+  date.setUTCDate(date.getUTCDate() + jours);
+  resultat.set("a", scenario.instant);
+  resultat.set("b", date.toISOString().slice(0, 16));
+  for (const prefixe of ["f", "p", "c", "r"]) {
+    const valeur = resultat.get(`${prefixe}a`);
+    if (valeur) resultat.set(`${prefixe}b`, valeur);
+    else resultat.delete(`${prefixe}b`);
+  }
+  resultat.delete("instant");
+  resultat.delete("comparer");
+  return resultat;
+}

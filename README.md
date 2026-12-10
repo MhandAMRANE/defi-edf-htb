@@ -63,6 +63,18 @@ docker compose -p htb-demo --env-file .env.demo.example up -d --build api
 docker compose -p htb-demo --env-file .env.demo.example exec api python -m scripts.init_db
 ```
 
+Pour rouvrir le réseau de référence déjà importé, utiliser le `.env` et le nom du
+projet Compose qui hébergeaient la base lors de l’import. Sur l’installation
+locale de référence (`htb-dev-demo`, port 8020) :
+
+```bash
+docker compose -p htb-dev-demo --env-file .env up -d --build
+docker compose -p htb-dev-demo --env-file .env exec api python -m scripts.init_db
+```
+
+Ouvrir [le réseau de référence](http://localhost:8020/app/). L’en-tête indique
+quel jeu est chargé. Le port 8026 reste celui du projet de démonstration.
+
 Les préférences cartographiques de **Réglages** sont locales au navigateur. Les
 hypothèses serveur sont consultables et exportables en JSON ; leur modification
 reste réalisée dans les fichiers de configuration. Le PDF utilise l’impression

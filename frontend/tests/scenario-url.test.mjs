@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lireScenarioUrl } from '../src/scenario-url.ts';
+import { initialiserComparaison, lireScenarioUrl } from '../src/scenario-url.ts';
 
 // Forme d'un lien sauvegardé par l'ancien espace Réseau : les deux scénarios,
 // les simulations datées et le plan de secours cohabitent dans la même URL.
@@ -70,4 +70,17 @@ test('une liste invalide de A ne compromet pas B dans le lien', () => {
   url.set('ca', 'liste invalide');
   assert.equal(lireScenarioUrl(url, 'a', '').scenario, null);
   assert.deepEqual(lireScenarioUrl(url, 'b', '').scenario, attenduB);
+});
+
+
+test('la comparaison part à la même heure une semaine plus tard et reprend les simulations de A', () => {
+  const original = new URL(ancienLien, 'http://localhost:8020').searchParams;
+  const comparaisonEnCours = original.toString();
+  assert.equal(initialiserComparaison(original).toString(), comparaisonEnCours, 'B explicite reste prioritaire');
+  original.delete('b');
+  original.set('a', '2027-03-22T10:00');
+  const comparaison = initialiserComparaison(original);
+  assert.deepEqual(lireScenarioUrl(comparaison, 'b').scenario, { ...attenduA, instant: '2027-03-29T10:00' });
+  assert.equal(initialiserComparaison(original, 1).get('b'), '2027-03-23T10:00');
+  assert.equal(original.get('b'), null);
 });

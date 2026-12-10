@@ -15,11 +15,26 @@ type Props = {
   afficherSimulation?: boolean;
 };
 
+const nombre = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
+const ecartSigne = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1, signDisplay: "exceptZero" });
+
+function Indicateur({ titre, valeur, autre, alerte, unite }: {
+  titre: string; valeur: number | null; autre?: number | null; alerte?: string; unite?: string;
+}) {
+  const ecart = valeur !== null && autre != null ? Math.round((valeur - autre) * 10) / 10 : null;
+  return <div className={valeur ? alerte : undefined}>
+    <dt>{titre}</dt>
+    <dd><b>{unite ? mw(valeur) : valeur === null ? "—" : nombre.format(valeur)}</b></dd>
+    {ecart !== null && <dd className="network-scenario-delta">{ecart === 0 ? "Identique" : `${ecartSigne.format(ecart)}${unite ? ` ${unite}` : ""}`} vs autre date</dd>}
+  </div>;
+}
+
 // La carte et ses commandes temporelles restent montées pendant la consultation du dossier.
 // La comparaison utilise exactement le même panneau et le même moteur de scénario.
 export default function PanneauCarte(p: Props) {
   const s = p.situation;
   const comparable = !!s?.donnees.couvert && !!p.autre?.donnees.couvert;
+  const kpisAutres = comparable ? p.autre?.kpis : undefined;
   const simulations = p.scenario.fictifs.length + p.scenario.pertes.length + p.scenario.consignations.length;
 
   return (
@@ -28,12 +43,12 @@ export default function PanneauCarte(p: Props) {
         <div className="network-scenario-title"><span className="lettre">{p.nom}</span><div><strong>Situation {p.nom}</strong><span>{s?.donnees.libelle ?? "Chargement…"}</span></div></div>
         {p.onFermer && <button className="lien" onClick={p.onFermer}>Fermer ×</button>}
       </header>}
-      {p.nom && s && <div className="network-scenario-summary">
-        <span><b>{s.kpis.ouvrages_indisponibles}</b> indisponibles</span>
-        <span className={s.kpis.postes_sans_alimentation ? "network-danger" : ""}><b>{s.kpis.postes_sans_alimentation ?? "—"}</b> coupés</span>
-        <span className={s.kpis.postes_menaces ? "network-warning" : ""}><b>{s.kpis.postes_menaces ?? "—"}</b> exposés N-1</span>
-        <span>Déficit <b>{mw(s.kpis.deficit_max_mw)}</b></span>
-      </div>}
+      {p.nom && s && <dl className="network-scenario-summary">
+        <Indicateur titre="Indisponibles" valeur={s.kpis.ouvrages_indisponibles} autre={kpisAutres?.ouvrages_indisponibles} />
+        <Indicateur titre="Postes coupés" valeur={s.kpis.postes_sans_alimentation} autre={kpisAutres?.postes_sans_alimentation} alerte="network-danger" />
+        <Indicateur titre="Exposés N-1" valeur={s.kpis.postes_menaces} autre={kpisAutres?.postes_menaces} alerte="network-warning" />
+        <Indicateur titre="Pire déficit" valeur={s.kpis.deficit_max_mw} autre={kpisAutres?.deficit_max_mw} alerte="network-danger" unite="MW" />
+      </dl>}
       {(p.nom || p.afficherSimulation) && <details className="network-panel-simulation"><summary>Simulation {p.nom}{simulations > 0 ? ` · ${simulations} modification(s)` : " · ajouter un ouvrage"}</summary><SimulationOuvrages scenario={p.scenario} onScenario={p.onScenario} /></details>}
       {p.nom && s && <details className="network-scenario-explanation"><summary>Lecture de la situation</summary><p>{s.message.probleme}</p><p>{s.message.action}</p></details>}
       {p.erreur && <div className="erreur" role="alert">{p.erreur}</div>}
@@ -41,14 +56,16 @@ export default function PanneauCarte(p: Props) {
       {s && <div className="network-map-surface">
           <CarteReseau situation={s} autre={p.differences && comparable ? p.autre : null} selection={p.selection} onSelection={p.onSelection}
             transits={p.transits} afficherEquipements={p.equipements} afficherFond={p.fond} afficherRisques={p.risques} vue={p.vue} onVue={p.onVue} recentrage={p.recentrage} hauteur="100%" onSecours={p.onSecours} />
-          <div className={`network-map-status network-status-${s.message.niveau}`}><span aria-hidden="true" />{s.donnees.couvert ? s.message.situation : "Date hors couverture des données"}</div>
-          {s.avertissements.length > 0 && <details className="network-data-warning"><summary>{s.avertissements.length} limite(s) de données</summary><ul>{s.avertissements.map((avertissement, i) => <li key={i}>{avertissement}</li>)}</ul></details>}
+        </div>}
+        {s && <div className="network-map-info">
+          <p className={`network-map-status network-status-${s.message.niveau}`}><span aria-hidden="true" />{s.donnees.couvert ? s.message.situation : "Date hors couverture des données"}</p>
+          {s.avertissements.length > 0 && <details className="network-data-warning"><summary>Limites des données ({s.avertissements.length})</summary><ul>{s.avertissements.map((avertissement, i) => <li key={i}>{avertissement}</li>)}</ul></details>}
         </div>}
         <div className="network-time-console">
           <Frise scenario={p.scenario} attendre={!s} onInstant={(instant) => p.onScenario({ ...p.scenario, instant })} />
           {(p.scenario.restitues?.length ?? 0) > 0 && <p className="restitues">Plan appliqué : {p.scenario.restitues!.join(", ")} <button className="lien" onClick={() => p.onScenario({ ...p.scenario, restitues: [] })}>Annuler les restitutions</button></p>}
           {s && <div className="network-map-footer">
-            <details className="network-legend"><summary>Légende du réseau</summary><Legende comparaison={p.differences && comparable} couvert={s.donnees.couvert} /></details>
+            <div className="network-legend" role="group" aria-label="Légende du réseau"><Legende comparaison={p.differences && comparable} couvert={s.donnees.couvert} /></div>
             <details className="network-quick-exports"><summary>Exporter cette situation</summary><div className="exports">
               <a href={lienExport("/rapport", p.scenario)} target="_blank" rel="noreferrer">Rapport HTML / impression PDF</a>
               <a href={lienExport("/rapport", p.scenario, { format: "docx" })}>Word</a>
