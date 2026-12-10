@@ -149,8 +149,11 @@
 .network-dual-body .network-map-surface { min-height: 480px; }
 .network-comparison .network-map-surface { flex: 0 0 clamp(480px, 60dvh, 720px); }
 .network-dual-body > .network-map-panel { min-height: 900px; }
+.network-comparison .network-dual-body { min-height: 0; align-items: start; }
+.network-comparison .network-dual-body > .network-map-panel { min-height: 0; }
+.network-comparison .details > .colonnes { align-items: start; }
 .network-dual-body .network-time-console { padding: 12px 18px 9px; }
-.network-differences { padding: 0 26px 24px; background: #fff; }
+.network-differences { padding: 0 clamp(16px, 2.5vw, 32px) 24px; background: #f5f7fa; }
 .network-differences > section { margin-top: 0; }
 .network-rescue-scroll { overflow: auto; min-width: 0; background: #fff; }
 .network-rescue-scroll .plan-secours { border: 0; border-radius: 0; padding: 18px 22px; }

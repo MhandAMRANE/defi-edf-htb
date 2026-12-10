@@ -22,7 +22,7 @@ function DonneesHistoriques({ ligneId }: { ligneId: number }) {
   const historique = useChargement<Historique>(`/lignes/${ligneId}/historique`, {});
   const d = disponibilite.donnees;
   return (
-    <div className="dossier-grille">
+    <div className="dossier-grille dossier-historique">
       <BlocDossier titre="Disponibilité et événements" icone="etat">
         <p className="discret">Disponibilité et événements issus des données de référence, sans les consignations fictives du scénario.</p>
         {disponibilite.erreur && <p className="erreur" role="alert">{disponibilite.erreur}</p>}

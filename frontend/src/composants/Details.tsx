@@ -173,17 +173,42 @@ function FichePoste({ nom, colonne }: { nom: string; colonne: Colonne }) {
               valeur={`${d.lat.toLocaleString("fr-FR", { maximumFractionDigits: 5 })} / ${d.lon.toLocaleString("fr-FR", { maximumFractionDigits: 5 })}`} />}
           </dl>
         </BlocDossier>
-        <BlocDossier titre="Schéma du poste" icone="schema">
-          <p className="discret">Sélectionnez un jeu de barres ou un disjoncteur. Un carré plein indique un disjoncteur fermé, un carré vide un disjoncteur ouvert.</p>
-          <SchemaPoste schema={d.schema} choisi={choisi} onOuvrage={setChoisi} />
-          {choisi && (
-            <div className="choisi">
-              <b>{libelleChoisi}</b> <code>{choisi}</code>
-              <Actions id={choisi} colonne={colonne} chargement={chargement} />
-            </div>
-          )}
-          <p className="hypothese">{d.hypothese}</p>
-        </BlocDossier>
+        <div className="dossier-pile">
+          <BlocDossier titre="Schéma du poste" icone="schema">
+            <p className="discret">Sélectionnez un jeu de barres ou un disjoncteur. Un carré plein indique un disjoncteur fermé, un carré vide un disjoncteur ouvert.</p>
+            <SchemaPoste schema={d.schema} choisi={choisi} onOuvrage={setChoisi} />
+            {choisi && (
+              <div className="choisi">
+                <b>{libelleChoisi}</b> <code>{choisi}</code>
+                <Actions id={choisi} colonne={colonne} chargement={chargement} />
+              </div>
+            )}
+            <p className="hypothese">{d.hypothese}</p>
+          </BlocDossier>
+          <BlocDossier titre={`Chemins d'alimentation indépendants (${d.chemins.nombre ?? "—"})`} icone="reseau">
+            {d.chemins.nombre === null && <p className="discret">Non évalués : date hors couverture des données.</p>}
+            {d.chemins.nombre === 0 && <p style={{ color: C.rouge }}>Aucun chemin : le poste n'est relié à aucune source.</p>}
+            {d.chemins.nombre === 1 && <p style={{ color: C.orange }}>Un seul chemin : la perte d'un de ses ouvrages coupe le poste.</p>}
+            <ol className="chemins">
+              {d.chemins.chemins.map((ch, i) => (
+                <li key={i}>{ch.map((e, j) => <span key={j} className={e.poste ? "etape-poste" : "etape-ligne"}>{e.poste ?? e.ligne}</span>)}</li>
+              ))}
+            </ol>
+          </BlocDossier>
+          <BlocDossier titre="Ouvrages dont la perte couperait ce poste" icone="contraintes">
+            {d.alimente === null ? <p className="discret">Menaces non évaluées : date hors couverture des données.</p>
+              : !d.alimente ? <p style={{ color: C.rouge }}>Le poste est déjà coupé : voir les ouvrages indisponibles qui l'isolent.</p>
+              : d.menaces.length === 0 ? <p className="discret">Aucun : le poste résiste à la perte de n'importe quel ouvrage.</p> : (
+                <ul className="menaces">
+                  {d.menaces.map((m) => (
+                    <li key={m.ouvrage}>{m.nouveau ? <b style={{ color: C.orange }}>{m.court}</b> : m.court}
+                      <span className="discret">{m.nouveau ? " — créé par les indisponibilités actuelles" : " — fragilité permanente du réseau (antenne)"}</span></li>
+                  ))}
+                </ul>
+            )}
+            {nouvelles.length === 0 && d.menaces.length > 0 && <p className="discret">Aucun risque nouveau à cette date.</p>}
+          </BlocDossier>
+        </div>
         <div className="dossier-pile">
           <BlocDossier titre="Secours si le poste est coupé (F4)" icone="secours">
             <BarreSecours s={r} />
@@ -197,33 +222,10 @@ function FichePoste({ nom, colonne }: { nom: string; colonne: Colonne }) {
               ]}
               repere={d.semaine} />
           </BlocDossier>
+          <BlocDossier titre="Annotations du poste" icone="annotations">
+            <Annotations ouvrage={`P:${d.nom}`} annotations={d.annotations ?? []} instant={instantAffiche} />
+          </BlocDossier>
         </div>
-        <BlocDossier titre={`Chemins d'alimentation indépendants (${d.chemins.nombre ?? "—"})`} icone="reseau">
-          {d.chemins.nombre === null && <p className="discret">Non évalués : date hors couverture des données.</p>}
-          {d.chemins.nombre === 0 && <p style={{ color: C.rouge }}>Aucun chemin : le poste n'est relié à aucune source.</p>}
-          {d.chemins.nombre === 1 && <p style={{ color: C.orange }}>Un seul chemin : la perte d'un de ses ouvrages coupe le poste.</p>}
-          <ol className="chemins">
-            {d.chemins.chemins.map((ch, i) => (
-              <li key={i}>{ch.map((e, j) => <span key={j} className={e.poste ? "etape-poste" : "etape-ligne"}>{e.poste ?? e.ligne}</span>)}</li>
-            ))}
-          </ol>
-        </BlocDossier>
-        <BlocDossier titre="Ouvrages dont la perte couperait ce poste" icone="contraintes">
-          {d.alimente === null ? <p className="discret">Menaces non évaluées : date hors couverture des données.</p>
-            : !d.alimente ? <p style={{ color: C.rouge }}>Le poste est déjà coupé : voir les ouvrages indisponibles qui l'isolent.</p>
-            : d.menaces.length === 0 ? <p className="discret">Aucun : le poste résiste à la perte de n'importe quel ouvrage.</p> : (
-              <ul className="menaces">
-                {d.menaces.map((m) => (
-                  <li key={m.ouvrage}>{m.nouveau ? <b style={{ color: C.orange }}>{m.court}</b> : m.court}
-                    <span className="discret">{m.nouveau ? " — créé par les indisponibilités actuelles" : " — fragilité permanente du réseau (antenne)"}</span></li>
-                ))}
-              </ul>
-          )}
-          {nouvelles.length === 0 && d.menaces.length > 0 && <p className="discret">Aucun risque nouveau à cette date.</p>}
-        </BlocDossier>
-        <BlocDossier titre="Annotations du poste" icone="annotations" className="dossier-bloc-large">
-          <Annotations ouvrage={`P:${d.nom}`} annotations={d.annotations ?? []} instant={instantAffiche} />
-        </BlocDossier>
       </div>
     </div>
   );
@@ -285,40 +287,44 @@ function FicheLigne({ nom, colonne, onSelection, onCadrerLigne, historiqueInitia
               </div>
 
             </BlocDossier>
-            <BlocDossier titre="Annotations de la ligne" icone="annotations">
-              <Annotations ouvrage={d.ouvrage} annotations={d.annotations ?? []} instant={instantAffiche} />
-            </BlocDossier>
-            <BlocDossier titre="Contraintes pendant la consignation" icone="contraintes">
-              {d.contraintes.length === 0 ? <p className="discret">Aucune contrainte renseignée.</p> : (
-                <ul className={`contraintes ${!["en_service", "degrade", "inconnu"].includes(d.etat) ? "actives" : ""}`}>{d.contraintes.map((t, i) => <li key={i}>{t}</li>)}</ul>
-              )}
+            <div className="dossier-pile">
+              <BlocDossier titre="Contraintes pendant la consignation" icone="contraintes">
+                {d.contraintes.length === 0 ? <p className="discret">Aucune contrainte renseignée.</p> : (
+                  <ul className={`contraintes ${!["en_service", "degrade", "inconnu"].includes(d.etat) ? "actives" : ""}`}>{d.contraintes.map((t, i) => <li key={i}>{t}</li>)}</ul>
+                )}
 
-            </BlocDossier>
-            <BlocDossier titre={d.etat === "en_service" || d.etat === "degrade" || !d.couvert ? "Conséquence si elle tombait (N-1)" : "Postes privés d'alimentation par son absence"} icone="alimentation">
-              {!d.couvert ? <p className="discret">Conséquences non évaluées : date hors couverture des données.</p> : d.si_perte.postes.length === 0 ? <p className="discret">Aucun poste coupé : d'autres chemins existent.</p> : (
-                d.si_perte.postes.map((p) => (
-                  <div key={p.poste} className="ligne-liste">
-                    <button className="lien" onClick={() => onSelection({ type: "poste", nom: p.poste })}>{p.poste}</button><BarreSecours s={p} />
-                  </div>
-                ))
-              )}
+              </BlocDossier>
+              <BlocDossier titre={d.etat === "en_service" || d.etat === "degrade" || !d.couvert ? "Conséquence si elle tombait (N-1)" : "Postes privés d'alimentation par son absence"} icone="alimentation">
+                {!d.couvert ? <p className="discret">Conséquences non évaluées : date hors couverture des données.</p> : d.si_perte.postes.length === 0 ? <p className="discret">Aucun poste coupé : d'autres chemins existent.</p> : (
+                  d.si_perte.postes.map((p) => (
+                    <div key={p.poste} className="ligne-liste">
+                      <button className="lien" onClick={() => onSelection({ type: "poste", nom: p.poste })}>{p.poste}</button><BarreSecours s={p} />
+                    </div>
+                  ))
+                )}
 
-            </BlocDossier>
-            <BlocDossier titre={`Consignations de la ligne (${c.nombre_total} au total)`} icone="historique">
-              <table>
-                <tbody>
-                  {([["Précédente", c.precedente], ["En cours", c.en_cours], ["Suivante", c.suivante]] as const).map(([t, p]) => (
-                    <tr key={t}><td>{t}</td><td>{p ? `${lisible(p.debut)} → ${lisible(p.fin)}` : "—"}</td><td className="discret">{p?.source ?? ""}</td></tr>
-                  ))}
-                </tbody>
-              </table>
+              </BlocDossier>
+              <BlocDossier titre="Annotations de la ligne" icone="annotations">
+                <Annotations ouvrage={d.ouvrage} annotations={d.annotations ?? []} instant={instantAffiche} />
+              </BlocDossier>
+            </div>
+            <div className="dossier-pile">
+              <BlocDossier titre={`Consignations de la ligne (${c.nombre_total} au total)`} icone="historique">
+                <table>
+                  <tbody>
+                    {([["Précédente", c.precedente], ["En cours", c.en_cours], ["Suivante", c.suivante]] as const).map(([t, p]) => (
+                      <tr key={t}><td>{t}</td><td>{p ? `${lisible(p.debut)} → ${lisible(p.fin)}` : "—"}</td><td className="discret">{p?.source ?? ""}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
 
-            </BlocDossier>
-            <BlocDossier titre="Transit autour de l'instant (± 3 jours)" icone="transit" className="dossier-bloc-large">
-              <Courbe points={d.courbe_transit.map((p) => ({ x: new Date(p.instant).getTime(), y: p.mw, etiquette: lisible(p.instant) }))}
-                repere={instant} />
-              {d.courbe_transit.length === 0 && <p className="discret">Aucune mesure de transit disponible sur cette période.</p>}
-            </BlocDossier>
+              </BlocDossier>
+              <BlocDossier titre="Transit autour de l'instant (± 3 jours)" icone="transit">
+                <Courbe points={d.courbe_transit.map((p) => ({ x: new Date(p.instant).getTime(), y: p.mw, etiquette: lisible(p.instant) }))}
+                  repere={instant} />
+                {d.courbe_transit.length === 0 && <p className="discret">Aucune mesure de transit disponible sur cette période.</p>}
+              </BlocDossier>
+            </div>
           </div>
         </> : <Suspense fallback={<p role="status">Chargement des outils de la ligne…</p>}>
           <HistoriqueLigne ligneId={d.id} instant={instantAffiche} section={section} />
