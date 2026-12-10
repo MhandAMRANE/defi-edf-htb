@@ -63,7 +63,7 @@ La livraison doit permettre de retrouver les mêmes outils depuis la nouvelle in
    sauvegardée. Comparer les comptes et empreintes des données du classeur avant/après.
 4. [x] Vérifier les anciens liens, historique, disponibilité, chantier, annotations,
    secours avant/après, imports et exports sur les interfaces servies.
-5. [ ] Reprendre les derniers commits distants, enregistrer et pousser dev, vérifier
+5. [x] Reprendre les derniers commits distants, enregistrer et pousser dev, vérifier
    le SHA distant et ouvrir le réseau complet pour la livraison.
 
 Les points de contrôle sont les vérifications techniques. La demande autorise
@@ -104,3 +104,6 @@ ressources graphiques.
 L’aperçu multipart CSV sur `/travaux/apercu` a reconnu deux lignes du réseau
 de référence, avec deux avertissements de coordination et aucune erreur.
 Le formulaire et le journal utilisent le composant d’import de TRK.
+
+La reprise fonctionnelle et la suppression du prototype ont été poussées sur
+`dev` au commit `cff0bff`, avec correspondance du SHA distant vérifiée.
