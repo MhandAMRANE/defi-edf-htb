@@ -79,15 +79,44 @@ function Synthese({ situation: s, onSelection, onScenario, scenario }: {
   return (
     <div className="synthese">
       <div className="dossier-grille">
-        {s.coupes.length > 0 && (
-          <BlocDossier titre="Postes sans alimentation" icone="alimentation">
-            {s.coupes.map((c) => (
-              <div key={c.poste} className="ligne-liste">
-                <button className="lien" onClick={() => onSelection({ type: "poste", nom: c.poste })}>{c.poste}</button><BarreSecours s={c} />
-              </div>
-            ))}
+        <div className="dossier-pile">
+          {s.coupes.length > 0 && (
+            <BlocDossier titre="Postes sans alimentation" icone="alimentation">
+              {s.coupes.map((c) => (
+                <div key={c.poste} className="ligne-liste">
+                  <button className="lien" onClick={() => onSelection({ type: "poste", nom: c.poste })}>{c.poste}</button><BarreSecours s={c} />
+                </div>
+              ))}
+            </BlocDossier>
+          )}
+
+          <BlocDossier titre={`Effet d’une perte supplémentaire (N-1)${s.donnees.couvert ? ` · ${s.risques.length} ouvrage(s) critique(s)` : ""}`} icone="contraintes">
+            {!s.donnees.couvert && <p className="discret">Risque N-1 non évalué : cette date n’est pas couverte par les données.</p>}
+            {s.donnees.couvert && s.risques.length === 0 && <p className="discret">Aucune vulnérabilité supplémentaire créée par les indisponibilités de ce scénario. Les fragilités permanentes restent détaillées dans les fiches des postes.</p>}
+            {s.risques.length > 0 && <p className="discret">Vulnérabilités supplémentaires : consommation exposée (barre) et part non reprise par les secours (rouge), classées par déficit.</p>}
+            {risques.map((r) => {
+              const cible: Selection = r.type === "ligne" ? { type: "ligne", nom: r.court } : { type: "equipement", nom: r.ouvrage };
+              return (
+                <div key={r.ouvrage} className="risque"
+                  title={r.postes.map((p) => `${p.poste} : ${p.texte}`).join("\n")}>
+                  <button className="lien risque-nom" onClick={() => onSelection(cible)}>{r.court}</button>
+                  {r.conso_mw !== null && r.deficit_mw !== null ? <span className="risque-barre">
+                    <i style={{ width: `${((r.conso_mw - r.deficit_mw) / max) * 100}%`, background: C.gris }} />
+                    <i style={{ width: `${(r.deficit_mw / max) * 100}%`, background: C.rouge }} />
+                  </span> : <span className="discret">Données de secours incomplètes</span>}
+                  <span className="risque-valeur">
+                    {r.nb_postes} poste{r.nb_postes > 1 ? "s" : ""} · {mw(r.conso_mw)}
+                    {r.deficit_mw !== null && r.deficit_mw > 0 && <b style={{ color: C.rouge }}> · déficit {mw(r.deficit_mw)}</b>}
+                    {" "}<button className="lien" onClick={() => {
+                      onScenario({ ...scenario, pertes: [...new Set([...scenario.pertes, r.ouvrage])] });
+                    }}>Simuler cette perte supplémentaire</button>
+                  </span>
+                </div>
+              );
+            })}
+            {s.risques.length > 7 && <button className="lien" onClick={() => setTout(!tout)}>{tout ? "Voir moins" : `Voir les ${s.risques.length}`}</button>}
           </BlocDossier>
-        )}
+        </div>
 
         <BlocDossier titre={`Ouvrages indisponibles (${s.indisponibles.length})`} icone="equipement">
           {s.indisponibles.length === 0 && <p className="discret">{s.donnees.couvert ? "Aucun : tout le réseau est en service." : "Aucune indisponibilité explicite. L’état réel du réseau reste inconnu hors couverture."}</p>}
@@ -103,32 +132,6 @@ function Synthese({ situation: s, onSelection, onScenario, scenario }: {
             </div>
           ))}
 
-        </BlocDossier>
-        <BlocDossier titre={`Effet d’une perte supplémentaire (N-1)${s.donnees.couvert ? ` · ${s.risques.length} ouvrage(s) critique(s)` : ""}`} icone="contraintes">
-          {!s.donnees.couvert && <p className="discret">Risque N-1 non évalué : cette date n’est pas couverte par les données.</p>}
-          {s.donnees.couvert && s.risques.length === 0 && <p className="discret">Aucune vulnérabilité supplémentaire créée par les indisponibilités de ce scénario. Les fragilités permanentes restent détaillées dans les fiches des postes.</p>}
-          {s.risques.length > 0 && <p className="discret">Vulnérabilités supplémentaires : consommation exposée (barre) et part non reprise par les secours (rouge), classées par déficit.</p>}
-          {risques.map((r) => {
-            const cible: Selection = r.type === "ligne" ? { type: "ligne", nom: r.court } : { type: "equipement", nom: r.ouvrage };
-            return (
-              <div key={r.ouvrage} className="risque"
-                title={r.postes.map((p) => `${p.poste} : ${p.texte}`).join("\n")}>
-                <button className="lien risque-nom" onClick={() => onSelection(cible)}>{r.court}</button>
-                {r.conso_mw !== null && r.deficit_mw !== null ? <span className="risque-barre">
-                  <i style={{ width: `${((r.conso_mw - r.deficit_mw) / max) * 100}%`, background: C.gris }} />
-                  <i style={{ width: `${(r.deficit_mw / max) * 100}%`, background: C.rouge }} />
-                </span> : <span className="discret">Données de secours incomplètes</span>}
-                <span className="risque-valeur">
-                  {r.nb_postes} poste{r.nb_postes > 1 ? "s" : ""} · {mw(r.conso_mw)}
-                  {r.deficit_mw !== null && r.deficit_mw > 0 && <b style={{ color: C.rouge }}> · déficit {mw(r.deficit_mw)}</b>}
-                  {" "}<button className="lien" onClick={() => {
-                    onScenario({ ...scenario, pertes: [...new Set([...scenario.pertes, r.ouvrage])] });
-                  }}>Simuler cette perte supplémentaire</button>
-                </span>
-              </div>
-            );
-          })}
-          {s.risques.length > 7 && <button className="lien" onClick={() => setTout(!tout)}>{tout ? "Voir moins" : `Voir les ${s.risques.length}`}</button>}
         </BlocDossier>
         {s.bilan_postes && <BlocDossier titre="Consommation et secours" icone="consommation" className="dossier-bloc-large">
           <BilanReseau postes={s.bilan_postes} semaine={s.semaine} saison={s.saison} couvert={s.donnees.couvert} onSelection={onSelection} />
