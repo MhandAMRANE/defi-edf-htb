@@ -2,7 +2,8 @@
 // Une annotation est une note libre (« isolateur fissuré à surveiller »), éventuellement limitée dans le temps.
 // Sur une ligne, la case « dégradée » la signale dans un style à part sur la carte ; elle reste en service.
 import { useState } from "react";
-import { C, envoyer, lisible, rafraichir, type Annotation } from "../api";
+import { envoyer, lisible, rafraichir, type Annotation } from "../api";
+import { EtiquetteEtat, RepereTexte } from "./ReperesMetier";
 
 const AUTEUR = "htb-auteur"; // l'auteur est retenu dans le navigateur pour les notes suivantes
 
@@ -54,10 +55,10 @@ export default function Annotations({ ouvrage, annotations, instant }: Props) {
       {annotations.length === 0 && <p className="discret">Aucune note sur cet ouvrage.</p>}
       <ul>
         {annotations.map((a) => (
-          <li key={a.id ?? `cfg-${a.texte}`} className={a.active === false ? "inactive" : undefined}>
-            <div>
-              {a.degrade && <span className="etiquette-etat degrade">Dégradée</span>} {a.texte}
-            </div>
+          <li key={a.id ?? `cfg-${a.texte}`}>
+            <RepereTexte nature="annotation" inactif={a.active === false}>
+              {a.degrade && <EtiquetteEtat etat="degrade">Dégradée</EtiquetteEtat>} {a.texte}
+            </RepereTexte>
             <div className="discret">
               {a.auteur}{a.cree_le && <> · le {lisible(a.cree_le)}</>} · {periode(a)}
               {a.active === false && " · ne s'applique pas à la date affichée"}
@@ -79,7 +80,7 @@ export default function Annotations({ ouvrage, annotations, instant }: Props) {
           {ligne && (
             <label className="case">
               <input type="checkbox" checked={degrade} onChange={(e) => setDegrade(e.target.checked)} />
-              <span>Ligne <b style={{ color: C.sarcelle }}>dégradée</b> (reste en service, signalée sur la carte)</span>
+              <span>Ligne <EtiquetteEtat etat="degrade">dégradée</EtiquetteEtat> (reste en service, signalée sur la carte)</span>
             </label>
           )}
           {erreur && <p className="erreur" role="alert">{erreur}</p>}

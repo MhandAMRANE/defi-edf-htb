@@ -4,16 +4,19 @@
 //   - une ligne : état, transit, contraintes, consignations, conséquences si elle tombait.
 // En comparaison : une colonne par scénario (A | B), avec la même sélection, et un bloc « Différences ».
 import { lazy, Suspense, useId, useState } from "react";
+import { useOutletContext, useSearchParams } from "react-router-dom";
+import type { AdresseLecture } from "../reseau/useAdresseLecture";
 import Annotations from "./Annotations";
 import SchemaPoste from "./SchemaPoste";
 import ActionsOuvrage from "./ActionsOuvrage";
 import IndicateurDossier, { BlocDossier } from "./IndicateurDossier";
 import Icone from "./Icone";
+import { EtiquetteEtat, EtiquettePoste, RepereTexte } from "./ReperesMetier";
 import { useNomsPostes } from "./noms-postes";
 import BilanReseau from "./BilanReseau";
 import { BarreSecours, Courbe } from "./Graphiques";
 import {
-  C, LIBELLE_ETAT, lisible, mw, parametres, useChargement,
+  C, lisible, mw, parametres, useChargement,
   type DetailLigne, type DetailPoste, type Scenario, type Selection, type Situation,
 } from "../api";
 
@@ -124,8 +127,9 @@ function Synthese({ situation: s, onSelection, onScenario, scenario }: {
             <div key={o.id} className="ligne-liste">
               <div><button className="lien" onClick={() => onSelection(o.type === "ligne" && o.ligne
                 ? { type: "ligne", nom: o.ligne }
-                : { type: "equipement", nom: o.id })}>{o.libelle}</button> <span className={`etiquette-etat ${o.etat}`}>{LIBELLE_ETAT[o.etat]}</span></div>
+                : { type: "equipement", nom: o.id })}>{o.libelle}</button> <EtiquetteEtat etat={o.etat} /></div>
               <div className="discret">{o.origine === "simulation" ? "ajouté par vous" : `${o.origine}${o.fin ? ` · jusqu'au ${lisible(o.fin)}` : ""}`}</div>
+              {o.motif && <RepereTexte nature="motif">{o.motif}</RepereTexte>}
               {o.contraintes.length > 0 && (
                 <ul className="contraintes">{o.contraintes.map((t, i) => <li key={i}>{t}</li>)}</ul>
               )}
@@ -141,11 +145,32 @@ function Synthese({ situation: s, onSelection, onScenario, scenario }: {
   );
 }
 
+// Seuls les clics explicites dans un sous-schéma mémorisent le focus d’export.
+// La sélection principale reste le poste ou la ligne ; la date animée est conservée.
+function useFocusSchema(cote: "A" | "B" | null) {
+  const adresse = useOutletContext<AdresseLecture>();
+  const [, setUrl] = useSearchParams();
+  return (ouvrage: string) => {
+    setUrl(precedente => {
+      const prochaine = new URLSearchParams(adresse.enLecture ? adresse.url : precedente);
+      const parent = prochaine.get("sel");
+      if (parent) {
+        prochaine.set("focus", ouvrage);
+        prochaine.set("focus_sel", parent);
+        prochaine.set("focus_cote", cote === "B" ? "b" : "a");
+      }
+      return prochaine;
+    }, { replace: true, preventScrollReset: true });
+  };
+}
+
 // ---------------------------------------------------------------- fiche poste
 function FichePoste({ nom, colonne }: { nom: string; colonne: Colonne }) {
   const secteur = useNomsPostes().ville(nom);
   const { donnees: d, erreur, chargement, instantAffiche } = useDetail<DetailPoste>("/detail/poste", nom, colonne);
   const [choisi, setChoisi] = useState<string | null>(null);
+  const memoriserFocus = useFocusSchema(colonne.nom);
+  const choisir = (ouvrage: string) => { setChoisi(ouvrage); memoriserFocus(ouvrage); };
   if (erreur) return <p className="erreur" role="alert">{erreur}</p>;
   if (!d) return <p className="discret" role="status">Chargement…</p>;
   const r = d.reprise;
@@ -157,7 +182,9 @@ function FichePoste({ nom, colonne }: { nom: string; colonne: Colonne }) {
     <div className="fiche fiche-poste" aria-busy={chargement}>
       <DateFiche instant={instantAffiche} chargement={chargement} />
       <dl className="dossier-kpis dossier-kpis-principaux">
-        <IndicateurDossier icone="alimentation" titre="Alimentation" valeur={d.alimente === null ? "Inconnue" : d.alimente ? "Alimenté" : "Coupé"} couleur={d.alimente === false ? C.rouge : undefined} />
+        <IndicateurDossier icone="alimentation" titre="Alimentation" valeur={
+          <EtiquettePoste statut={d.alimente === null ? "inconnu" : d.alimente ? "alimente" : "sans_alimentation"} menace={nouvelles.length > 0} />
+        } />
         <IndicateurDossier icone="reseau" titre="Chemins d'alimentation" valeur={d.chemins.nombre === null ? "—" : String(d.chemins.nombre)} couleur={d.chemins.nombre !== null && d.chemins.nombre <= 1 && d.alimente ? C.orange : undefined} />
         <IndicateurDossier icone="consommation" titre={`Consommation · semaine ${d.semaine}`} valeur={mw(r.conso_mw)} />
         <IndicateurDossier icone="secours" titre={`Secours · ${d.saison === "hiver" ? "hiver" : "été"}`} valeur={mw(r.reprise_mw)} />
@@ -176,7 +203,7 @@ function FichePoste({ nom, colonne }: { nom: string; colonne: Colonne }) {
         <div className="dossier-pile">
           <BlocDossier titre="Schéma du poste" icone="schema">
             <p className="discret">Sélectionnez un jeu de barres ou un disjoncteur. Un carré plein indique un disjoncteur fermé, un carré vide un disjoncteur ouvert.</p>
-            <SchemaPoste schema={d.schema} choisi={choisi} onOuvrage={setChoisi} />
+            <SchemaPoste schema={d.schema} choisi={choisi} onOuvrage={choisir} />
             {choisi && (
               <div className="choisi">
                 <b>{libelleChoisi}</b> <code>{choisi}</code>
@@ -262,7 +289,7 @@ function FicheLigne({ nom, colonne, onSelection, onCadrerLigne, historiqueInitia
         {section === "situation" ? <>
           {d.avertissements?.length > 0 && <div className="avertissements"><ul>{d.avertissements.map((avertissement, i) => <li key={i}>{avertissement}</li>)}</ul></div>}
           <dl className="dossier-kpis dossier-kpis-principaux">
-            <IndicateurDossier icone="etat" titre="État" valeur={LIBELLE_ETAT[d.etat]} couleur={d.etat === "en_service" || d.etat === "inconnu" ? undefined : d.etat === "perte" || d.etat === "panne" ? C.rouge : d.etat === "degrade" ? C.sarcelle : d.etat === "hors_service" ? C.texte : C.bleu} />
+            <IndicateurDossier icone="etat" titre="État" valeur={<EtiquetteEtat etat={d.etat} />} />
             <IndicateurDossier icone="transit" titre="Transit" valeur={d.transit_mw === null ? "—" : mw(d.transit_mw)} />
             <IndicateurDossier icone="distance" titre="Longueur (vol d'oiseau)" valeur={`${d.longueur_km} km`} />
             <IndicateurDossier icone="poste" titre={d.etat === "en_service" || d.etat === "degrade" || !d.couvert ? "Postes coupés si perte" : "Postes coupés par son absence"} valeur={!d.couvert ? "Non évalué" : d.si_perte.postes.length}
@@ -313,7 +340,14 @@ function FicheLigne({ nom, colonne, onSelection, onCadrerLigne, historiqueInitia
                 <table>
                   <tbody>
                     {([["Précédente", c.precedente], ["En cours", c.en_cours], ["Suivante", c.suivante]] as const).map(([t, p]) => (
-                      <tr key={t}><td>{t}</td><td>{p ? `${lisible(p.debut)} → ${lisible(p.fin)}` : "—"}</td><td className="discret">{p?.source ?? ""}</td></tr>
+                      <tr key={t}>
+                        <td>{t}</td>
+                        <td>
+                          {p ? `${lisible(p.debut)} → ${lisible(p.fin)}` : "—"}
+                          {p?.motif && <RepereTexte nature="motif">{p.motif}</RepereTexte>}
+                        </td>
+                        <td className="discret">{p?.source ?? ""}</td>
+                      </tr>
                     ))}
                   </tbody>
                 </table>
@@ -338,11 +372,13 @@ function SchemaExtremite({ nom, colonne, onSelection }: { nom: string; colonne: 
   const libelle = useNomsPostes().poste(nom);
   const { donnees: detail, erreur, chargement, instantAffiche } = useDetail<DetailPoste>("/detail/poste", nom, colonne);
   const [choisi, setChoisi] = useState<string | null>(null);
+  const memoriserFocus = useFocusSchema(colonne.nom);
+  const choisir = (ouvrage: string) => { setChoisi(ouvrage); memoriserFocus(ouvrage); };
   return <section className="colonne" aria-label={`Schéma du poste ${libelle}`} aria-busy={chargement}>
     <h4><button className="lien" onClick={() => onSelection({ type: "poste", nom })}>{libelle}</button></h4>
     {erreur ? <p className="erreur" role="alert">{erreur}</p> : !detail ? <p role="status">Chargement du schéma…</p> : <>
       <DateFiche instant={instantAffiche} chargement={chargement} />
-      <SchemaPoste schema={detail.schema} choisi={choisi} onOuvrage={setChoisi} />
+      <SchemaPoste schema={detail.schema} choisi={choisi} onOuvrage={choisir} />
       {choisi && <div className="choisi"><code>{choisi}</code><Actions id={choisi} colonne={colonne} chargement={chargement} /></div>}
       <p className="hypothese">{detail.hypothese}</p>
     </>}
@@ -366,7 +402,7 @@ function FicheEquipement({ id, colonne, onSelection }: { id: string; colonne: Co
   return (
     <div className="fiche fiche-equipement">
       <dl className="dossier-kpis dossier-kpis-principaux">
-        <IndicateurDossier titre="État" icone="etat" valeur={<span className="fiche-equipement-etat" data-etat={equipement.etat}>{LIBELLE_ETAT[equipement.etat]}</span>} />
+        <IndicateurDossier titre="État" icone="etat" valeur={<EtiquetteEtat etat={equipement.etat} />} />
         <IndicateurDossier titre="Type d’équipement" icone="equipement" valeur={TYPES_EQUIPEMENT[equipement.type] ?? equipement.type.replaceAll("_", " ")} compact />
         <IndicateurDossier titre="Poste de rattachement" icone="poste" compact valeur={nomPoste
           ? <button className="lien" type="button" onClick={() => onSelection({ type: "poste", nom: nomPoste })}>{noms.poste(nomPoste)}</button>

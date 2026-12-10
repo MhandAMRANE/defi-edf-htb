@@ -1,0 +1,105 @@
+/* Même sens que les couleurs du réseau, sur des fonds légers pour les tableaux. */
+.repere-etat {
+  --repere-encre: #445165;
+  --repere-fond: #f1f3f6;
+  --repere-bord: #cdd5df;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 3px 7px;
+  border: 1px solid var(--repere-bord);
+  border-radius: 4px;
+  background: var(--repere-fond);
+  color: var(--repere-encre);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.repere-etat::before {
+  content: "";
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  transform: translateY(-1px);
+}
+.repere-etat:is([data-etat="consigne"], [data-etat="consigne_fictif"], [data-etat="ouverte"]) {
+  --repere-encre: #1b55a0;
+  --repere-fond: #eef4fd;
+  --repere-bord: #b8cfec;
+}
+.repere-etat:is([data-etat="panne"], [data-etat="perte"], [data-etat="sans_alimentation"]) {
+  --repere-encre: #a52c2c;
+  --repere-fond: #fff0ef;
+  --repere-bord: #edbfbc;
+}
+.repere-etat[data-etat="degrade"] {
+  --repere-encre: #086c68;
+  --repere-fond: #edf8f6;
+  --repere-bord: #aad6d0;
+}
+.repere-etat[data-etat="menace"] {
+  --repere-encre: #86500c;
+  --repere-fond: #fff6e8;
+  --repere-bord: #e8c89a;
+}
+.repere-etat:is([data-etat="inconnu"], [data-etat="absent"]) { border-style: dashed; }
+.repere-etat:is([data-etat="inconnu"], [data-etat="absent"])::before { background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
+
+.repere-texte {
+  --repere-encre: #1b55a0;
+  --repere-fond: #eef4fd;
+  --repere-bord: #7dabe0;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-block: 5px;
+  padding: 6px 9px;
+  border-left: 3px solid var(--repere-bord);
+  border-radius: 0 4px 4px 0;
+  background: var(--repere-fond);
+  color: var(--repere-encre);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.repere-texte[data-nature="annotation"] {
+  --repere-encre: #086c68;
+  --repere-fond: #edf8f6;
+  --repere-bord: #60afa6;
+}
+.repere-texte[data-inactif="true"] {
+  --repere-encre: #445165;
+  --repere-fond: #f1f3f6;
+  --repere-bord: #a7b3c2;
+  border-left-style: dashed;
+}
+.repere-texte > .repere-texte-libelle { color: inherit; font-size: 11px; font-weight: 600; line-height: 1.4; }
+.repere-texte > .repere-texte-contenu { min-width: 0; color: inherit; font-size: 13px; font-weight: 400; white-space: pre-wrap; }
+.repere-texte-contenu .repere-etat { margin-inline-end: 4px; }
+.dossier-kpi dd .repere-texte { margin-top: 6px; }
+.dossier-kpi dd .repere-texte :is(.repere-texte-libelle, .repere-texte-contenu) { color: inherit; }
+.repere-texte[data-inactif="true"] .repere-etat { --repere-encre: #445165; --repere-fond: #f1f3f6; --repere-bord: #cdd5df; }
+.comparaison-etats { display: flex; flex-wrap: wrap; align-items: start; gap: 5px; }
+.comparaison-etats > .discret { flex-basis: 100%; }
+.comparaison-textes { display: grid; grid-template-columns: 14px minmax(0, 1fr); align-items: start; gap: 4px 6px; }
+.comparaison-textes + .comparaison-textes { margin-top: 6px; }
+.comparaison-textes > strong { grid-column: 1; grid-row: 1; padding-top: 5px; color: #445165; font-size: 12px; }
+.comparaison-textes > .repere-texte { grid-column: 2; margin: 0; }
+.comparaison-detaillee td .lien, .bilan-reseau td .lien { text-align: left; }
+/* Les dates et les unités gardent leur forme ; le tableau défile dans une colonne étroite. */
+.historique-evenements table, .bilan-reseau table { min-width: 720px; }
+.historique-evenements th,
+.historique-evenements td:is(:nth-child(2), :nth-child(3), :nth-child(4), :nth-child(6)),
+.bilan-reseau td:is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5)) { white-space: nowrap; }
+.historique-evenements:focus-visible, .bilan-reseau .table-scroll:focus-visible { outline: 2px solid #1057c8; outline-offset: 3px; }

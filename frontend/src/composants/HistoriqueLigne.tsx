@@ -1,6 +1,7 @@
 import { useState } from "react";
 import IndicateurDossier, { BlocDossier } from "./IndicateurDossier";
-import { API, C, LIBELLE_ETAT, decaler, erreurAPI, get, lisible, useChargement, type EtatOuvrage } from "../api";
+import { API, C, decaler, erreurAPI, get, lisible, useChargement } from "../api";
+import { EtiquetteEtat, RepereTexte } from "./ReperesMetier";
 
 type Evenement = { etat: string; debut: string; fin: string | null; source: string; motif: string | null };
 type Disponibilite = { disponibilite_pct: number | null; heures_indisponible: number | null; par_mois: { mois: string; disponibilite_pct: number | null }[]; dernier_evenement: Evenement | null; prochain_chantier: Evenement | null };
@@ -58,9 +59,9 @@ function DonneesHistoriques({ ligneId }: { ligneId: number }) {
         {historique.erreur && <p className="erreur" role="alert">{historique.erreur}</p>}
         {historique.chargement && <p role="status" className="discret">Chargement des événements…</p>}
         {historique.donnees?.evenements.length === 0 && <p className="discret">Aucun événement enregistré.</p>}
-        {!!historique.donnees?.evenements.length && <div className="table-scroll historique-evenements"><table><thead><tr><th scope="col">État</th><th scope="col">Début</th><th scope="col">Fin</th><th scope="col">Durée</th><th scope="col">Motif</th><th scope="col">Source</th></tr></thead><tbody>{historique.donnees.evenements.map((e, i) => {
+        {!!historique.donnees?.evenements.length && <div className="table-scroll historique-evenements" tabIndex={0} role="region" aria-label="Historique des états et motifs"><table><thead><tr><th scope="col">État</th><th scope="col">Début</th><th scope="col">Fin</th><th scope="col">Durée</th><th scope="col">Motif</th><th scope="col">Source</th></tr></thead><tbody>{historique.donnees.evenements.map((e, i) => {
           const heures = e.fin ? (new Date(e.fin).getTime() - new Date(e.debut).getTime()) / 3_600_000 : null;
-          return <tr key={`${e.debut}:${i}`}><td>{e.etat === "travaux" ? LIBELLE_ETAT.consigne : LIBELLE_ETAT[e.etat as EtatOuvrage] ?? e.etat}</td><td>{lisible(e.debut)}</td><td>{lisible(e.fin)}</td><td>{heures === null ? "En cours" : `${heures.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} h`}</td><td>{e.motif ?? "—"}</td><td>{e.source}</td></tr>;
+          return <tr key={`${e.debut}:${i}`}><td><EtiquetteEtat etat={e.etat} /></td><td>{lisible(e.debut)}</td><td>{lisible(e.fin)}</td><td>{heures === null ? "En cours" : `${heures.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} h`}</td><td>{e.motif ? <RepereTexte nature="motif">{e.motif}</RepereTexte> : "—"}</td><td>{e.source}</td></tr>;
         })}</tbody></table></div>}
       </BlocDossier>
     </div>
