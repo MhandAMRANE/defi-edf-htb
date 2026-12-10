@@ -24,16 +24,17 @@ function chargerContour(): Promise<GeoJsonObject> {
 
 // Sous les tuiles OSM et les ouvrages : visible sans accès Internet.
 // Aucun clic, infobulle ni donnée d'infrastructure dans ce fond administratif.
-export default function FondCorse() {
+export default function FondCorse({ visible }: { visible: boolean }) {
   const [contour, setContour] = useState<GeoJsonObject | null>(null);
   useEffect(() => {
+    if (!visible || contour) return;
     let actif = true;
     chargerContour().then((donnees) => { if (actif) setContour(donnees); }).catch(() => {});
     return () => { actif = false; };
-  }, []);
+  }, [visible, contour]);
   return (
     <Pane name="fond-corse-local" style={{ zIndex: 190, pointerEvents: "none" }}>
-      {contour && <GeoJSON data={contour} interactive={false} attribution={ATTRIBUTION_CORSE}
+      {visible && contour && <GeoJSON data={contour} interactive={false} attribution={ATTRIBUTION_CORSE}
         style={{ color: "#a5afa4", weight: 1.2, fillColor: "#eef0e7", fillOpacity: 1, opacity: 1 }} />}
     </Pane>
   );

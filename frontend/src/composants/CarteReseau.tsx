@@ -12,7 +12,7 @@
 // En comparaison, ce qui est identique sur l'autre carte est estompé (figure / fond) : seules les différences ressortent.
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, useCallback, type ReactNode } from "react";
 import { CRS, latLng, point, divIcon, type Map as CarteLeaflet } from "leaflet";
-import { CircleMarker, MapContainer, Marker, Polyline, Popup, ScaleControl, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { CircleMarker, MapContainer, Marker, Pane, Polyline, Popup, ScaleControl, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { C, LIBELLE_ETAT, duree, mw, type FondCarte, type Annotation, type LigneSituation, type PosteSituation, type Selection, type Situation, type SolutionSecours, type Scenario, type DetailPoste, parametres, useChargement } from "../api";
 import FondCorse from "./FondCorse";
@@ -341,63 +341,71 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
       </button>
     <MapContainer bounds={cadre} boundsOptions={{ padding: [40, 40], maxZoom: 10.5 }}
       maxBounds={CORSE_BOUNDS} maxBoundsViscosity={1} maxZoom={ZOOM_MAX_CORSE}
-      zoomAnimation={false} markerZoomAnimation={false} zoomSnap={0.25} scrollWheelZoom style={{ height: "100%" }} className={`carte fond-${afficherFond}`}>
+      zoomAnimation={false} markerZoomAnimation={false} zoomSnap={0.25} scrollWheelZoom style={{ height: "100%" }} className="carte">
       {/* Contour de la Corse : fichier local, s'affiche sans connexion */}
-      {afficherFond !== "blanc" && <FondCorse />}
-      {/* Fond OpenStreetMap passé en gris clair (CSS .fond-carte) : il situe sans concurrencer les données */}
+      <FondCorse visible={afficherFond !== "blanc"} />
       {afficherFond === "osm" && <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" className="fond-carte" attribution="&copy; OpenStreetMap" />}
       <ScaleControl position="bottomleft" imperial={false} />
       <LimitesCorse />
       <GestionVue cadre={cadre} posteDeplie={!!posteDeplie} vue={vue} onVue={onVue} recentrage={recentrage} cadrageLigne={cadrageLigne} pointsLigne={pointsLigne} />
 
-      <GeometrieCircuits poste={posteDeplie} detail={schemaPoste} voisins={situation.postes}>{(positionsLigne, emprise) => <>{lignes.map((l) => {
-        const etape = plan?.origine?.chemin.find((c) => c.ligne === l.nom);
-        // sur le chemin de secours, la ligne est dessinée dans le sens du courant (les tirets avancent avec lui)
-        const pos = etape && etape.de === l.arrivee ? positionsLigne(l, postes).reverse() : positionsLigne(l, postes);
-        const milieu = repereCircuit(pos, .5), etiquette = repereCircuit(pos, .7);
-        const fond = estompee(l);
-        const secours = plan && !discret ? styleLigneSecours(l, plan) : null;
-        const info = plan?.lignes[l.nom];
-        const action = discret ? undefined : plan?.actions.find((a) => a.ligne === l.nom);
-        return (
-          <Fragment key={l.nom}>
-            {choisi("ligne", l.nom) && <Polyline positions={pos} interactive={false} pathOptions={{ color: C.encre, weight: 12, opacity: 0.25 }} />}
-            {action && <Polyline positions={pos} interactive={false} pathOptions={{ color: C.secours, weight: 14, opacity: 0.2 }} />}
-            {afficherFond === "osm" && <Polyline positions={pos} interactive={false} pathOptions={{ color: "#fff", weight: 6, opacity: fond ? 0.15 : 0.8 }} />}
-            <Polyline positions={pos} interactive={false} pathOptions={secours ? { ...secours.style, opacity: secours.opacite } : { ...styleLigne(l, transits, afficherRisques), opacity: fond ? 0.2 : 1 }} />
-            {etape && discret && <Polyline positions={pos} interactive={false} pathOptions={{ color: C.secours, weight: 2, opacity: 0.9 }} />}
-            {etape && <Marker position={milieu.position} icon={fleche(milieu.de, milieu.vers, discret)} interactive={false} />}
-            {action && <Marker position={etiquette.position} icon={badge(`⏱ ${duree(action.fin_h)}`)} interactive={false} />}
-            {/* La zone de clic porte la fenêtre : elle est au-dessus du trait visible. */}
-            <Polyline positions={pos} pathOptions={{ opacity: 0, weight: 8 }}
-              eventHandlers={{ ...clavierOuvrage(`Consulter la ligne ${l.nom}`), click: () => onSelection({ type: "ligne", nom: l.nom }) }}>
-              <Popup maxWidth={320}>
-                <strong>{l.nom}</strong> — {action ? `à restituer (${duree(action.duree_h)} de travail, équipe ${action.equipe})` : LIBELLE_ETAT[l.etat]}
-                <p>{l.depart} → {l.arrivee}</p>
-                {etape && <p><strong>Chemin de secours : {etape.mw.toLocaleString("fr-FR")} MW de {etape.de} vers {etape.vers}</strong></p>}
-                {info && <p>Avec ce plan : {Math.abs(info.p_mw).toLocaleString("fr-FR")} MW, charge {info.charge_pct.toLocaleString("fr-FR")} % de {info.s_max_mva} MVA{info.delta_mw ? ` (${info.delta_mw > 0 ? "+" : ""}${info.delta_mw.toLocaleString("fr-FR")} MW)` : ""}</p>}
-                {l.transit_mw !== null && <p>Transit : {mw(l.transit_mw)}</p>}
-                {l.ouverte_par && <p>Ouverte par {l.ouverte_par}</p>}
-                {l.annotations?.length > 0 && <ListeNotes notes={l.annotations} />}
-                {l.motif && <p>{l.motif}</p>}
-                {l.contraintes?.length > 0 && <><strong>Contraintes actives</strong><ul>{l.contraintes.map((c, i) => <li key={i}>{c}</li>)}</ul></>}
-                {l.critique && <p>Une perte supplémentaire de cette ligne déconnecterait : {l.postes_menaces.join(", ")}</p>}
-                {ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de la ligne</button>}
-              </Popup>
-            </Polyline>
-            {l.annotations?.length > 0 && (
-              <Marker position={milieu.position} icon={BULLE} opacity={fond ? 0.3 : 1}
-                title={`${l.nom} : ${l.annotations.length} annotation(s)`} keyboard
-                eventHandlers={{ click: () => onSelection({ type: "ligne", nom: l.nom }) }}>
-                <Popup maxWidth={320}><strong>{l.nom}</strong><ListeNotes notes={l.annotations} />{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de la ligne</button>}</Popup>
-              </Marker>
-            )}
-          </Fragment>
-        );
-      })}
-      {schemaPoste && emprise && <DeploiementPoste detail={schemaPoste} emprise={emprise} choisi={choisiInterne}
-        onOuvrage={id => setEquipementChoisi({ poste: schemaPoste.nom, id })} onFermer={() => reduirePoste(schemaPoste.nom)} />}
-      </>}</GeometrieCircuits>
+      <GeometrieCircuits poste={posteDeplie} detail={schemaPoste} voisins={situation.postes}>{(positionsLigne, emprise) => {
+        const traces = lignes.map(ligne => ({ ligne, points: positionsLigne(ligne, postes) }));
+        return <>
+          <Pane name="bordures-circuits" className="bordures-circuits" style={{ zIndex: 350, pointerEvents: "none" }}>
+            {traces.map(({ ligne, points }) => (
+              <Polyline key={ligne.nom} positions={points} interactive={false}
+                pathOptions={{ color: "#fff", weight: 6, opacity: estompee(ligne) ? 0.15 : 0.8 }} />
+            ))}
+          </Pane>
+          {traces.map(({ ligne: l, points }) => {
+            const etape = plan?.origine?.chemin.find((c) => c.ligne === l.nom);
+            // sur le chemin de secours, la ligne est dessinée dans le sens du courant (les tirets avancent avec lui)
+            const pos = etape && etape.de === l.arrivee ? [...points].reverse() : points;
+            const milieu = repereCircuit(pos, .5), etiquette = repereCircuit(pos, .7);
+            const fond = estompee(l);
+            const secours = plan && !discret ? styleLigneSecours(l, plan) : null;
+            const info = plan?.lignes[l.nom];
+            const action = discret ? undefined : plan?.actions.find((a) => a.ligne === l.nom);
+            return (
+              <Fragment key={l.nom}>
+                {choisi("ligne", l.nom) && <Polyline positions={pos} interactive={false} pathOptions={{ color: C.encre, weight: 12, opacity: 0.25 }} />}
+                {action && <Polyline positions={pos} interactive={false} pathOptions={{ color: C.secours, weight: 14, opacity: 0.2 }} />}
+                <Polyline positions={pos} interactive={false} pathOptions={secours ? { ...secours.style, opacity: secours.opacite } : { ...styleLigne(l, transits, afficherRisques), opacity: fond ? 0.2 : 1 }} />
+                {etape && discret && <Polyline positions={pos} interactive={false} pathOptions={{ color: C.secours, weight: 2, opacity: 0.9 }} />}
+                {etape && <Marker position={milieu.position} icon={fleche(milieu.de, milieu.vers, discret)} interactive={false} />}
+                {action && <Marker position={etiquette.position} icon={badge(`⏱ ${duree(action.fin_h)}`)} interactive={false} />}
+                {/* La zone de clic porte la fenêtre : elle est au-dessus du trait visible. */}
+                <Polyline positions={pos} pathOptions={{ opacity: 0, weight: 8 }}
+                  eventHandlers={{ ...clavierOuvrage(`Consulter la ligne ${l.nom}`), click: () => onSelection({ type: "ligne", nom: l.nom }) }}>
+                  <Popup maxWidth={320}>
+                    <strong>{l.nom}</strong> — {action ? `à restituer (${duree(action.duree_h)} de travail, équipe ${action.equipe})` : LIBELLE_ETAT[l.etat]}
+                    <p>{l.depart} → {l.arrivee}</p>
+                    {etape && <p><strong>Chemin de secours : {etape.mw.toLocaleString("fr-FR")} MW de {etape.de} vers {etape.vers}</strong></p>}
+                    {info && <p>Avec ce plan : {Math.abs(info.p_mw).toLocaleString("fr-FR")} MW, charge {info.charge_pct.toLocaleString("fr-FR")} % de {info.s_max_mva} MVA{info.delta_mw ? ` (${info.delta_mw > 0 ? "+" : ""}${info.delta_mw.toLocaleString("fr-FR")} MW)` : ""}</p>}
+                    {l.transit_mw !== null && <p>Transit : {mw(l.transit_mw)}</p>}
+                    {l.ouverte_par && <p>Ouverte par {l.ouverte_par}</p>}
+                    {l.annotations?.length > 0 && <ListeNotes notes={l.annotations} />}
+                    {l.motif && <p>{l.motif}</p>}
+                    {l.contraintes?.length > 0 && <><strong>Contraintes actives</strong><ul>{l.contraintes.map((c, i) => <li key={i}>{c}</li>)}</ul></>}
+                    {l.critique && <p>Une perte supplémentaire de cette ligne déconnecterait : {l.postes_menaces.join(", ")}</p>}
+                    {ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de la ligne</button>}
+                  </Popup>
+                </Polyline>
+                {l.annotations?.length > 0 && (
+                  <Marker position={milieu.position} icon={BULLE} opacity={fond ? 0.3 : 1}
+                    title={`${l.nom} : ${l.annotations.length} annotation(s)`} keyboard
+                    eventHandlers={{ click: () => onSelection({ type: "ligne", nom: l.nom }) }}>
+                    <Popup maxWidth={320}><strong>{l.nom}</strong><ListeNotes notes={l.annotations} />{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de la ligne</button>}</Popup>
+                  </Marker>
+                )}
+              </Fragment>
+            );
+          })}
+          {schemaPoste && emprise && <DeploiementPoste detail={schemaPoste} emprise={emprise} choisi={choisiInterne}
+            onOuvrage={id => setEquipementChoisi({ poste: schemaPoste.nom, id })} onFermer={() => reduirePoste(schemaPoste.nom)} />}
+        </>;
+      }}</GeometrieCircuits>
 
       {!discret && plan?.hta.flatMap((h) => h.liens.filter((l) => l.secours && postes[l.secours] && postes[h.poste]).map((l) => (
         <Polyline key={`hta:${h.poste}:${l.secours}`} positions={[[postes[l.secours!].lat, postes[l.secours!].lon], [postes[h.poste].lat, postes[h.poste].lon]]}

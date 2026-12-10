@@ -8,7 +8,8 @@
 .carte .leaflet-popup-content { max-height: min(440px, 60dvh); overflow: auto; line-height: 1.5; }
 @media (max-width: 700px) { .carte-agrandir { top: 12px; right: 12px; font-size: 11px; } .carte-cadre.carte-plein-ecran { inset: 0; } }
 
-.carte-cadre.fond-osm .fond-carte { filter: saturate(.65) brightness(1.03); opacity: 1; }
+.carte-cadre .fond-carte { filter: saturate(.65) brightness(1.03); }
+.carte-cadre:not(.fond-osm) .bordures-circuits { display: none; }
 .carte-cadre.fond-blanc .carte, .carte-cadre.fond-contour .carte { background: #fff; }
 .carte .leaflet-popup-content strong { color: #17283d; }
 .carte .leaflet-popup-content button { width: 100%; text-align: center; }
