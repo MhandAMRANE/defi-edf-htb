@@ -47,3 +47,60 @@ Les points de contrôle sont les vérifications techniques de chaque étape ; l�
 ## Exécution Docker
 
 La version intégrée a été reconstruite et démarrée sur `http://localhost:8026/app/`. Les fichiers copiés dans l’image reçoivent explicitement les droits de lecture/traversée : un checkout contenant des fichiers en mode `0600` empêchait auparavant le démarrage de Python sous `htb`. Le processus reste non privilégié (UID 1000), sans droit d’écriture sur le code. Migration idempotente exécutée, données conservées ; santé, page HTML, JS/CSS et navigation Réseau/Travaux vérifiés. Aucune erreur console observée.
+
+## Reprise fonctionnelle après comparaison avec TRK
+
+Référence de comportement `7b1857a`. Dernier dev distant récupéré `e596baa`.
+La livraison doit permettre de retrouver les mêmes outils depuis la nouvelle interface.
+
+1. [x] Comparer les composants, routes et données actives avec la version TRK.
+   Les composants de détail existent, mais le panneau étroit dégrade leur usage.
+   Les tables météo et techniques sont absentes de la base de référence locale.
+2. [x] Séparer les scénarios et la navigation de la présentation. Fournir un dossier
+   avec suffisamment de largeur pour la synthèse, les schémas et les outils de chantier.
+   Vérification par build/lint et parcours Réseau, Comparer, sélection et simulation.
+3. [x] Charger les enrichissements avec les scripts TRK sur la base de référence
+   sauvegardée. Comparer les comptes et empreintes des données du classeur avant/après.
+4. [x] Vérifier les anciens liens, historique, disponibilité, chantier, annotations,
+   secours avant/après, imports et exports sur les interfaces servies.
+5. [ ] Reprendre les derniers commits distants, enregistrer et pousser dev, vérifier
+   le SHA distant et ouvrir le réseau complet pour la livraison.
+
+Les points de contrôle sont les vérifications techniques. La demande autorise
+l’intégration et le push. Les calculs et les données du classeur restent portés
+par les services métier existants.
+
+### Preuves de la reprise fonctionnelle
+
+- Routage extrait dans `navigation.ts`, coque commune dans `Coque.tsx`, dossier
+  Réseau dans `reseau/DossierReseau.tsx`. Les services métier de TRK restent
+  utilisés par les mêmes composants.
+- Carte avec plein écran, échelle, OpenStreetMap lisible et liens directs des
+  popups vers les fiches. Le contour local et le fond blanc restent disponibles.
+- Dossier pleine largeur avec synthèse, fiche et simulations. Historique,
+  disponibilité mensuelle, simulation de chantier et créneaux ont été parcourus
+  sur le réseau de référence.
+- Secours vérifié avec météo observée du 15 janvier 2025, caractéristiques enrichies,
+  recherche de solutions et affichage du réseau après exécution du plan.
+- Réseau local complet avec 36 postes, 48 lignes et 420 480 transits. Les comptes
+  et empreintes des données du classeur concordent avant et après enrichissement.
+  Sauvegarde conservée dans `data/backups/`, hors Git.
+- Scripts originaux TRK exécutés avec 29 stations météo, 20 405 observations,
+  336 climatologies mensuelles, 48 caractéristiques de ligne, 56 transformateurs,
+  28 modèles de postes HTA, 79 liaisons de secours et 576 fragilités mensuelles.
+  Les caractéristiques électriques et les liaisons HTA suivent les hypothèses
+  de `docs/DONNEES_ENRICHIES.md`.
+- `python -m pytest -q tests demo/test_donnees_demo.py` sur la base de test dédiée
+  `htb_ui_integration_test` a donné **86 tests réussis, aucun skip**.
+- `npm --prefix frontend test` a donné **10 tests réussis**. Le build TypeScript/Vite,
+  le lint et `git diff --check` passent.
+- Téléchargement Word du scénario simulé réalisé depuis l’espace Rapports.
+  Planning hebdomadaire, conflits, journal et outils d’import conservés.
+
+Le prototype statique a été retiré du dépôt et du dossier de travail à la demande
+de l’utilisateur. Le frontend React contient les écrans de l’application et ses
+ressources graphiques.
+
+L’aperçu multipart CSV sur `/travaux/apercu` a reconnu deux lignes du réseau
+de référence, avec deux avertissements de coordination et aucune erreur.
+Le formulaire et le journal utilisent le composant d’import de TRK.

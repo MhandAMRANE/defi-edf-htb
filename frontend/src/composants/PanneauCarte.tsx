@@ -11,6 +11,7 @@ type Props = {
   vue?: Vue; onVue?: (v: Vue) => void; recentrage?: number;
   differences: boolean; transits: boolean; equipements: boolean; fond: FondCarte; risques: boolean;
   onFermer?: () => void;
+  onDossier?: () => void;
   onSecours?: (poste: string) => void;
   afficherSimulation?: boolean;
 };
@@ -55,7 +56,7 @@ export default function PanneauCarte(p: Props) {
       {!s && !p.erreur && <p className="network-loading" role="status">Chargement de la situation…</p>}
       {s && <div className="network-map-surface">
           <CarteReseau situation={s} autre={p.differences && comparable ? p.autre : null} selection={p.selection} onSelection={p.onSelection}
-            transits={p.transits} afficherEquipements={p.equipements} afficherFond={p.fond} afficherRisques={p.risques} vue={p.vue} onVue={p.onVue} recentrage={p.recentrage} hauteur="100%" onSecours={p.onSecours} />
+            transits={p.transits} afficherEquipements={p.equipements} afficherFond={p.fond} afficherRisques={p.risques} vue={p.vue} onVue={p.onVue} recentrage={p.recentrage} hauteur="100%" onDossier={p.onDossier} onSecours={p.onSecours} />
         </div>}
         {s && <div className="network-map-info">
           <p className={`network-map-status network-status-${s.message.niveau}`}><span aria-hidden="true" />{s.donnees.couvert ? s.message.situation : "Date hors couverture des données"}</p>

@@ -3,7 +3,7 @@
 //   - un poste : indicateurs, schéma interne cliquable, secours, consommation de l'année, chemins d'alimentation ;
 //   - une ligne : état, transit, contraintes, consignations, conséquences si elle tombait.
 // En comparaison : une colonne par scénario (A | B), avec la même sélection, et un bloc « Différences ».
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useId, useState } from "react";
 import Annotations from "./Annotations";
 import SchemaPoste from "./SchemaPoste";
 import { BarreSecours, Courbe } from "./Graphiques";
@@ -29,10 +29,10 @@ export default function Details({ colonnes, selection, onSelection, historiqueIn
         {colonnes.map((c) => (
           <div key={c.nom ?? "seul"} className="colonne">
             {c.nom && <h3><span className="lettre">{c.nom}</span> {c.situation ? lisible(c.situation.instant) : "…"}</h3>}
-            {!c.situation && (c.erreur ? <p className="erreur" role="alert">{c.erreur}</p> : <p className="discret" role="status">Chargement…</p>)}
+            {!c.situation && (!selection || selection.type === "equipement") && (c.erreur ? <p className="erreur" role="alert">{c.erreur}</p> : <p className="discret" role="status">Chargement…</p>)}
             {!selection && c.situation && <Synthese key={c.scenario.instant} situation={c.situation} onSelection={onSelection} />}
-            {c.situation && selection?.type === "poste" && <FichePoste key={selection.nom} nom={selection.nom} colonne={c} />}
-            {c.situation && selection?.type === "ligne" && <FicheLigne key={selection.nom} nom={selection.nom} colonne={c} onSelection={onSelection} historiqueInitial={historiqueInitial} />}
+            {selection?.type === "poste" && <FichePoste key={selection.nom} nom={selection.nom} colonne={c} />}
+            {selection?.type === "ligne" && <FicheLigne key={selection.nom} nom={selection.nom} colonne={c} onSelection={onSelection} historiqueInitial={historiqueInitial} />}
             {c.situation && selection?.type === "equipement" && <FicheEquipement id={selection.nom} colonne={c} onSelection={onSelection} />}
           </div>
         ))}
@@ -204,7 +204,8 @@ function FichePoste({ nom, colonne }: { nom: string; colonne: Colonne }) {
 
 // ---------------------------------------------------------------- fiche ligne
 function FicheLigne({ nom, colonne, onSelection, historiqueInitial }: { nom: string; colonne: Colonne; onSelection: (s: Selection) => void; historiqueInitial: boolean }) {
-  const [historique, setHistorique] = useState(historiqueInitial);
+  const [section, setSection] = useState<"situation" | "historique" | "chantier">(historiqueInitial ? "historique" : "situation");
+  const identifiant = useId();
   const { donnees: d, erreur } = useDetail<DetailLigne>("/detail/ligne", nom, colonne);
   if (erreur) return <p className="erreur" role="alert">{erreur}</p>;
   if (!d) return <p className="discret" role="status">Chargement…</p>;
@@ -214,6 +215,13 @@ function FicheLigne({ nom, colonne, onSelection, historiqueInitial }: { nom: str
 
   return (
     <div className="fiche">
+      <div className="options fiche-navigation" role="group" aria-label="Sections de la fiche ligne">
+        <button aria-pressed={section === "situation"} aria-controls={identifiant} onClick={() => setSection("situation")}>Situation de la ligne</button>
+        <button aria-pressed={section === "historique"} aria-controls={identifiant} onClick={() => setSection("historique")}>Historique et disponibilité</button>
+        <button aria-pressed={section === "chantier"} aria-controls={identifiant} onClick={() => setSection("chantier")}>Préparer un chantier</button>
+      </div>
+      <div id={identifiant}>
+      {section === "situation" ? <>
       {d.avertissements?.length > 0 && <div className="avertissements"><ul>{d.avertissements.map((avertissement, i) => <li key={i}>{avertissement}</li>)}</ul></div>}
       <div className="minis">
         <Mini titre="État" valeur={LIBELLE_ETAT[d.etat]} couleur={d.etat === "en_service" || d.etat === "inconnu" ? undefined : d.etat === "perte" || d.etat === "panne" ? C.rouge : d.etat === "degrade" ? C.sarcelle : d.etat === "hors_service" ? C.texte : C.bleu} />
@@ -258,12 +266,10 @@ function FicheLigne({ nom, colonne, onSelection, historiqueInitial }: { nom: str
       <Courbe points={d.courbe_transit.map((p) => ({ x: new Date(p.instant).getTime(), y: p.mw, etiquette: lisible(p.instant) }))}
         repere={instant} />
       {d.courbe_transit.length === 0 && <p className="discret">Les transits ne sont fournis que pour l'historique 2025.</p>}
-      <details className="historique-ligne" open={historique} onToggle={(e) => setHistorique(e.currentTarget.open)}>
-        <summary>Historique complet, disponibilité et planification des chantiers</summary>
-        {historique && <Suspense fallback={<p role="status">Chargement de l’historique…</p>}>
-          {colonne.situation?.lignes.find((l) => l.nom === nom)?.id !== undefined && <HistoriqueLigne ligneId={colonne.situation!.lignes.find((l) => l.nom === nom)!.id} instant={colonne.scenario.instant} />}
-        </Suspense>}
-      </details>
+      </> : <Suspense fallback={<p role="status">Chargement des outils de la ligne…</p>}>
+        <HistoriqueLigne ligneId={d.id} instant={colonne.scenario.instant} section={section} />
+      </Suspense>}
+      </div>
     </div>
   );
 }

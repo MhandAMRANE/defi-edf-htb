@@ -5,6 +5,22 @@ consigner plusieurs ouvrages, analyser les contingences N-1 et exporter un rappo
 Les données de démonstration sont fictives. Les résultats ne doivent pas guider
 une manœuvre réelle.
 
+## Reprendre le réseau déjà importé
+
+Lancer le projet Compose de l’installation existante avec son `.env`, puis
+appliquer le schéma sans réimporter les données. Pour cette installation locale :
+
+```bash
+docker compose -p htb-dev-demo --env-file .env up -d --build
+docker compose -p htb-dev-demo --env-file .env exec api python -m scripts.init_db
+```
+
+Ouvrir [le réseau de référence](http://localhost:8020/app/). L’en-tête affiche
+le jeu actif et le nombre de postes et de lignes. La carte propose OpenStreetMap,
+le contour local ou un fond blanc, un agrandissement plein écran et des fiches au clic.
+Sous les cartes, le dossier regroupe la synthèse, la fiche d’ouvrage et les simulations.
+La fiche de ligne donne accès à l’historique, à la disponibilité et aux outils de chantier.
+
 ## Démarrer avec le jeu fictif
 
 Docker avec Compose suffit pour lancer le prototype et PostgreSQL dans un projet
@@ -21,22 +37,9 @@ Ouvrir [Réseau HTB en démonstration](http://localhost:8026/app/). Suivre le
 historique, comparer deux scénarios et générer un rapport Word. Les données
 fictives et leurs références sont décrites dans [Données de démonstration](docs/DONNEES_DEMO.md).
 
-## Maquettes de l’interface
-
-Les [maquettes interactives](maquettes/README.md) présentent cinq écrans : Réseau,
-Comparaison, Travaux, Rapports et Réglages. Pour les ouvrir indépendamment de
-l’application :
-
-```bash
-python3 -m http.server 8030 --bind 127.0.0.1 --directory maquettes
-```
-
-Ouvrir [les maquettes](http://localhost:8030/?page=reseau). Les données et
-interactions sont simulées ; les ressources et captures sont dans `maquettes/`.
-
 ## Utiliser l'espace Réseau
 
-L’interface reprend les maquettes dans cinq espaces : **Réseau**, **Comparer**,
+L’application regroupe cinq espaces : **Réseau**, **Comparer**,
 **Travaux**, **Rapports** et **Réglages**. Elle conserve le moteur et les outils
 de TRK : deux situations A/B, frise des risques, simulations datées, détails
 d’ouvrages, annotations et plans de secours. Cliquer sur un ouvrage

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { API, C, decaler, erreurAPI, get, lisible, useChargement } from "../api";
+import { API, C, LIBELLE_ETAT, decaler, erreurAPI, get, lisible, useChargement, type EtatOuvrage } from "../api";
 
 type Evenement = { etat: string; debut: string; fin: string | null; source: string; motif: string | null };
 type Disponibilite = { disponibilite_pct: number | null; heures_indisponible: number | null; par_mois: { mois: string; disponibilite_pct: number | null }[]; dernier_evenement: Evenement | null; prochain_chantier: Evenement | null };
@@ -7,7 +7,16 @@ type Historique = { nb_evenements: number; evenements: Evenement[] };
 type Simulation = { score_sans_chantier: number; score_avec_chantier: number; niveau: string; message: string };
 type Creneau = { debut: string; fin: string; score_minimum: number; niveau: string; message: string };
 
-export default function HistoriqueLigne({ ligneId, instant }: { ligneId: number; instant: string }) {
+export default function HistoriqueLigne({ ligneId, instant, section = "complet" }: {
+  ligneId: number; instant: string; section?: "complet" | "historique" | "chantier";
+}) {
+  return <>
+    {section !== "chantier" && <DonneesHistoriques ligneId={ligneId} />}
+    {section !== "historique" && <OutilsChantier key={`${ligneId}:${instant}`} ligneId={ligneId} instant={instant} />}
+  </>;
+}
+
+function DonneesHistoriques({ ligneId }: { ligneId: number }) {
   const disponibilite = useChargement<Disponibilite>(`/lignes/${ligneId}/disponibilite`, {});
   const historique = useChargement<Historique>(`/lignes/${ligneId}/historique`, {});
   const d = disponibilite.donnees;
@@ -39,9 +48,8 @@ export default function HistoriqueLigne({ ligneId, instant }: { ligneId: number;
       {historique.donnees?.evenements.length === 0 && <p className="discret">Aucun événement enregistré.</p>}
       {!!historique.donnees?.evenements.length && <div className="table-scroll historique-evenements"><table><thead><tr><th>État</th><th>Début</th><th>Fin</th><th>Durée</th><th>Motif</th><th>Source</th></tr></thead><tbody>{historique.donnees.evenements.map((e, i) => {
         const heures = e.fin ? (new Date(e.fin).getTime() - new Date(e.debut).getTime()) / 3_600_000 : null;
-        return <tr key={`${e.debut}:${i}`}><td>{e.etat}</td><td>{lisible(e.debut)}</td><td>{lisible(e.fin)}</td><td>{heures === null ? "En cours" : `${heures.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} h`}</td><td>{e.motif ?? "—"}</td><td>{e.source}</td></tr>;
+        return <tr key={`${e.debut}:${i}`}><td>{e.etat === "travaux" ? LIBELLE_ETAT.consigne : LIBELLE_ETAT[e.etat as EtatOuvrage] ?? e.etat}</td><td>{lisible(e.debut)}</td><td>{lisible(e.fin)}</td><td>{heures === null ? "En cours" : `${heures.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} h`}</td><td>{e.motif ?? "—"}</td><td>{e.source}</td></tr>;
       })}</tbody></table></div>}
-      <OutilsChantier key={`${ligneId}:${instant}`} ligneId={ligneId} instant={instant} />
     </div>
   );
 }

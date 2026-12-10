@@ -10,7 +10,7 @@ const ETATS_EVENEMENT: Record<EtatEvenement, string> = {
   panne: LIBELLE_ETAT.panne, hors_service: LIBELLE_ETAT.hors_service, degrade: LIBELLE_ETAT.degrade,
 };
 type Evenement = { id: number; ligne_id: number; nom: string; etat: EtatEvenement; debut: string; fin: string | null; source: string; motif: string | null };
-type Conflit = { instant: string; score: number; message: string; chantiers_en_cause: { nom: string; motif: string }[] };
+type Conflit = { instant: string; score: number; niveau: string; message: string; chantiers_en_cause: { nom: string; motif: string }[] };
 
 function lundi(instant: string) {
   const date = new Date(instant);
@@ -46,7 +46,8 @@ export default function Travaux() {
   function lienCarte(e: { instant: string; nom?: string }) {
     // Un événement enregistré s’examine dans sa situation de référence.
     // Le lien précédent reste dans l’historique, avec toutes ses simulations.
-    const n = new URLSearchParams({ a: e.instant.slice(0, 16) });
+    const instant = debut && e.instant < debut ? debut : e.instant;
+    const n = new URLSearchParams({ a: instant.slice(0, 16) });
     if (e.nom) n.set("sel", `ligne:${e.nom}`);
     return `/?${n}`;
   }
@@ -68,8 +69,12 @@ export default function Travaux() {
       </div>
       {(erreurPeriode || evenements.erreur) && <p className="erreur" role="alert">{erreurPeriode || evenements.erreur} <button onClick={() => { invaliderPeriode(); rafraichir(); }}>Réessayer</button></p>}
       {evenements.chargement && <p role="status">Chargement du programme…</p>}
-      {evenements.donnees && <section className="wr-table-panel"><div className="wr-panel-title"><h2>Événements de la semaine</h2><span>{lignes.length} résultat{lignes.length > 1 ? "s" : ""}</span></div><div className="table-scroll"><table className="wr-table"><thead><tr><th>Ouvrage / intervention</th><th>Début</th><th>Fin</th><th>État</th><th>Source</th><th><span className="wr-sr-only">Consulter</span></th></tr></thead><tbody>{lignes.map(e => <tr key={e.id}><td><strong>{e.nom}</strong><small>{e.motif || "Motif non renseigné"}</small></td><td>{lisible(e.debut)}</td><td>{e.fin ? lisible(e.fin) : "Fin non renseignée"}</td><td><span className={`wr-state state-${e.etat}`}>{ETATS_EVENEMENT[e.etat] ?? e.etat}</span></td><td>{e.source}</td><td><Link to={lienCarte({ instant: e.debut, nom: e.nom })} aria-label={`Examiner ${e.nom} le ${lisible(e.debut)}`}>Examiner →</Link></td></tr>)}</tbody></table></div>{!lignes.length && <p className="wr-empty">Aucun événement pour cette semaine et ces filtres.</p>}</section>}
-      <section className="wr-conflict" aria-label="Contraintes de coordination"><div><h2>Points de vigilance N-1</h2>{conflits.chargement ? <p role="status">Analyse du planning…</p> : conflits.erreur ? <p className="erreur" role="alert">{conflits.erreur}</p> : conflits.donnees?.length ? <><p>{conflits.donnees.length} situation{conflits.donnees.length > 1 ? "s" : ""} à examiner sur cette semaine.</p><ul>{conflits.donnees.slice(0, 5).map(c => <li key={c.instant}><Link to={lienCarte({ instant: c.instant })}>{lisible(c.instant)}</Link> · {c.message}</li>)}</ul>{conflits.donnees.length > 5 && <button className="lien" onClick={() => mettre("onglet", "import")}>Consulter tous les contrôles du programme</button>}</> : conflits.donnees && <p>Aucun conflit N-1 détecté sur cette semaine.</p>}</div></section>
+      {evenements.donnees && <section className="wr-table-panel"><div className="wr-panel-title"><h2>Événements de la semaine</h2><span>{lignes.length} résultat{lignes.length > 1 ? "s" : ""}</span></div><div className="table-scroll"><table className="wr-table"><thead><tr><th>Ouvrage / intervention</th><th>Début</th><th>Fin</th><th>État</th><th>Source</th><th><span className="wr-sr-only">Consulter</span></th></tr></thead><tbody>{lignes.map(e => <tr key={e.id}><td><strong>{e.nom}</strong><small>{e.motif || "Motif non renseigné"}</small></td><td>{lisible(e.debut)}</td><td>{e.fin ? lisible(e.fin) : "Fin non renseignée"}</td><td><span className={`wr-state state-${e.etat}`}>{ETATS_EVENEMENT[e.etat] ?? e.etat}</span></td><td>{e.source}</td><td><Link to={lienCarte({ instant: e.debut, nom: e.nom })} aria-label={`Examiner ${e.nom} sur le réseau`}>Examiner →</Link></td></tr>)}</tbody></table></div>{!lignes.length && <p className="wr-empty">Aucun événement pour cette semaine et ces filtres.</p>}</section>}
+      <section className="wr-conflict" aria-label="Contraintes de coordination"><div><h2>Points de vigilance N-1</h2>{conflits.chargement ? <p role="status">Analyse du planning…</p> : conflits.erreur ? <p className="erreur" role="alert">{conflits.erreur}</p> : conflits.donnees?.length ? <><p>{conflits.donnees.length} situation{conflits.donnees.length > 1 ? "s" : ""} à examiner sur cette semaine.</p><ul>{conflits.donnees.slice(0, 5).map(c => <li key={c.instant}>
+          <span className={`badge ${c.niveau}`}>{c.score}/100</span>{" "}
+          <Link to={lienCarte({ instant: c.instant })}>{lisible(c.instant)}</Link> · {c.message}
+          {c.chantiers_en_cause.length > 0 && <div className="wr-conflict-causes">Chantiers en cause {c.chantiers_en_cause.map((chantier, i) => <span key={chantier.nom}>{i > 0 && ", "}<Link to={lienCarte({ instant: c.instant, nom: chantier.nom })}>{chantier.nom}</Link></span>)}</div>}
+        </li>)}</ul>{conflits.donnees.length > 5 && <button className="lien" onClick={() => mettre("onglet", "import")}>Consulter tous les contrôles du programme</button>}</> : conflits.donnees && <p>Aucun conflit N-1 détecté sur cette semaine.</p>}</div></section>
       {evenements.donnees && debut && fin && <section className="wr-calendar"><div className="wr-panel-title"><h2>Répartition sur la semaine</h2><span>Bornes de fin exclusives</span></div><div className="table-scroll"><div className="wr-calendar-grid"><div className="wr-calendar-head"><span>Ouvrage</span>{jours.map(j => <span key={j}>{new Date(j).toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit" })}</span>)}</div>{lignes.map(e => {
         const start = Math.max(new Date(e.debut).getTime(), new Date(debut).getTime());
         const end = Math.min(e.fin ? new Date(e.fin).getTime() : Infinity, new Date(fin).getTime());

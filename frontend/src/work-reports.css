@@ -80,3 +80,7 @@
 @media (min-width: 1800px) { .wr-report-page { grid-template-columns: minmax(0, 1fr) 340px; } }
 @media (max-width: 1050px) { .wr-page { padding: 24px; } .wr-report-page { grid-template-columns: minmax(0, 1fr) 270px; } .wr-report-paper { width: calc(100% - 32px); } .wr-report-toolbar { padding: 18px; flex-wrap: wrap; height: auto; } .wr-report-toolbar > span { margin-left: 0; } }
 @media (max-width: 760px) { .wr-heading { flex-wrap: wrap; gap: 16px; } .wr-week { width: 100%; } .wr-report-page { display: flex; flex-direction: column-reverse; } .wr-report-options { border-left: 0; border-bottom: 1px solid #d7dfe9; } .wr-report-options .wr-field { max-width: 400px; } .wr-report-paper iframe { min-height: 650px; } .wr-page { padding: 20px 16px; } }
+
+.wr-conflict-causes { font-size: 12px; color: #665842; margin: 4px 0 12px; }
+.wr-report-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 12px; }
+.wr-report-actions a { white-space: nowrap; }

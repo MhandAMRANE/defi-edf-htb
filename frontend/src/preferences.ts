@@ -2,7 +2,7 @@ import { createContext, useContext } from "react";
 import { FONDS, type FondCarte } from "./api";
 
 export type Preferences = { fond: FondCarte; transits: boolean; equipements: boolean; risques: boolean };
-export const PREFERENCES_PAR_DEFAUT: Preferences = { fond: "contour", transits: false, equipements: false, risques: true };
+export const PREFERENCES_PAR_DEFAUT: Preferences = { fond: "osm", transits: false, equipements: false, risques: true };
 const CLE = "htb-preferences-v1";
 export function chargerPreferences(): Preferences {
   try {

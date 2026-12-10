@@ -10,12 +10,13 @@
 // Les noms et les informations du réseau s'affichent uniquement au clic.
 //   équipement interne consigné : contour bleu épais
 // En comparaison, ce qui est identique sur l'autre carte est estompé (figure / fond) : seules les différences ressortent.
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { divIcon } from "leaflet";
-import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { CircleMarker, MapContainer, Marker, Polyline, Popup, ScaleControl, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { C, LIBELLE_ETAT, duree, mw, type FondCarte, type Annotation, type LigneSituation, type PosteSituation, type Selection, type Situation, type SolutionSecours } from "../api";
 import FondCorse from "./FondCorse";
+import "../map-tools.css";
 
 export type Vue = { centre: [number, number]; zoom: number };
 
@@ -156,10 +157,21 @@ type Props = {
   hauteur: number | string;
   plan?: SolutionSecours | null;      // panneau Secours : la solution à dessiner par-dessus la situation
   discret?: boolean;                  // réseau APRÈS le plan : couleurs habituelles, le chemin de l'électricité en simple filet
+  onDossier?: () => void;
   onSecours?: (poste: string) => void; // bouton « chercher un secours » dans la fenêtre d'un poste coupé
 };
 
-export default function CarteReseau({ situation, autre, selection, onSelection, transits = false, afficherEquipements = false, afficherFond = "contour", afficherRisques = true, vue, onVue, recentrage, hauteur, plan, discret = false, onSecours }: Props) {
+export default function CarteReseau({ situation, autre, selection, onSelection, transits = false, afficherEquipements = false, afficherFond = "contour", afficherRisques = true, vue, onVue, recentrage, hauteur, plan, discret = false, onDossier, onSecours }: Props) {
+  const [pleinEcran, setPleinEcran] = useState(false);
+  useEffect(() => {
+    if (!pleinEcran) return;
+    function quitter(event: KeyboardEvent) {
+      if (event.key === "Escape") setPleinEcran(false);
+    }
+    window.addEventListener("keydown", quitter);
+    return () => window.removeEventListener("keydown", quitter);
+  }, [pleinEcran]);
+  const ouvrirDossier = onDossier ? () => { setPleinEcran(false); onDossier(); } : undefined;
   const postes = Object.fromEntries(situation.postes.map((p) => [p.nom, p]));
   // avec un plan de secours, on cadre sur ce qui compte : la source, le chemin, le poste et ses liaisons 20 kV
   const utiles = plan?.origine ? new Set([plan.origine.poste, ...plan.origine.chemin.flatMap((c) => [c.de, c.vers]),
@@ -178,12 +190,18 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
   if (cadre.length === 0) return <p className="discret">Aucun poste à afficher sur la carte.</p>;
 
   return (
+    <div className={`carte-cadre fond-${afficherFond}${pleinEcran ? " carte-plein-ecran" : ""}`} style={pleinEcran ? undefined : { height: hauteur }}>
+      <button type="button" className="carte-agrandir" aria-pressed={pleinEcran} onClick={() => setPleinEcran(!pleinEcran)}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d={pleinEcran ? "M9 3v6H3m12-6v6h6M9 21v-6H3m12 6v-6h6" : "M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"} /></svg>
+        {pleinEcran ? "Quitter le plein écran" : "Agrandir la carte"}
+      </button>
     <MapContainer bounds={cadre} boundsOptions={{ padding: [40, 40], maxZoom: 10.5 }}
-      zoomSnap={0.25} scrollWheelZoom={false} style={{ height: hauteur }} className={`carte fond-${afficherFond}`}>
+      zoomSnap={0.25} scrollWheelZoom={false} style={{ height: "100%" }} className={`carte fond-${afficherFond}`}>
       {/* Contour de la Corse : fichier local, s'affiche sans connexion */}
       {afficherFond !== "blanc" && <FondCorse />}
       {/* Fond OpenStreetMap passé en gris clair (CSS .fond-carte) : il situe sans concurrencer les données */}
       {afficherFond === "osm" && <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" className="fond-carte" attribution="&copy; OpenStreetMap" />}
+      <ScaleControl position="bottomleft" imperial={false} />
       <GestionVue cadre={cadre} vue={vue} onVue={onVue} recentrage={recentrage} />
 
       {lignes.map((l) => {
@@ -198,6 +216,7 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
           <Fragment key={l.nom}>
             {choisi("ligne", l.nom) && <Polyline positions={pos} interactive={false} pathOptions={{ color: C.encre, weight: 12, opacity: 0.25 }} />}
             {action && <Polyline positions={pos} interactive={false} pathOptions={{ color: C.secours, weight: 14, opacity: 0.2 }} />}
+            {afficherFond === "osm" && <Polyline positions={pos} interactive={false} pathOptions={{ color: "#fff", weight: 6, opacity: fond ? 0.15 : 0.8 }} />}
             <Polyline positions={pos} interactive={false} pathOptions={secours ? { ...secours.style, opacity: secours.opacite } : { ...styleLigne(l, transits, afficherRisques), opacity: fond ? 0.2 : 1 }} />
             {etape && discret && <Polyline positions={pos} interactive={false} pathOptions={{ color: C.secours, weight: 2, opacity: 0.9 }} />}
             {etape && <Marker position={[(pos[0][0] + pos[1][0]) / 2, (pos[0][1] + pos[1][1]) / 2]} icon={fleche(pos[0], pos[1], discret)} interactive={false} />}
@@ -216,7 +235,7 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
                 {l.motif && <p>{l.motif}</p>}
                 {l.contraintes?.length > 0 && <><strong>Contraintes actives</strong><ul>{l.contraintes.map((c, i) => <li key={i}>{c}</li>)}</ul></>}
                 {l.critique && <p>Une perte supplémentaire de cette ligne déconnecterait : {l.postes_menaces.join(", ")}</p>}
-                <p>Consultez le dossier pour les contraintes, les annotations et l’historique de cette ligne.</p>
+                {ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de la ligne</button>}
               </Popup>
             </Polyline>
             {l.annotations?.length > 0 && (
@@ -263,12 +282,12 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
                 {role && <p><strong>Avec ce plan : {{ reconnecte: "réalimenté par le 90 kV", securise: "sécurité N-1 rétablie", coupe: "reste coupé", menace: "reste vulnérable (N-1)" }[role]}</strong></p>}
                 {plan?.postes[p.nom]?.u_kv && <p>Tension calculée : {plan.postes[p.nom].u_kv} kV</p>}
                 {onSecours && !plan && p.statut === "sans_alimentation" && (
-                  <button className="ouvrir-secours" onClick={() => onSecours(p.nom)}>Chercher comment réalimenter {p.nom}</button>
+                  <button className="ouvrir-secours" onClick={() => { setPleinEcran(false); onSecours(p.nom); }}>Chercher comment réalimenter {p.nom}</button>
                 )}
                 {p.equipements_indisponibles.length > 0 && <p>Équipements indisponibles : {p.equipements_indisponibles.join(", ")}</p>}
                 <p>Consommation : {mw(p.secours.conso_mw)} · secours : {mw(p.secours.reprise_mw)}</p>
                 {p.annotations?.length > 0 && <ListeNotes notes={p.annotations} />}
-                <p>Consultez le dossier pour le schéma, les secours et la consommation de ce poste.</p>
+                {ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche du poste</button>}
               </Popup>
             </CircleMarker>
             {p.annotations?.length > 0 && (
@@ -288,9 +307,10 @@ export default function CarteReseau({ situation, autre, selection, onSelection, 
         const angle = (voisins.findIndex((v) => v.id === e.id) / Math.max(voisins.length, 1)) * 2 * Math.PI;
         const centre: [number, number] = [p.lat + Math.cos(angle) * 0.016, p.lon + Math.sin(angle) * 0.022];
         const couleur = e.etat === "panne" || e.etat === "perte" ? C.rouge : e.etat === "en_service" ? C.texte : e.etat === "inconnu" || e.etat === "hors_service" ? C.gris : e.etat === "degrade" ? C.sarcelle : C.bleu;
-        return <CircleMarker key={`equip:${e.id}`} center={centre} radius={choisi("equipement", e.id) ? 7 : 4.5} pathOptions={{ color: couleur, weight: choisi("equipement", e.id) ? 3 : 1.5, fillColor: couleur, fillOpacity: e.etat === "en_service" ? 0.3 : 0.85 }} eventHandlers={{ click: () => onSelection({ type: "equipement", nom: e.id }) }}><Popup maxWidth={320}><strong>{e.libelle}</strong><p>{e.type.replaceAll("_", " ")} · {e.poste}</p><p>{LIBELLE_ETAT[e.etat]}</p><p>Consultez le dossier pour les actions sur cet équipement.</p></Popup></CircleMarker>;
+        return <CircleMarker key={`equip:${e.id}`} center={centre} radius={choisi("equipement", e.id) ? 7 : 4.5} pathOptions={{ color: couleur, weight: choisi("equipement", e.id) ? 3 : 1.5, fillColor: couleur, fillOpacity: e.etat === "en_service" ? 0.3 : 0.85 }} eventHandlers={{ click: () => onSelection({ type: "equipement", nom: e.id }) }}><Popup maxWidth={320}><strong>{e.libelle}</strong><p>{e.type.replaceAll("_", " ")} · {e.poste}</p><p>{LIBELLE_ETAT[e.etat]}</p>{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de l’équipement</button>}</Popup></CircleMarker>;
       })}
     </MapContainer>
+    </div>
   );
 }
 

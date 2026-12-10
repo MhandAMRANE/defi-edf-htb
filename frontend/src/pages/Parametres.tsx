@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { FONDS, invaliderPeriode, lisible, rafraichir, useChargement, usePeriodeEtat } from "../api";
 import { PREFERENCES_PAR_DEFAUT, usePreferences, type Preferences } from "../preferences";
 
@@ -13,7 +14,13 @@ const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", 
 const TYPES: Record<string,string> = { ligne: "Lignes", disjoncteur_transfo: "Disjoncteurs de transformateur", jeu_de_barres: "Jeux de barres", disjoncteur_couplage: "Disjoncteurs de couplage" };
 
 export default function Parametres() {
-  const [section, setSection] = useState("affichage");
+  const [url, setUrl] = useSearchParams();
+  const section = url.get("reglage") ?? "affichage";
+  function setSection(section: string) {
+    const prochaine = new URLSearchParams(url);
+    prochaine.set("reglage", section);
+    setUrl(prochaine);
+  }
   const [message, setMessage] = useState("");
   const { preferences, setPreferences, stockageDisponible } = usePreferences();
   const { donnees: hypotheses, erreur, chargement } = useChargement<Hypotheses>("/parametres", {});
