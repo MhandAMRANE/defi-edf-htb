@@ -25,14 +25,27 @@ export function arretIntermediaire(pas: string | null, changement?: number): str
 }
 
 /** Un seul chargement à la fois. La date affichée n’avance qu’à sa résolution. */
-export function programmerLecture(preparer: (signal: AbortSignal) => Promise<void>, avancer: () => void, echec: (raison: unknown) => void) {
+export function programmerLecture(
+  preparer: (signal: AbortSignal) => Promise<void>, avancer: () => void,
+  echec: (raison: unknown) => void, signalerAttente?: () => void,
+) {
   const controleur = new AbortController();
   const minuterie = setTimeout(async () => {
+    const attente = setTimeout(() => signalerAttente?.(), 1200);
+    const limite = setTimeout(() => {
+      controleur.abort();
+      echec(new Error("Le serveur n’a pas répondu en 15 secondes. Relancez la lecture pour réessayer."));
+    }, 15_000);
+    const nettoyer = () => { clearTimeout(attente); clearTimeout(limite); };
+    controleur.signal.addEventListener("abort", nettoyer, { once: true });
     try {
       await preparer(controleur.signal);
       if (!controleur.signal.aborted) avancer();
     } catch (raison) {
       if (!controleur.signal.aborted) echec(raison);
+    } finally {
+      nettoyer();
+      controleur.signal.removeEventListener("abort", nettoyer);
     }
   }, 1000);
   return () => {

@@ -1,3 +1,4 @@
+import { cleRequete, creerLecturesPartagees } from "./lectures-partagees";
 import { useEffect, useState } from "react";
 
 // Ce que tous les écrans partagent : l'adresse de l'API, la forme des données, les couleurs, les dates.
@@ -62,9 +63,10 @@ export async function erreurAPI(reponse: Response): Promise<string> {
 // Une réponse n'est rendue que pour les paramètres qui l'ont produite.
 // Cela masque immédiatement l'ancien scénario et annule les requêtes devenues inutiles.
 type ReponsePreparee<T> = { cle: string; donnees: T };
-function cleRequete(chemin: string, params: Record<string, string | number>, rev: number) {
-  return JSON.stringify([chemin, params, rev]);
-}
+const lireEnCours = creerLecturesPartagees((cle, signal) => {
+  const [route, valeurs] = JSON.parse(cle) as [string, Record<string, string | number>, number];
+  return get<unknown>(route, valeurs, signal);
+});
 export function useChargement<T>(chemin: string, params: Record<string, string | number> | null,
   reserve?: readonly ReponsePreparee<T>[]) {
   const rev = useRevision();
@@ -73,12 +75,11 @@ export function useChargement<T>(chemin: string, params: Record<string, string |
   const [resultat, setResultat] = useState<{ cle: string; signal: AbortSignal; donnees: T | null; erreur: string } | null>(null);
   useEffect(() => {
     if (!cle || preparee !== null) return;
-    const [route, valeurs] = JSON.parse(cle) as [string, Record<string, string | number>];
-    const controleur = new AbortController();
-    get<T>(route, valeurs, controleur.signal)
-      .then((donnees) => { if (!controleur.signal.aborted) setResultat({ cle, signal: controleur.signal, donnees, erreur: "" }); })
-      .catch((e) => { if (!controleur.signal.aborted) setResultat({ cle, signal: controleur.signal, donnees: null, erreur: e instanceof Error ? e.message : String(e) }); });
-    return () => controleur.abort();
+    const { reponse, signal, quitter } = lireEnCours(cle);
+    reponse
+      .then((donnees) => { if (!signal.aborted) setResultat({ cle, signal, donnees: donnees as T, erreur: "" }); })
+      .catch((e) => { if (!signal.aborted) setResultat({ cle, signal, donnees: null, erreur: e instanceof Error ? e.message : String(e) }); });
+    return quitter;
   }, [cle, preparee]);
   const actuel = cle && resultat?.cle === cle && !resultat.signal.aborted ? resultat : null;
   const donnees = preparee ?? actuel?.donnees ?? null;

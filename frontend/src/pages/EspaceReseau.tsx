@@ -2,7 +2,8 @@
 // La vue réseau présente un dossier latéral ; la comparaison réutilise le même panneau deux fois.
 // Les fiches, annotations, graphiques et analyses restent fournis par les composants métier.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
+import type { AdresseLecture } from "../reseau/useAdresseLecture";
 import PanneauCarte from "../composants/PanneauCarte";
 import { useNomsPostes } from "../composants/noms-postes";
 import { usePreferences } from "../preferences";
@@ -23,10 +24,14 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
   const noms = useNomsPostes();
   const { preferences, setPreferences } = usePreferences();
   const { fond, transits, equipements, risques } = preferences;
-  const [url, setUrl] = useSearchParams();
-  // Deux frises peuvent avancer avant le prochain rendu du routeur.
+  const [, setUrl] = useSearchParams();
+  const { url, avancer, enLecture, memoriserDepart } = useOutletContext<AdresseLecture>();
+  // Conserver les changements de sélection et de scénario émis dans le même rendu.
   const urlCourante = useRef(url);
   useLayoutEffect(() => { urlCourante.current = url; }, [url]);
+  const memoriserPause = () => {
+    if (enLecture) setUrl(urlCourante.current, { replace: true, preventScrollReset: true });
+  };
   const [deploiement, setDeploiement] = useState<{ selection: string | null; posteReduit: string | null }>({ selection: null, posteReduit: null });
   const [dossier, setDossier] = useState<{ selection: string | null; onglet: OngletDossier }>({ selection: url.get("sel"), onglet: url.get("sel") ? "ouvrage" : "synthese" });
   const { periode, erreur: erreurPeriode } = usePeriodeEtat();
@@ -125,11 +130,13 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
   }, [A.situation, url, mode, setUrl]);
 
   function comparer() {
+    memoriserDepart();
     const n = initialiserComparaison(url, url.has("comparer") ? 1 : 7);
     n.delete("secours");
     navigate({ pathname: "/comparaison", search: `?${n}` });
   }
   function fermerComparaison() {
+    memoriserDepart();
     const n = new URLSearchParams(url);
     for (const cle of ["b", "fb", "pb", "cb", "rb", "comparer"]) n.delete(cle);
     navigate({ pathname: "/", search: `?${n}` });
@@ -233,8 +240,8 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
           </footer>
         </aside>}
         {secoursOuvert && <div className="network-rescue-scroll"><PanneauSecours key={posteSecours} poste={posteSecours!} scenario={scenarioA} situation={A.situation} options={optionsSecours} onOptions={ecrireSecours} onFermer={fermerSecours} selection={selection} onSelection={choisir} vue={vue} onVue={setVue} fond={fond} /></div>}
-        <PanneauCarte nom={compare && !secoursOuvert ? "A" : null} scenario={scenarioA} onScenario={s => ecrire("a", s)} onInstant={instant => majUrl({ a: instant })} preparer={A.preparer} situation={A.situation} erreur={ca.erreur || A.erreur} autre={B.situation} {...champsCarte} onSecours={secours} onDossier={() => montrerDossier("ouvrage")} afficherSimulation={secoursOuvert} />
-        {!secoursOuvert && scenarioB && <PanneauCarte nom="B" scenario={scenarioB} onScenario={s => ecrire("b", s)} onInstant={instant => majUrl({ b: instant })} preparer={B.preparer} situation={B.situation} erreur={cb.erreur || B.erreur} autre={A.situation} {...champsCarte} onFermer={fermerComparaison} onDossier={() => montrerDossier("ouvrage")} />}
+        <PanneauCarte nom={compare && !secoursOuvert ? "A" : null} scenario={scenarioA} onScenario={s => ecrire("a", s)} onInstant={instant => majUrl({ a: instant })} onPas={instant => avancer("a", instant)} onFinLecture={memoriserPause} preparer={A.preparer} situation={A.situation} erreur={ca.erreur || A.erreur} autre={B.situation} {...champsCarte} onSecours={secours} onDossier={() => montrerDossier("ouvrage")} afficherSimulation={secoursOuvert} />
+        {!secoursOuvert && scenarioB && <PanneauCarte nom="B" scenario={scenarioB} onScenario={s => ecrire("b", s)} onInstant={instant => majUrl({ b: instant })} onPas={instant => avancer("b", instant)} onFinLecture={memoriserPause} preparer={B.preparer} situation={B.situation} erreur={cb.erreur || B.erreur} autre={A.situation} {...champsCarte} onFermer={fermerComparaison} onDossier={() => montrerDossier("ouvrage")} />}
       </div>
       <DossierReseau colonnes={colonnes} selection={selection} titreSelection={titreSelection} onSelection={choisir} onglet={ongletDossier}
         onCadrerLigne={cadrerLigne} onOnglet={setOngletDossier} historiqueInitial={url.get("historique") === "1"} onSecours={secours} />

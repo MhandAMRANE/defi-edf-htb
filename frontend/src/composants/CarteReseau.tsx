@@ -12,10 +12,12 @@
 // En comparaison, ce qui est identique sur l'autre carte est estompé (figure / fond) : seules les différences ressortent.
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, useCallback, type ReactNode } from "react";
 import { CRS, latLng, point, divIcon, type Map as CarteLeaflet } from "leaflet";
-import { CircleMarker, MapContainer, Marker, Pane, Polyline, Popup, ScaleControl, useMap, useMapEvents } from "react-leaflet";
+import { MapContainer, Marker, Pane, Popup, ScaleControl, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { C, LIBELLE_ETAT, duree, mw, type FondCarte, type Annotation, type LigneSituation, type PosteSituation, type Selection, type Situation, type SolutionSecours, type Scenario, type DetailPoste, parametres, useChargement } from "../api";
 import FondCorse from "./FondCorse";
+import LegendeCarte from "./LegendeCarte";
+import { PointCarte, TraceLigne } from "./TracesCarte";
 import FondOpenStreetMap from "./FondOpenStreetMap";
 import PosteSurCarte from "./PosteSurCarte";
 import { useNomsPostes } from "./noms-postes";
@@ -351,6 +353,7 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
       <FondCorse visible={afficherFond !== "blanc"} />
       <FondOpenStreetMap visible={afficherFond === "osm"} />
       <ScaleControl position="bottomleft" imperial={false} />
+      <LegendeCarte mode={plan ? (discret ? "apres" : "secours") : "reseau"} comparaison={!!autre} couvert={situation.donnees.couvert} />
       <LimitesCorse />
       <GestionVue cadre={cadre} posteDeplie={!!posteDeplie} vue={vue} onVue={onVue} recentrage={recentrage} cadrageLigne={cadrageLigne} pointsLigne={pointsLigne} />
 
@@ -359,7 +362,7 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
         return <>
           <Pane name="bordures-circuits" className="bordures-circuits" style={{ zIndex: 350, pointerEvents: "none" }}>
             {traces.map(({ ligne, points }) => (
-              <Polyline key={ligne.nom} positions={points} interactive={false}
+              <TraceLigne key={ligne.nom} positions={points} interactive={false}
                 pathOptions={{ color: "#fff", weight: 6, opacity: estompee(ligne) ? 0.15 : 0.8 }} />
             ))}
           </Pane>
@@ -367,21 +370,21 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
             const etape = plan?.origine?.chemin.find((c) => c.ligne === l.nom);
             // sur le chemin de secours, la ligne est dessinée dans le sens du courant (les tirets avancent avec lui)
             const pos = etape && etape.de === l.arrivee ? [...points].reverse() : points;
-            const milieu = repereCircuit(pos, .5), etiquette = repereCircuit(pos, .7);
             const fond = estompee(l);
             const secours = plan && !discret ? styleLigneSecours(l, plan) : null;
             const info = plan?.lignes[l.nom];
             const action = discret ? undefined : plan?.actions.find((a) => a.ligne === l.nom);
+            const milieu = etape || l.annotations?.length ? repereCircuit(pos, .5) : null;
             return (
               <Fragment key={l.nom}>
-                {choisi("ligne", l.nom) && <Polyline positions={pos} interactive={false} pathOptions={{ color: C.encre, weight: 12, opacity: 0.25 }} />}
-                {action && <Polyline positions={pos} interactive={false} pathOptions={{ color: C.secours, weight: 14, opacity: 0.2 }} />}
-                <Polyline positions={pos} interactive={false} pathOptions={secours ? { ...secours.style, opacity: secours.opacite } : { ...styleLigne(l, transits, afficherRisques), opacity: fond ? 0.2 : 1 }} />
-                {etape && discret && <Polyline positions={pos} interactive={false} pathOptions={{ color: C.secours, weight: 2, opacity: 0.9 }} />}
-                {etape && <Marker position={milieu.position} icon={fleche(milieu.de, milieu.vers, discret)} interactive={false} />}
-                {action && <Marker position={etiquette.position} icon={badge(`⏱ ${duree(action.fin_h)}`)} interactive={false} />}
+                {choisi("ligne", l.nom) && <TraceLigne positions={pos} interactive={false} pathOptions={{ color: C.encre, weight: 12, opacity: 0.25 }} />}
+                {action && <TraceLigne positions={pos} interactive={false} pathOptions={{ color: C.secours, weight: 14, opacity: 0.2 }} />}
+                <TraceLigne positions={pos} interactive={false} pathOptions={secours ? { ...secours.style, opacity: secours.opacite } : { ...styleLigne(l, transits, afficherRisques), opacity: fond ? 0.2 : 1 }} />
+                {etape && discret && <TraceLigne positions={pos} interactive={false} pathOptions={{ color: C.secours, weight: 2, opacity: 0.9 }} />}
+                {etape && milieu && <Marker position={milieu.position} icon={fleche(milieu.de, milieu.vers, discret)} interactive={false} />}
+                {action && <Marker position={repereCircuit(pos, .7).position} icon={badge(`⏱ ${duree(action.fin_h)}`)} interactive={false} />}
                 {/* La zone de clic porte la fenêtre : elle est au-dessus du trait visible. */}
-                <Polyline positions={pos} pathOptions={{ opacity: 0, weight: 8 }}
+                <TraceLigne positions={pos} pathOptions={{ opacity: 0, weight: 8 }}
                   eventHandlers={{ ...clavierOuvrage(`Consulter la ligne ${noms.texte(l.nom)}`), click: () => onSelection({ type: "ligne", nom: l.nom }) }}>
                   <Popup maxWidth={320}>
                     <strong>{noms.texte(l.nom)}</strong> — {action ? `à restituer (${duree(action.duree_h)} de travail, équipe ${action.equipe})` : LIBELLE_ETAT[l.etat]}
@@ -396,8 +399,8 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
                     {l.critique && <p>Une perte supplémentaire de cette ligne déconnecterait : {l.postes_menaces.join(", ")}</p>}
                     {ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de la ligne</button>}
                   </Popup>
-                </Polyline>
-                {l.annotations?.length > 0 && (
+                </TraceLigne>
+                {l.annotations?.length > 0 && milieu && (
                   <Marker position={milieu.position} icon={BULLE} opacity={fond ? 0.3 : 1}
                     title={`${noms.texte(l.nom)} : ${l.annotations.length} annotation(s)`} keyboard
                     eventHandlers={{ click: () => onSelection({ type: "ligne", nom: l.nom }) }}>
@@ -413,10 +416,10 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
       }}</GeometrieCircuits>
 
       {!discret && plan?.hta.flatMap((h) => h.liens.filter((l) => l.secours && postes[l.secours] && postes[h.poste]).map((l) => (
-        <Polyline key={`hta:${h.poste}:${l.secours}`} positions={[[postes[l.secours!].lat, postes[l.secours!].lon], [postes[h.poste].lat, postes[h.poste].lon]]}
+        <TraceLigne key={`hta:${h.poste}:${l.secours}`} positions={[[postes[l.secours!].lat, postes[l.secours!].lon], [postes[h.poste].lat, postes[h.poste].lon]]}
           pathOptions={{ color: C.secours, weight: 2, dashArray: "2 6", lineCap: "round" }}>
           <Popup>Reprise par le réseau 20 kV : <strong>{l.secours} → {h.poste}</strong><p>{mw(l.mw)} en {l.delai_min} min ({l.telecommande ? "télécommandé" : "manœuvre sur place"}) · limite : {l.limite}</p></Popup>
-        </Polyline>
+        </TraceLigne>
       )))}
 
       {situation.postes.map((p) => {
@@ -428,16 +431,16 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
         return (
           <Fragment key={p.nom}>
             {plan?.origine?.poste === p.nom && (
-              <CircleMarker center={[p.lat, p.lon]} radius={s.rayon + 5} interactive={false} pathOptions={{ color: C.secours, weight: 3, fill: false }} />
+              <PointCarte center={[p.lat, p.lon]} radius={s.rayon + 5} interactive={false} pathOptions={{ color: C.secours, weight: 3, fill: false }} />
             )}
             {plan?.origine?.source_principale === p.nom && (
               <Marker position={[p.lat, p.lon]} icon={SOURCE} title={`Source principale : ${plan.origine.sources[0].noms.join(", ") || p.nom}`} keyboard={false}
                 eventHandlers={{ click: () => choisirPoste(p.nom) }} />
             )}
             {choisi("poste", p.nom) && posteDeplie?.nom !== p.nom && (
-              <CircleMarker center={[p.lat, p.lon]} radius={s.rayon + 6} interactive={false} pathOptions={{ color: C.encre, weight: 2, fill: false }} />
+              <PointCarte center={[p.lat, p.lon]} radius={s.rayon + 6} interactive={false} pathOptions={{ color: C.encre, weight: 2, fill: false }} />
             )}
-            {posteDeplie?.nom !== p.nom || !schemaPoste ? <CircleMarker center={[p.lat, p.lon]} radius={s.rayon}
+            {posteDeplie?.nom !== p.nom || !schemaPoste ? <PointCarte center={[p.lat, p.lon]} radius={s.rayon}
               pathOptions={{ color: s.color, weight: s.weight, fillColor: s.fillColor, fillOpacity: sp ? sp.opacite : 1, opacity: sp ? sp.opacite : fond ? 0.25 : 1 }}
               eventHandlers={{ ...clavier,
                 add: event => {
@@ -452,7 +455,7 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
                   clavier.keydown?.(event);
                 },
                 click: () => choisirPoste(p.nom) }}>
-            </CircleMarker> : null}
+            </PointCarte> : null}
             {p.annotations?.length > 0 && posteDeplie?.nom !== p.nom && (
               <Marker position={[p.lat, p.lon]} icon={BULLE_POSTE} opacity={fond ? 0.3 : 1}
                 title={`${libelle} : ${p.annotations.length} annotation(s)`} keyboard
@@ -470,50 +473,13 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
         const angle = (voisins.findIndex((v) => v.id === e.id) / Math.max(voisins.length, 1)) * 2 * Math.PI;
         const centre: [number, number] = [p.lat + Math.cos(angle) * 0.016, p.lon + Math.sin(angle) * 0.022];
         const couleur = e.etat === "panne" || e.etat === "perte" ? C.rouge : e.etat === "en_service" ? C.texte : e.etat === "inconnu" || e.etat === "hors_service" ? C.gris : e.etat === "degrade" ? C.sarcelle : C.bleu;
-        return <CircleMarker key={`equip:${e.id}`} center={centre} radius={choisi("equipement", e.id) ? 7 : 4.5} pathOptions={{ color: couleur, weight: choisi("equipement", e.id) ? 3 : 1.5, fillColor: couleur, fillOpacity: e.etat === "en_service" ? 0.3 : 0.85 }} eventHandlers={{ ...clavierOuvrage(`Consulter ${noms.texte(e.libelle)}`), click: () => onSelection({ type: "equipement", nom: e.id }) }}><Popup maxWidth={320}><strong>{noms.texte(e.libelle)}</strong><p>{e.type.replaceAll("_", " ")} · {noms.poste(p.nom)}</p><p>{LIBELLE_ETAT[e.etat]}</p>{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de l’équipement</button>}</Popup></CircleMarker>;
+        return <PointCarte key={`equip:${e.id}`} center={centre} radius={choisi("equipement", e.id) ? 7 : 4.5} pathOptions={{ color: couleur, weight: choisi("equipement", e.id) ? 3 : 1.5, fillColor: couleur, fillOpacity: e.etat === "en_service" ? 0.3 : 0.85 }} eventHandlers={{ ...clavierOuvrage(`Consulter ${noms.texte(e.libelle)}`), click: () => onSelection({ type: "equipement", nom: e.id }) }}><Popup maxWidth={320}><strong>{noms.texte(e.libelle)}</strong><p>{e.type.replaceAll("_", " ")} · {noms.poste(p.nom)}</p><p>{LIBELLE_ETAT[e.etat]}</p>{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de l’équipement</button>}</Popup></PointCarte>;
       })}
     </MapContainer>
     {posteDeplie && <PosteSurCarte detail={schemaPoste} erreur={erreurPoste} actualisation={actualisation || chargementPoste}
       afficherActions={Boolean(onScenario) || actualisation} poste={posteDeplie} scenario={scenarioEffectif} situation={situation}
       choisi={choisiInterne} planPoste={plan?.postes[posteDeplie.nom]} onScenario={onScenario} onReduire={() => reduirePoste(posteDeplie.nom)} onDossier={ouvrirDossier}
       onSecours={onSecours && !plan && posteDeplie.statut === "sans_alimentation" ? () => { setPleinEcran(false); onSecours(posteDeplie.nom); } : undefined} />}
-    </div>
-  );
-}
-
-// Légende compacte, sous la carte
-export function Legende({ comparaison, couvert }: { comparaison: boolean; couvert: boolean }) {
-  const trait = (style: React.CSSProperties) => <i style={{ borderTopWidth: 3, borderTopStyle: "solid", ...style }} />;
-  return (
-    <div className="legende">
-      <dl className="legende-reperes">
-        <div>
-          <dt>Lignes</dt>
-          <dd>
-            {couvert ? <>
-              <span>{trait({ borderColor: C.gris })}En service</span>
-              <span>{trait({ borderColor: C.orange })}Critique (N-1)</span>
-              <span><svg width="20" height="6" aria-hidden><line x1="0" y1="3" x2="20" y2="3" stroke={C.sarcelle} strokeWidth="3" strokeDasharray="10 4 2 4" /></svg>Dégradée</span>
-            </> : <span>{trait({ borderColor: C.gris, borderTopStyle: "dashed" })}État inconnu (hors couverture)</span>}
-            <span>{trait({ borderColor: C.bleu, borderTopStyle: "dashed" })}Consignée</span>
-            <span>{trait({ borderColor: C.bleu, borderTopStyle: "dotted" })}Consignation fictive</span>
-            <span>{trait({ borderColor: C.rouge, borderTopStyle: "dotted" })}Perte simulée</span>
-            <span>{trait({ borderColor: C.rouge })}Panne</span>
-            <span>{trait({ borderColor: C.texte, borderTopStyle: "dashed" })}Hors service</span>
-          </dd>
-        </div>
-        <div>
-          <dt>Symboles</dt>
-          <dd>
-            {couvert && <>
-              <span><b className="rond" style={{ background: C.orange }} />Poste menacé</span>
-              <span><b className="rond grand" style={{ background: C.rouge }} />Sans alimentation</span>
-            </>}
-            <span><b className="bulle-legende" aria-hidden="true">💬</b>Annotation</span>
-          </dd>
-        </div>
-      </dl>
-      {comparaison && <span className="discret">Estompé = identique sur l'autre carte</span>}
     </div>
   );
 }

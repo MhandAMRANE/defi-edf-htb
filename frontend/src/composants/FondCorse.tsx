@@ -2,10 +2,13 @@
 // Source et dérivation sont aussi conservées dans le GeoJSON livré au jury.
 import { useEffect, useState } from "react";
 import { GeoJSON, Pane } from "react-leaflet";
+import type { PathOptions } from "leaflet";
 import type { GeoJsonObject } from "geojson";
 
 export const ATTRIBUTION_CORSE =
   'Contour Corse : <a href="https://www.data.gouv.fr/datasets/contours-administratifs" target="_blank" rel="noopener noreferrer">data.gouv.fr · IGN Admin Express</a> — <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL 1.0</a>';
+
+const STYLE_CONTOUR: PathOptions = { color: "#a5afa4", weight: 1.2, fillColor: "#eef0e7", fillOpacity: 1, opacity: 1 };
 
 let chargement: Promise<GeoJsonObject> | null = null;
 
@@ -35,7 +38,7 @@ export default function FondCorse({ visible }: { visible: boolean }) {
   return (
     <Pane name="fond-corse-local" style={{ zIndex: 190, pointerEvents: "none" }}>
       {visible && contour && <GeoJSON data={contour} interactive={false} attribution={ATTRIBUTION_CORSE}
-        style={{ color: "#a5afa4", weight: 1.2, fillColor: "#eef0e7", fillOpacity: 1, opacity: 1 }} />}
+        style={STYLE_CONTOUR} />}
     </Pane>
   );
 }

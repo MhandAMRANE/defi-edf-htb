@@ -1,5 +1,5 @@
-import { useState } from "react";
-import CarteReseau, { Legende, type Vue } from "./CarteReseau";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import CarteReseau, { type Vue } from "./CarteReseau";
 import { useNomsPostes } from "./noms-postes";
 import DateScenario from "./DateScenario";
 import Frise from "./Frise";
@@ -10,7 +10,8 @@ import { lienExport, usePeriode, type FondCarte, type Scenario, type Selection, 
 type Props = {
   nom: "A" | "B" | null;
   scenario: Scenario; onScenario: (s: Scenario) => void;
-  onInstant: (instant: string) => void; preparer: (scenario: Scenario, signal: AbortSignal) => Promise<void>;
+  onInstant: (instant: string) => void; onPas: (instant: string) => void; onFinLecture: () => void;
+  preparer: (scenario: Scenario, signal: AbortSignal) => Promise<void>;
   situation: Situation | null; autre: Situation | null; erreur: string;
   selection: Selection; onSelection: (s: Selection) => void;
   cadrageLigne?: { nom: string };
@@ -47,6 +48,12 @@ export default function PanneauCarte(p: Props) {
   const periode = usePeriode();
   const pas = prochainInstantLecture(p.scenario.instant, periode);
   if (lecture && (p.erreur || !pas)) setLecture(false);
+  const precedente = useRef(false);
+  const memoriserPause = useEffectEvent(p.onFinLecture);
+  useEffect(() => {
+    if (precedente.current && !lecture) memoriserPause();
+    precedente.current = lecture;
+  }, [lecture]);
   const [simulationConsultee, setSimulationConsultee] = useState(false);
   const [derniereSituation, setDerniereSituation] = useState(s);
   if (s && s !== derniereSituation) setDerniereSituation(s);
@@ -83,10 +90,9 @@ export default function PanneauCarte(p: Props) {
         </div>}
         <div className="network-time-console">
           <Frise afficherDate={!p.nom} scenario={p.scenario} attendre={!s} periode={periode} pas={pas}
-            lecture={lecture} onLecture={setLecture} onInstant={p.onInstant} preparer={p.preparer} />
+            lecture={lecture} onLecture={setLecture} onInstant={p.onInstant} onPas={p.onPas} preparer={p.preparer} />
           {(p.scenario.restitues?.length ?? 0) > 0 && <p className="restitues">Plan appliqué : {p.scenario.restitues!.map(noms.texte).join(", ")} <button className="lien" onClick={() => p.onScenario({ ...p.scenario, restitues: [] })}>Annuler les restitutions</button></p>}
           {s && <div className="network-map-footer">
-            <div className="network-legend" role="group" aria-label="Légende du réseau"><Legende comparaison={p.differences && comparable} couvert={s.donnees.couvert} /></div>
             <details className="network-quick-exports"><summary>Exporter cette situation</summary><div className="exports">
               <a href={lienExport("/rapport", p.scenario)} target="_blank" rel="noreferrer">Rapport HTML / impression PDF</a>
               <a href={lienExport("/rapport", p.scenario, { format: "docx" })}>Word</a>

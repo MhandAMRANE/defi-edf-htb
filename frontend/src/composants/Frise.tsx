@@ -12,13 +12,14 @@ const formatCivil = (temps: number) => new Date(temps).toISOString().slice(0, 16
 const COULEUR = { vert: C.grisClair, orange: C.orange, rouge: C.rouge };
 
 type Props = {
-  scenario: Scenario; onInstant: (instant: string) => void; attendre: boolean; periode: Periode | null; pas: string | null;
+  scenario: Scenario; onInstant: (instant: string) => void; onPas: (instant: string) => void; attendre: boolean; periode: Periode | null; pas: string | null;
   lecture: boolean; onLecture: (active: boolean) => void; afficherDate?: boolean;
   preparer: (scenario: Scenario, signal: AbortSignal) => Promise<void>;
 };
 
-export default function Frise({ scenario, onInstant, preparer, attendre, periode, pas, lecture, onLecture, afficherDate = true }: Props) {
+export default function Frise({ scenario, onInstant, onPas, preparer, attendre, periode, pas, lecture, onLecture, afficherDate = true }: Props) {
   const [erreurLecture, setErreurLecture] = useState<{ cle: string; texte: string } | null>(null);
+  const [attenteLente, setAttenteLente] = useState<string | null>(null);
   const annee = scenario.instant.slice(0, 4);
   const anneeSuivante = String(Number(annee) + 1).padStart(4, "0");
   const debut = tempsCivil(`${annee}-01-01T00:00`), fin = tempsCivil(`${anneeSuivante}-01-01T00:00`);
@@ -50,9 +51,11 @@ export default function Frise({ scenario, onInstant, preparer, attendre, periode
   const alerte = segments?.find((s) => s.couvert !== false && s.niveau !== "vert" && tempsCivil(s.debut) > t);
   const prochain = arretIntermediaire(pas, suivant);
   const contexte = JSON.stringify([scenario.instant, cle]);
+  const etape = JSON.stringify([contexte, prochain]);
+  const chargementLent = lecture && attenteLente === etape;
   const preparerSuivant = useEffectEvent((instant: string, signal: AbortSignal) => preparer({ ...scenario, instant }, signal));
   const publier = useEffectEvent((instant: string, origine: string) => {
-    if (lecture && !attendre && contexte === origine) onInstant(instant);
+    if (lecture && !attendre && contexte === origine) onPas(instant);
   });
   const arreter = useEffectEvent((raison?: unknown) => {
     onLecture(false);
@@ -60,8 +63,8 @@ export default function Frise({ scenario, onInstant, preparer, attendre, periode
   });
   useEffect(() => {
     if (!lecture || !prochain || attendre) return;
-    return programmerLecture(signal => preparerSuivant(prochain, signal), () => publier(prochain, contexte), arreter);
-  }, [lecture, attendre, contexte, prochain]);
+    return programmerLecture(signal => preparerSuivant(prochain, signal), () => publier(prochain, contexte), arreter, () => setAttenteLente(etape));
+  }, [lecture, attendre, contexte, prochain, etape]);
 
   const choisir = (instant: string) => {
     onLecture(false);
@@ -81,7 +84,7 @@ export default function Frise({ scenario, onInstant, preparer, attendre, periode
         <div className="frise-commandes" role="group" aria-label="Lecture et changements d’état">
           <button title="Changement d'état précédent" aria-label="Changement d’état précédent" disabled={precedent === undefined} onClick={() => aller(precedent)}>⏮</button>
           <span title={lecture ? "Suspendre la lecture" : attendre || !periode ? "Chargement de la situation et des dates disponibles" : !prochain ? "Aucun créneau suivant dans cette période de données" : "Avancer de 6 heures maximum et s’arrêter à chaque changement connu"}>
-            <button disabled={!lecture && (attendre || !prochain)} onClick={() => { setErreurLecture(null); onLecture(!lecture); }}
+            <button disabled={!lecture && (attendre || !prochain)} onClick={() => { setErreurLecture(null); setAttenteLente(null); onLecture(!lecture); }}
               aria-pressed={lecture}>{lecture ? "⏸ Pause" : "▶ Lecture"}</button>
           </span>
           <button title="Changement d'état suivant" aria-label="Changement d’état suivant" disabled={suivant === undefined} onClick={() => aller(suivant)}>⏭</button>
@@ -109,15 +112,17 @@ export default function Frise({ scenario, onInstant, preparer, attendre, periode
       <div className="frise-mois">
         {["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."].map((m) => <span key={m}>{m}</span>)}
       </div>
-      {erreurLecture?.cle === contexte && <p className="erreur" role="alert">Lecture interrompue. {erreurLecture.texte}</p>}
       <div className="frise-info">
-        {erreur ? <span className="erreur" role="alert">Frise : {erreur}</span> : info ? (
+        {chargementLent && <span className="frise-attente" role="status">Chargement de la situation suivante…</span>}
+        <div style={chargementLent ? { visibility: "hidden" } : undefined}>
+        {erreurLecture?.cle === contexte ? <span className="erreur" role="alert">Lecture interrompue. {erreurLecture.texte}</span> : erreur ? <span className="erreur" role="alert">Frise : {erreur}</span> : info ? (
           <>Du {lisible(info.debut)} au {lisible(info.fin)} : {info.couvert === false ? "hors couverture des données (hachures), risque non évalué" : <>{info.indisponibles} ouvrage(s) indisponible(s)
             {(info.postes_sans_alimentation ?? 0) > 0 && `, ${info.postes_sans_alimentation} poste(s) sans alimentation`}
             {(info.postes_menaces ?? 0) > 0 && `, ${info.postes_menaces} poste(s) menacé(s)`}</>}</>
         ) : segments?.length === 0 ? <>Aucune période à afficher pour {annee}.</> : segments && segments.every(s => s.couvert === false) ? <>Année {annee} hors couverture · risque non évalué.</> : segments ? (
           <>{annee} : {segments.filter((s) => s.couvert !== false && s.niveau !== "vert").length} période(s) à risque · hachures : hors couverture — cliquez pour changer de date</>
         ) : <>Calcul des risques sur {annee}…</>}
+        </div>
       </div>
     </div>
   );

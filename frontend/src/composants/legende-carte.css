@@ -1,0 +1,54 @@
+.carte .controle-legende-carte {
+  margin: 0 10px 6px 0;
+  color: #233446;
+  font: 12px/1.35 "Work Sans", Arial, sans-serif;
+  text-align: left;
+}
+
+.legende-carte {
+  background: #fff;
+  border: 1px solid #bdcad6;
+  border-radius: 4px;
+  box-shadow: 0 1px 5px #14264625;
+}
+
+.legende-carte-bouton {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 9px;
+  border: 0;
+  background: transparent;
+  color: #163650;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+}
+
+.legende-carte-bouton:hover { background: #f0f4f7; }
+.legende-carte-bouton:focus-visible, .legende-carte-contenu:focus-visible {
+  outline: 2px solid #001a70;
+  outline-offset: -2px;
+}
+.legende-carte-chevron { margin-left: auto; }
+.legende-carte-bouton[aria-expanded="true"] .legende-carte-chevron { transform: rotate(180deg); }
+
+.legende-carte-contenu {
+  width: min(250px, 72vw);
+  max-height: min(190px, calc(var(--hauteur-carte, 400px) * .44));
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  border-top: 1px solid #dfe5eb;
+  padding: 7px 10px 9px;
+}
+.legende-carte-contenu[hidden] { display: none; }
+.legende-carte .legende { display: grid; align-items: start; gap: 7px; color: inherit; }
+.legende-carte .legende-reperes { margin: 0; display: grid; gap: 8px; }
+.legende-carte dt { margin: 0 0 3px; font-size: 12px; font-weight: 650; color: #17283d; }
+.legende-carte dd { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 8px; margin: 0; }
+.legende-carte dd > span { display: inline-flex; align-items: baseline; gap: 6px; }
+.legende-carte dd :is(i, .rond, .bulle-legende, svg) { flex-shrink: 0; align-self: center; margin: 0; }
+.legende-carte .discret { font-size: 11px; color: #455668; }

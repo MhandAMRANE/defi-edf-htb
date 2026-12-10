@@ -97,14 +97,12 @@ export default function PanneauSecours(p: Props) {
                     <AvantApres avant={p.situation} apres={reseauApres} />
                     <CarteReseau key={`apres:${solution.id}`} situation={reseauApres} scenario={scenarioApres(p.scenario, solution)} plan={solution} discret selection={p.selection} onSelection={p.onSelection}
                       afficherFond={p.fond} vue={p.vue} onVue={p.onVue} hauteur={440} />
-                    <LegendeApres />
                   </>
                 ) : erreurApres ? <div className="erreur" role="alert">{erreurApres}</div> : <p className="discret" role="status">Calcul du réseau après le plan…</p>
               ) : (
                 <>
                   <CarteReseau key={solution.id} situation={p.situation} scenario={p.scenario} plan={solution} selection={p.selection} onSelection={p.onSelection}
                     afficherFond={p.fond} hauteur={440} />
-                  <LegendeSecours />
                 </>
               )}
               {solution.origine && <DouVient o={solution.origine} restituees={solution.actions.map((a) => a.ligne)} />}
@@ -245,31 +243,6 @@ function AvantApres({ avant, apres }: { avant: Situation; apres: Situation }) {
       {ligne("Postes sans alimentation", avant.kpis.postes_sans_alimentation, apres.kpis.postes_sans_alimentation, C.rouge)}
       {ligne("Postes exposés (N-1)", avant.kpis.postes_menaces, apres.kpis.postes_menaces, C.orange)}
       {ligne("Ouvrages indisponibles", avant.kpis.ouvrages_indisponibles, apres.kpis.ouvrages_indisponibles, C.texte)}
-    </div>
-  );
-}
-
-function LegendeApres() {
-  return (
-    <div className="legende">
-      <span>Couleurs habituelles : l'état du réseau une fois le plan exécuté (avant : carte de droite)</span>
-      <span>⚡ Source principale</span>
-      <span><i style={{ borderTop: `2px solid ${C.secours}` }} />Chemin de l'électricité</span>
-      <span><b className="rond" style={{ background: "#fff", boxShadow: `0 0 0 3px ${C.secours}` }} />Poste réalimenté</span>
-    </div>
-  );
-}
-
-function LegendeSecours() {
-  const trait = (style: React.CSSProperties) => <i style={{ borderTopWidth: 3, borderTopStyle: "solid", ...style }} />;
-  return (
-    <div className="legende">
-      <span>⚡ Source principale</span>
-      <span>{trait({ borderColor: C.secours, borderTopStyle: "dashed", borderTopWidth: 5 })}Chemin de l'électricité (➤ sens du courant)</span>
-      <span><b className="badge-legende">⏱</b>Ligne en travaux à restituer</span>
-      <span>{trait({ borderColor: C.secours, borderTopStyle: "dotted", borderTopWidth: 2 })}Reprise 20 kV</span>
-      <span><b className="rond" style={{ background: "#fff", boxShadow: `0 0 0 3px ${C.secours}` }} />Poste à réalimenter</span>
-      <span>{trait({ borderColor: C.rouge })}Ligne surchargée</span>
     </div>
   );
 }

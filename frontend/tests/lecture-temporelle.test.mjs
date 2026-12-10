@@ -28,11 +28,13 @@ test("la lecture traverse deux couvertures contiguës", () => {
 test("un chargement lent conserve la date et ne lance pas un second pas", async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const attente = Promise.withResolvers();
-  let requetes = 0, publications = 0;
-  const annuler = programmerLecture(() => { requetes++; return attente.promise; }, () => publications++, assert.fail);
+  let requetes = 0, publications = 0, signaux = 0;
+  const annuler = programmerLecture(() => { requetes++; return attente.promise; }, () => publications++, assert.fail, () => signaux++);
   t.mock.timers.tick(1000);
-  t.mock.timers.tick(60_000);
-  assert.deepEqual([requetes, publications], [1, 0]);
+  t.mock.timers.tick(1199);
+  assert.equal(signaux, 0);
+  t.mock.timers.tick(8000);
+  assert.deepEqual([requetes, publications, signaux], [1, 0, 1]);
   attente.resolve();
   await Promise.resolve();
   assert.deepEqual([requetes, publications], [1, 1]);
@@ -65,4 +67,40 @@ test("un échec garde la situation affichée et ne programme pas de nouveau pas"
   t.mock.timers.tick(5000);
   assert.equal(erreurs, 1);
   annuler();
+});
+
+test("une réponse suspendue s’interrompt à 15 secondes, puis une reprise ignore l’ancienne réponse", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const attente = Promise.withResolvers();
+  let signal, erreurs = 0, publications = 0, attentes = 0;
+  const annuler = programmerLecture(s => { signal = s; return attente.promise; }, assert.fail, erreur => {
+    erreurs++;
+    assert.match(erreur.message, /15 secondes/);
+  }, () => attentes++);
+  t.mock.timers.tick(1000);
+  t.mock.timers.tick(14_999);
+  assert.equal(signal.aborted, false);
+  t.mock.timers.tick(1);
+  assert.deepEqual([signal.aborted, erreurs, attentes], [true, 1, 1]);
+  const annulerReprise = programmerLecture(() => Promise.resolve(), () => publications++, assert.fail, assert.fail);
+  t.mock.timers.tick(1000);
+  await Promise.resolve();
+  attente.resolve();
+  await Promise.resolve();
+  t.mock.timers.tick(30_000);
+  assert.deepEqual([erreurs, publications, attentes], [1, 1, 1]);
+  annuler();
+  annulerReprise();
+});
+
+test("une pause avant le seuil de lenteur annule aussi les deux notifications", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const attente = Promise.withResolvers();
+  const annuler = programmerLecture(() => attente.promise, assert.fail, assert.fail, assert.fail);
+  t.mock.timers.tick(1000);
+  t.mock.timers.tick(1199);
+  annuler();
+  t.mock.timers.tick(60_000);
+  attente.reject(new Error("réponse périmée"));
+  await Promise.resolve();
 });
