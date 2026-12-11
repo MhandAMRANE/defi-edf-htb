@@ -86,7 +86,7 @@ export default function PanneauSecours(p: Props) {
           </button>
         </div>}
         {reprise && reseau === "hta" ? (
-          <RepriseVoisins h={reprise} plan={r.hta!} situation={p.situation} selection={p.selection} onSelection={p.onSelection} fond={p.fond} />
+          <RepriseVoisins key={reprise.poste} h={reprise} plan={r.hta!} situation={p.situation} onSelection={p.onSelection} fond={p.fond} />
         ) : <div className="rescue-htb">
           {!r.probleme.a_traiter ? <div className="rescue-empty"><h3>Réseau alimenté</h3><p>{r.texte}</p></div>
             : r.solutions.length === 0 ? <div className="rescue-empty"><h3>Aucun plan HTB disponible</h3><p>{r.texte}</p></div>
@@ -224,16 +224,21 @@ function BilanReprise({ h }: { h: RepriseHTA }) {
   </dl>;
 }
 
-function RepriseVoisins({ h, plan, situation, selection, onSelection, fond }: {
-  h: RepriseHTA; plan: PlanHTA; situation: Situation | null; selection: Selection; onSelection: (s: Selection) => void; fond: FondCarte;
+function RepriseVoisins({ h, plan, situation, onSelection, fond }: {
+  h: RepriseHTA; plan: PlanHTA; situation: Situation | null; onSelection: (s: Selection) => void; fond: FondCarte;
 }) {
+  const [selectionCarte, setSelectionCarte] = useState<Selection>(null);
+  const choisirSurCarte = (selection: Selection) => {
+    setSelectionCarte(selection);
+    onSelection(selection);
+  };
   const libelles = useNomsPostes();
   const conso = h.conso_mw ?? 0;
   return <div className="plan-hta">
     <BilanReprise h={h} />
     {!h.liens.length ? <div className="rescue-empty"><h3>{h.conso_mw === null ? "Demande inconnue" : "Aucun voisin disponible"}</h3><p>{h.conso_mw === null ? "La consommation n’est pas connue pour cette semaine." : `Les postes voisins alimentés ne peuvent pas reprendre ${libelles.poste(h.poste)} par le réseau 20 kV.`}</p></div> : <>
       <section className="rescue-section rescue-hta-map"><div className="rescue-section-title"><h3>Reprise HTA</h3><span>{h.part_pct ?? "—"} % de la demande · {duree((h.fin_min ?? 0) / 60)}</span></div>
-        {situation && <CarteReseau key={`hta:${h.poste}`} situation={situation} reprise={h} selection={selection} onSelection={onSelection} afficherFond={fond} hauteur={360} />}
+        {situation && <CarteReseau key={`hta:${h.poste}`} situation={situation} reprise={h} selection={selectionCarte} onSelection={choisirSurCarte} afficherFond={fond} hauteur={360} />}
         <div className="rescue-map-key"><span><i className="rescue-map-line" />Liaisons 20 kV · MW</span><span>HTB hors tension</span></div>
       </section>
       <div className="rescue-data-grid">
