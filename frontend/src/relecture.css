@@ -3,12 +3,6 @@
 .network-time-console { --replay-gutter: 16px; }
 .network-dual-body .network-time-console { --replay-gutter: 14px; }
 .network-time-console .network-replay { position: relative; min-width: 0; }
-/* Un poste déployé conserve une carte lisible ; le bloc grandit pour accueillir la frise. */
-.network-single-body:has(> .network-map-panel[data-replay-open="true"] .poste-deploye) { height: auto; }
-.network-single-body > .network-map-panel[data-replay-open="true"]:has(.poste-deploye) .network-map-surface {
-  flex: 0 0 max(600px, calc(100dvh - 300px));
-  min-height: max(600px, calc(100dvh - 300px));
-}
 .network-replay-command { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
 .network-time-console .network-replay-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 10px; min-height: 34px; border: 1px solid #d5dee8; border-radius: 4px; background: #fff; color: #35516c; font-size: 12px; font-weight: 550; line-height: 1.4; }
 .network-time-console .network-replay-toggle:hover { background: #f3f6fa; border-color: #b7c8db; color: #164da0; }
@@ -55,11 +49,7 @@
 .network-time-console .network-replay-panel .frise-info { margin-bottom: 0; }
 @media (max-width: 600px) {
   .network-single-body .network-map-surface { transition: flex-basis .26s ease, min-height .26s ease; }
-  .network-single-body .network-map-panel[data-replay-open="true"]:not(:has(.poste-deploye)) .network-map-surface { flex-basis: 250px; min-height: 250px; }
-  .network-single-body > .network-map-panel[data-replay-open="true"]:has(.poste-deploye) .network-map-surface {
-    flex-basis: clamp(360px, 55dvh, 500px);
-    min-height: clamp(360px, 55dvh, 500px);
-  }
+  .network-single-body .network-map-panel[data-replay-open="true"] .network-map-surface { flex-basis: 250px; min-height: 250px; }
   .network-time-console { --replay-gutter: 12px; }
   .network-time-console .network-replay-panel { padding-inline: var(--replay-gutter); }
   .network-time-console .network-replay-panel .network-date-form input { width: 180px; }
