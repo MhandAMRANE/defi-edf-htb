@@ -35,7 +35,7 @@ python scripts/tester_postgres.py
 
 Ce script crée un conteneur PostGIS avec un nom unique et un port libre sur
 localhost. Il fixe `DATABASE_URL` et `TEST_DATABASE_URL` vers cette base,
-lance la suite, puis supprime le conteneur. Il ne réutilise ni la connexion
+attend que la base réponde sur TCP, lance la suite, puis supprime le conteneur. Il ne réutilise ni la connexion
 ni le volume de l’application. Les dépendances Python doivent être installées.
 
 Pour lancer une partie précise :
