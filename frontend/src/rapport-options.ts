@@ -11,7 +11,7 @@ export const RUBRIQUES = [
   { id: "lignes", titre: "État détaillé des lignes", description: "Départs, arrivées, ouvertures et transits.", groupe: 2 },
   { id: "equipements", titre: "Équipements des postes", description: "État des équipements des postes concernés.", groupe: 2 },
   { id: "chemins", titre: "Chemins restants", description: "Chemins de connectivité des postes concernés.", groupe: 1 },
-  { id: "options", titre: "Alternatives de secours", description: "Reprises fictives et déficits résiduels à valider.", groupe: 1 },
+  { id: "options", titre: "Alternatives de secours", description: "Reprises simulées et déficits résiduels à valider.", groupe: 1 },
   { id: "schemas", titre: "Sous-schémas des postes", description: "Schémas des postes concernés et hypothèses.", groupe: 2 },
   { id: "transits", titre: "Transits historiques", description: "Puissances mesurées, selon la couverture historique.", groupe: 2 },
 ] as const;

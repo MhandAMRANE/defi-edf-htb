@@ -438,7 +438,7 @@ class Consignation(BaseModel):
     id: str = Field(min_length=1, max_length=100)
     debut: Instant | None = None
     fin: Instant | None = None
-    motif: str = Field(default="Consignation fictive", max_length=1000)
+    motif: str = Field(default="Consignation simulée", max_length=1000)
 
     @model_validator(mode="after")
     def intervalle(self):
@@ -446,6 +446,7 @@ class Consignation(BaseModel):
             raise ValueError("Indiquer début et fin ensemble")
         if self.debut and self.fin <= self.debut:
             raise ValueError("La fin doit être après le début")
+        self.motif = visualisation.normaliser_motif(self.motif)
         return self
 
 
@@ -519,18 +520,19 @@ def sante():
 
 # =============================================================== situation du réseau (écran principal)
 # Une situation = l'état connu à une date (historique ou prévisionnel)
-#               + des consignations fictives (fictifs) + des pertes simulées (pertes).
+#               + des consignations simulées (fictifs) + des pertes simulées (pertes).
 # fictifs et pertes : identifiants d'ouvrages séparés par des virgules, ex. "L:Poste10-Poste24,JDB:Poste20:1".
 class ConsignationDatee(BaseModel):
     id: str = Field(min_length=1, max_length=100)
     debut: Instant
     fin: Instant
-    motif: str = Field(default="Consignation fictive", max_length=1000)
+    motif: str = Field(default="Consignation simulée", max_length=1000)
 
     @model_validator(mode="after")
     def intervalle(self):
         if self.fin <= self.debut:
             raise ValueError("La fin doit être après le début")
+        self.motif = visualisation.normaliser_motif(self.motif)
         return self
 
 
@@ -1077,6 +1079,9 @@ def solutions_secours(
         cfg = secours.lire_config()
     except (OSError, ValueError) as exc:
         raise HTTPException(500, f"Configuration des secours illisible : {exc}") from exc
+    if poste is not None and poste not in topo.postes:
+        raise HTTPException(404, f"Poste {poste} introuvable")
+    secours.actualiser_meteo(topo, instant, donnees, poste)
     try:
         return secours.rechercher(topo, instant, hors, frozenset(p), donnees, cfg, b, d, tempete, equipes, poste)
     except KeyError:

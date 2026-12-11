@@ -11,7 +11,7 @@ flowchart LR
     V --> P[(PostgreSQL et PostGIS)]
     C[Fichiers JSON] --> M
     X[Classeur externe ou planning] --> I[Contrôle et import]
-    D[Jeu fictif] --> I
+    D[Jeu de démonstration] --> I
     I --> P
     A --> R[Rapports et images]
     R --> E[HTML, Word, SVG et PNG]
@@ -59,7 +59,7 @@ en base après une action explicite.
 | `frontend/src/reseau/` | Dossier, recherche et état de navigation. |
 | `frontend/public/` | Contour local, icônes et logo. |
 | `config/` | Hypothèses et modèles modifiables sans changer le code. |
-| `demo/` | Réseau fictif et planning d’exemple. |
+| `demo/` | Réseau de démonstration et planning d’exemple. |
 | `docker/` | Création et évolution du schéma SQL. |
 | `scripts/` | Configuration, initialisation, chargement et contrôles. |
 | `tests/`, `frontend/tests/` | Tests du serveur et du navigateur. |

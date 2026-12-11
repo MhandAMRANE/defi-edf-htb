@@ -3,15 +3,13 @@ import {DomEvent, DomUtil} from "leaflet";
 import {useMap} from "react-leaflet";
 import type {Geometry} from "geojson";
 import {lisible, useChargement} from "../api";
-import {couleurTemperature, grillePourInstant, heureMeteo, PALETTE_TEMPERATURE, temperatureAuPoint, type GrilleTemperature, type MeteoHoraire} from "../meteo";
+import {couleurTemperature, grillePourInstant, heureMeteo, temperatureAuPoint, type GrilleTemperature, type MeteoHoraire} from "../meteo";
 import {useContourHeatmap} from "./useContourHeatmap";
-import Icone from "./Icone";
 import {isothermes} from "../isothermes";
 import {VILLES_METEO} from "../villes-meteo";
 import "./meteo.css";
 
 const attribution='Températures : <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>';
-const degrade=PALETTE_TEMPERATURE.map(([t,c])=>`rgb(${c.join(" ")}) ${(t+36)/86*100}%`).join(",");
 
 function ChampTemperature({grille,contour}:{grille:GrilleTemperature|null; contour:GeoJSON.GeoJsonObject|null}) {
   const carte=useMap();
@@ -66,14 +64,14 @@ function ChampTemperature({grille,contour}:{grille:GrilleTemperature|null; conto
         let nombre=0;
         for(const [x,y,a,b] of iso.segments){
           const cx=(x+a)/2*maille,cy=(y+b)/2*maille;
-          if(cx<35||cx>largeur-35||cy<30||cy>hauteur-125||positions.some(([px,py])=>Math.hypot(px-cx,py-cy)<100))continue;
+          if(cx<35||cx>largeur-35||cy<30||cy>hauteur-35||positions.some(([px,py])=>Math.hypot(px-cx,py-cy)<100))continue;
           ctx.lineWidth=2;ctx.strokeStyle="rgba(255,255,255,.35)";ctx.strokeText(String(iso.valeur),cx,cy);ctx.fillStyle="#202020";ctx.fillText(String(iso.valeur),cx,cy);positions.push([cx,cy]);if(++nombre===3)break;
         }
       }
       const etiquettes:number[][]=[];ctx.font="500 11px Arial";
       for(const ville of VILLES_METEO){
         const p=carte.latLngToContainerPoint([ville.lat,ville.lon]),w=ctx.measureText(ville.nom).width;
-        if(p.x<w/2+8||p.x>largeur-w/2-8||p.y<24||p.y>hauteur-125||etiquettes.some(([x,y,l])=>Math.abs(p.y-y)<20&&Math.abs(p.x-x)<(w+l)/2+8))continue;
+        if(p.x<w/2+8||p.x>largeur-w/2-8||p.y<24||p.y>hauteur-35||etiquettes.some(([x,y,l])=>Math.abs(p.y-y)<20&&Math.abs(p.x-x)<(w+l)/2+8))continue;
         ctx.fillStyle="#fff";ctx.strokeStyle="#1a2028";ctx.lineWidth=2.6;ctx.lineJoin="round";
         ctx.strokeText(ville.nom,p.x,p.y-10);ctx.fillText(ville.nom,p.x,p.y-10);
         ctx.beginPath();ctx.arc(p.x,p.y,1.8,0,2*Math.PI);ctx.fill();ctx.stroke();etiquettes.push([p.x,p.y,w]);
@@ -101,26 +99,28 @@ export default function CarteTemperature({instant}:{instant:string}) {
   // La requête dépend du jour, pas de l'heure : 24 images partagées pendant la relecture.
   const {donnees,erreur:erreurReseau,chargement}=useChargement<MeteoHoraire>("/meteo/horaire",{jour:instant.slice(0,10),essai:revision});
   const grille=useMemo(()=>grillePourInstant(donnees,instant),[donnees,instant]);
-  const legende=useRef<HTMLDivElement>(null);
+  const controle=useRef<HTMLDivElement>(null);
   useEffect(()=>{
-    const element=legende.current;
+    const element=controle.current;
     if(element) {DomEvent.disableClickPropagation(element);DomEvent.disableScrollPropagation(element);}
   },[]);
   const erreur=erreurReseau || (contour.erreur?"Contour de la Corse indisponible.":"");
   const indisponible=!chargement && !erreur && (!donnees?.disponible || !grille);
   return <>
     <ChampTemperature grille={grille} contour={contour.contour}/>
-    <div className="temperature-legende" ref={legende} role="region" aria-label="Légende des températures météo" aria-busy={chargement}>
-      <div className="temperature-legende-entete"><strong>Température (°C)</strong><time dateTime={grille ? new Date(grille.instant*1000).toISOString() : instant}>{grille ? heureMeteo(grille.instant) : lisible(instant)}</time>
-        <details className="temperature-aide"><summary className="aide-icone" aria-label="Comprendre la carte des températures" title="Aide : températures météo"><Icone nom="aide"/></summary><p>Température de l’air à 2 m fournie par Open-Meteo : archives ICON-EU (DWD) à partir de novembre 2022, ERA5 avant cette date, et prévisions à court terme. Les aplats et les isothermes chiffrées suivent le champ interpolé sur terre et en mer. La carte suit l’heure de chaque scénario en Europe/Paris et sa relecture, à la résolution horaire. Les dates au-delà de l’horizon de prévision restent sans météo. Internet est nécessaire au chargement ; une journée est ensuite réutilisée depuis le cache.</p></details>
-      </div>
-      <div className="temperature-degrade" style={{background:`linear-gradient(90deg,${degrade})`}} aria-hidden="true"/>
-      <div className="temperature-reperes" aria-label="Échelle fixe de moins 36 à 50 degrés Celsius">{[-36,-30,-24,-18,-12,-6,0,6,12,18,24,30,36,42,50].map(t=><span key={t}>{t}</span>)}</div>
-      <div className="temperature-outils"><label><input type="checkbox" checked={reseauVisible} onChange={e=>setReseauVisible(e.target.checked)}/> Tracé HTB</label><button type="button" onClick={()=>carte.fitBounds([[41.3,8.47],[43.08,9.63]],{padding:[30,55],maxZoom:9,animate:false})}>Vue Corse</button></div>
-      {grille && <p className="temperature-source">{donnees?.source} · <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></p>}
-      {(chargement || !contour.contour) && !erreur && !indisponible && <p role="status">Chargement météo du {lisible(instant)}…</p>}
-      {indisponible && <p role="status">{donnees?.raison || "Aucune température disponible pour cette heure."}</p>}
-      {(erreur || indisponible) && <p>{erreur && <span role="alert">{erreur} </span>}<button type="button" onClick={()=>{contour.reessayer();setRevision(r=>r+1);}}>Réessayer</button></p>}
+    <div className="temperature-controle" ref={controle} role="region" aria-label="Commandes de la carte météo" aria-busy={chargement}>
+      <details className="temperature-options">
+        <summary>Météo</summary>
+        <div className="temperature-options-contenu">
+          <p className="temperature-instant"><strong>Température · °C</strong><time dateTime={grille ? new Date(grille.instant*1000).toISOString() : instant}>{grille ? heureMeteo(grille.instant) : lisible(instant)}</time></p>
+          <div className="temperature-outils"><label><input type="checkbox" checked={reseauVisible} onChange={e=>setReseauVisible(e.target.checked)}/> Tracé HTB</label><button type="button" onClick={()=>carte.fitBounds([[41.3,8.47],[43.08,9.63]],{padding:[30,30],maxZoom:9,animate:false})}>Vue Corse</button></div>
+          {grille && <p className="temperature-source">{donnees?.source} · <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></p>}
+          <details className="temperature-aide"><summary>Sources et méthode</summary><p>Température de l’air à 2 m fournie par Open-Meteo : archives ICON-EU (DWD) à partir de novembre 2022, ERA5 avant cette date, et prévisions à court terme. Les aplats et les isothermes chiffrées suivent le champ interpolé sur terre et en mer. La carte suit l’heure de chaque scénario en Europe/Paris et sa relecture, à la résolution horaire. Les dates au-delà de l’horizon de prévision restent sans météo. Internet est nécessaire au chargement ; une journée est ensuite réutilisée depuis le cache.</p></details>
+        </div>
+      </details>
+      {(chargement || !contour.contour) && !erreur && !indisponible && <p className="temperature-etat" role="status">Chargement météo du {lisible(instant)}…</p>}
+      {indisponible && <p className="temperature-etat" role="status">{donnees?.raison || "Aucune température disponible pour cette heure."}</p>}
+      {(erreur || indisponible) && <p className="temperature-etat">{erreur && <span role="alert">{erreur} </span>}<button type="button" onClick={()=>{contour.reessayer();setRevision(r=>r+1);}}>Réessayer</button></p>}
     </div>
   </>;
 }

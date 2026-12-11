@@ -10,12 +10,18 @@
 | Correspondances privées de postes | `HTB_COMPLEMENTS` ou `config/postes_complements.local.json` |
 | Caractéristiques électriques créées | `config/caracteristiques_reseau.json` |
 | Délais et recherche de secours | `config/secours.json` |
-| Hypothèses climatiques | `config/fragilite_climatique.json` |
+| Hypothèses de fragilité climatique des secours | `config/fragilite_climatique.json` |
 
 Les JSON sont lisibles et modifiables avec un éditeur de texte. Le dossier
 `config/` est monté dans le conteneur : les changements ne demandent pas de
 recompiler React. Pour appliquer un ensemble de changements sans ambiguïté,
 valider les fichiers puis redémarrer l’API.
+
+Les conditions météo des secours viennent du [service horaire Open-Meteo](METEO.md),
+partagé avec la carte : grille, heure, modèle et cache sont communs. Aucun profil
+mensuel de démonstration ni repli sur la climatologie importée ne remplace une
+heure indisponible. Les coefficients de fragilité restent configurables ; ils
+ne changent ni les données Open-Meteo ni leur horizon de disponibilité.
 
 ## Créer le fichier d’environnement
 
@@ -43,7 +49,7 @@ sur l’hôte. Ne pas l’utiliser avec la base de l’application pour les test
 `VITE_API_URL` est un réglage de compilation du navigateur. L’image Docker utilise
 une valeur vide : les requêtes partent vers le serveur qui sert la page.
 
-## Exemple de référentiel fictif
+## Exemple de référentiel de démonstration
 
 ```json
 {
@@ -62,7 +68,7 @@ mois utilisent la limite d’hiver.
 Les équipements configurés peuvent recevoir des périodes `{debut, fin, etat,
 motif}`. Les états acceptés sont `en_service`, `travaux`, `panne`, `hors_service`
 et `degrade`. Un disjoncteur de transformateur doit référencer un transformateur
-du même poste. Voir le fichier fictif `config/demo.json` pour un exemple complet.
+du même poste. Voir le fichier d’exemple `config/demo.json` pour un exemple complet.
 
 ## Schémas et perte supplémentaire
 

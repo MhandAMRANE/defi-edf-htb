@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 import pytest
 from backend import meteo_horaire as m
 
@@ -82,6 +82,57 @@ def test_une_reponse_utc_est_recalee_sur_la_journee_locale_sans_extrapolation():
     assert len(grille["heures"]) == 23
     assert grille["temperatures"][0][0] == 0
     assert grille["temperatures"][-1][0] == 22
+
+
+def test_la_grille_commune_fournit_les_conditions_a_l_heure_et_au_point_choisis(monkeypatch):
+    jour = date(2025, 3, 16)
+    data = donnees(jour)
+    for i, point in enumerate(data):
+        point["hourly_units"].update(wind_gusts_10m="km/h", weather_code="wmo code")
+        point["hourly"].update(wind_gusts_10m=[30 + i / 10 + h for h in range(24)], weather_code=[0] * 24)
+    data[0]["hourly"]["weather_code"][12] = 95
+    monkeypatch.setattr(m, "_charger", lambda j, a: data)
+    service = m.ServiceMeteoHoraire(lambda: date(2026, 12, 11))
+    reponse = service.lire(jour)
+    grille = m.grille_pour_instant(reponse, datetime(2025, 3, 16, 12, 45))
+    assert grille["temperatures"] == reponse["grille"]["temperatures"][12]
+    conditions = m.conditions_au_point(grille, 40.625, 6.75)
+    assert conditions["temperature_c"] == pytest.approx(12.0375)
+    assert conditions["rafale_kmh"] == pytest.approx(42.375)
+    assert conditions["orage"] is True
+    assert conditions["neige"] is False
+    assert conditions["verglas"] is False
+
+
+def test_des_conditions_absentes_ne_rendent_pas_la_carte_de_temperature_indisponible():
+    jour = date(2025, 3, 16)
+    reponse = {"jour": jour.isoformat(), "disponible": True, "grille": m._normaliser(donnees(jour), jour)}
+    grille = m.grille_pour_instant(reponse, datetime(2025, 3, 16, 12))
+    assert m.conditions_au_point(grille, *m.POINTS[0]) == {
+        "temperature_c": 12.0, "rafale_kmh": None, "orage": None, "neige": None, "verglas": None,
+    }
+    assert m.grille_pour_instant(reponse, datetime(2025, 3, 17, 12)) is None
+
+
+def test_la_grille_ne_remplace_pas_une_heure_inexistante_au_changement_dheure():
+    jour = date(2025, 3, 30)
+    reponse = {"jour": jour.isoformat(), "disponible": True, "grille": m._normaliser(donnees(jour), jour)}
+    assert m.grille_pour_instant(reponse, datetime(2025, 3, 30, 2)) is None
+
+
+def test_era5_n_assimile_pas_l_absence_de_donnees_orage_a_un_temps_sans_orage():
+    jour = date(2021, 1, 7)
+    data = donnees(jour)
+    data[0]["hourly_units"]["weather_code"] = "wmo code"
+    data[0]["hourly"]["weather_code"] = [0] * 24
+    reponse = {
+        "jour": jour.isoformat(), "disponible": True, "source": "Archive ERA5",
+        "grille": m._normaliser(data, jour),
+    }
+    grille = m.grille_pour_instant(reponse, datetime(2021, 1, 7, 12))
+    conditions = m.conditions_au_point(grille, *m.POINTS[0])
+    assert conditions["orage"] is None
+    assert conditions["neige"] is False
 
 
 def test_route_horaire_valide_date_et_reponse_sans_base(monkeypatch):

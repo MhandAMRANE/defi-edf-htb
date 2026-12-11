@@ -27,7 +27,7 @@ def donnees():
         "donnees": {
             "couvert": True,
             "source": "prevision",
-            "libelle": "Prévisionnel fictif",
+            "libelle": "Prévisionnel de démonstration",
         },
         "conclusion": "sources",
         "fictifs": ["JDB:P1:1"],
@@ -71,7 +71,7 @@ def donnees():
                 "ouverte_par": "JDB:P1:1",
                 "transit_mw": None,
                 "critique": False,
-                "contraintes": ["Contrainte fictive <sans injection>"],
+                "contraintes": ["Contrainte de démonstration <sans injection>"],
                 "annotation": None,
             }
             for i, suffixe in [(1, "A"), (2, "B")]
@@ -81,7 +81,7 @@ def donnees():
                 "ligne": "P1-P2_A",
                 "etat": "ouverte",
                 "ouverte_par": "JDB:P1:1",
-                "textes": ["Contrainte fictive <sans injection>"],
+                "textes": ["Contrainte de démonstration <sans injection>"],
             }
         ],
         "postes": [
@@ -153,7 +153,7 @@ def test_html_et_word_incluent_contrainte_effective_schema_et_etats():
     h = rapport.en_html(s, details)
     w, d = texte_word(rapport.en_word(s, details))
     for texte in [
-        "Contrainte fictive",
+        "Contrainte de démonstration",
         "Sous-schémas",
         "P2",
         "DJL:P2:A",
@@ -210,7 +210,8 @@ def test_les_alternatives_fictives_gardent_leur_classement_dans_les_deux_rapport
     h = rapport.en_html(s, details)
     w, _ = texte_word(rapport.en_word(s, details))
     for texte in [h, w]:
-        assert "Alternatives de secours fictives" in texte
+        assert "Alternatives de secours simulées" in texte
+        assert not re.search(r"\bficti(?:f|fs|ve|ves)\b", texte, re.IGNORECASE)
         assert texte.index("Alternative mobile") < texte.index("Reprise partielle")
         assert "Déficit résiduel" in texte
         assert texte.count("Alternative mobile") == 1
@@ -234,9 +235,9 @@ def test_une_composition_ninclut_que_les_rubriques_choisies_et_dans_lordre_du_do
         assert len(document.tables) == 2
         assert not document.inline_shapes
     assert texte.index("Contraintes actives et annotations") < texte.index("État détaillé des lignes")
-    assert "Contrainte fictive" in texte
+    assert "Contrainte de démonstration" in texte
     assert "Chemins restants" not in texte
-    assert "Alternatives de secours fictives — à valider" not in texte
+    assert "Alternatives de secours simulées — à valider" not in texte
     assert "Sous-schémas des postes concernés" not in texte
 
 
@@ -257,10 +258,10 @@ def test_une_composition_vide_conserve_la_date_la_provenance_et_les_limites(form
         texte, document = texte_word(rapport.en_word(s, details, sections=[]))
         assert not document.tables
         assert not document.inline_shapes
-    for obligatoire in ["04/01/2027", "Prévisionnel fictif", "Prototype pédagogique", "Architecture hypothétique"]:
+    for obligatoire in ["04/01/2027", "Prévisionnel de démonstration", "Prototype pédagogique", "Architecture hypothétique"]:
         assert obligatoire in texte
     assert "Jeu de barres consigné" not in texte
-    assert "Contrainte fictive" not in texte
+    assert "Contrainte de démonstration" not in texte
 
 
 @pytest.mark.parametrize("format_", ["html", "word"])

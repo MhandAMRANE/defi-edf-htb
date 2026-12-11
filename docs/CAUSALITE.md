@@ -118,7 +118,7 @@ tirages indépendants ; elle ne constitue pas un intervalle de confiance.
 
 ## Exemple sur un référentiel externe anonymisé
 
-Cet exemple ne fait pas partie du jeu fictif de cinq postes livré. Il sert à lire un résultat déjà obtenu ; ses nombres ne sont pas les valeurs attendues après le premier démarrage.
+Cet exemple ne fait pas partie du jeu de démonstration de cinq postes livré. Il sert à lire un résultat déjà obtenu ; ses nombres ne sont pas les valeurs attendues après le premier démarrage.
 
 Situation : 01/03/2027 à 08:00.
 

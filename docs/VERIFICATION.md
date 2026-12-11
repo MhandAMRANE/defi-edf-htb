@@ -46,13 +46,13 @@ python scripts/tester_postgres.py -q tests/test_api.py tests/test_travaux_audit.
 
 On peut aussi fournir une base de test existante avec les deux variables.
 Elles doivent désigner la même base. Les tests y remplacent les données par le
-jeu fictif ; ne jamais utiliser une base à conserver.
+jeu de démonstration ; ne jamais utiliser une base à conserver.
 
 ## Ce qui est vérifié
 
 | Partie | Vérifications |
 | --- | --- |
-| Jeu fictif | Identifiants, dates, volumes et résultats chiffrés de la démo. |
+| Jeu de démonstration | Identifiants, dates, volumes et résultats chiffrés de la démo. |
 | Imports | Fichiers invalides, dates, références, doublons, remplacement et transactions. |
 | Modèle | Circuits parallèles, équipements, alimentation et perte supplémentaire. |
 | Situations | Date choisie, couverture, simulations, mesures manquantes et secours. |
@@ -80,12 +80,12 @@ Les limites restent dans [LIMITES.md](LIMITES.md).
 
 | Contrôle exécuté | Résultat |
 | --- | --- |
-| `python scripts/tester_postgres.py` | 265 tests réussis, avec PostgreSQL/PostGIS et le jeu fictif ; aucun test ignoré. |
+| `python scripts/tester_postgres.py` | 265 tests réussis, avec PostgreSQL/PostGIS et le jeu de démonstration ; aucun test ignoré. |
 | `npm --prefix frontend test` | 120 tests réussis. |
 | `npm --prefix frontend run lint` | Aucune erreur. |
 | `npm --prefix frontend run build` | Compilation TypeScript et Vite réussie. |
 | `python3 scripts/verifier_livraison.py` | Liens locaux présents ; aucun fichier interdit trouvé par les règles du script. |
-| Construction et démarrage Docker sur un volume neuf | Base créée, jeu fictif chargé et configuration validée : 5 postes, 6 lignes, 43 ouvrages du modèle. |
+| Construction et démarrage Docker sur un volume neuf | Base créée, jeu de démonstration chargé et configuration validée : 5 postes, 6 lignes, 43 ouvrages du modèle. |
 | Scénario de démonstration par API | N−1, N−2 et quatre postes coupés, retour N, déficit de 5 MW, transit historique de 13 MW, date hors couverture et exports vérifiés. |
 
 Ces résultats concernent la copie de livraison. Relancer les commandes après

@@ -25,7 +25,7 @@ def lire_consignations(topo, entrees):
             raise ValueError("Indiquer un début et une fin postérieure")
         resultat.append(
             visualisation.Consignation(
-                i, debut, fin, c.get("motif") or "Consignation fictive"
+                i, debut, fin, c.get("motif") or "Consignation simulée"
             )
         )
     return tuple(resultat)

@@ -13,6 +13,8 @@ from datetime import date, datetime
 
 from sqlalchemy import text
 
+from backend.visualisation import normaliser_motif
+
 TYPES_FICHIER = {
     ".pdf": "application/pdf",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -57,6 +59,11 @@ def _ligne(r) -> dict:
     d = dict(r._mapping)
     if isinstance(d.get("scenario"), str):
         d["scenario"] = json.loads(d["scenario"])
+    scenario = d.get("scenario")
+    if isinstance(scenario, dict) and isinstance(scenario.get("consignations"), list):
+        d["scenario"] = {**scenario, "consignations": [
+            {**c, "motif": normaliser_motif(c["motif"])} if isinstance(c, dict) and "motif" in c else c
+            for c in scenario["consignations"]]}
     return d
 
 

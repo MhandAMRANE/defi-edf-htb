@@ -48,7 +48,7 @@ export default function Parametres() {
         </>}
         {section === "donnees" && <>
           <h2>Couverture des données</h2>
-          {erreurPeriode ? <p className="erreur" role="alert">{erreurPeriode}</p> : !periode ? <p role="status">Chargement de la couverture…</p> : <dl className="settings-values"><dt>Jeu de données</dt><dd>{periode.jeu_fictif ? "Démonstration fictive" : "Référentiel importé"}</dd><dt>Historique</dt><dd>{periode.historique ? `${lisible(periode.historique.debut)} — ${lisible(periode.historique.fin)}` : "Aucune période historique déclarée"}</dd><dt>Prévisionnel</dt><dd>{periode.prevision ? `${lisible(periode.prevision.debut)} — ${lisible(periode.prevision.fin)}` : "Aucune période prévisionnelle déclarée"}</dd></dl>}
+          {erreurPeriode ? <p className="erreur" role="alert">{erreurPeriode}</p> : !periode ? <p role="status">Chargement de la couverture…</p> : <dl className="settings-values"><dt>Jeu de données</dt><dd>{periode.jeu_fictif ? "Démonstration" : "Référentiel importé"}</dd><dt>Historique</dt><dd>{periode.historique ? `${lisible(periode.historique.debut)} — ${lisible(periode.historique.fin)}` : "Aucune période historique déclarée"}</dd><dt>Prévisionnel</dt><dd>{periode.prevision ? `${lisible(periode.prevision.debut)} — ${lisible(periode.prevision.fin)}` : "Aucune période prévisionnelle déclarée"}</dd></dl>}
           <p className="settings-note">Hors couverture : état et risques indéterminés.</p>
         </>}
         {section === "modele" && <>

@@ -11,6 +11,7 @@ import ZoneChargementStable from "./ZoneChargementStable";
 import "../secours-workspace.css";
 import { useNomsPostes } from "./noms-postes";
 import CarteReseau, { type Vue } from "./CarteReseau";
+import { comparerImpactMeteo } from "../impact-meteo-secours";
 import { C, duree, mw, parametres, lisible, type FondCarte, type PlanHTA, type RepriseHTA, scenarioApres, useChargement, useSituation, type OptionsSecours, type Origine, type ReponseSecours, type Scenario, type Selection, type Situation, type SolutionSecours } from "../api";
 
 type Props = {
@@ -54,6 +55,8 @@ export default function PanneauSecours(p: Props) {
   const reprise = r?.probleme.cible?.statut === "coupe" ? r.hta?.postes.find((h) => h.poste === p.poste) ?? null : null;
   const [choixReseau, setReseau] = useState<"htb" | "hta" | null>(null);
   const reseau = choixReseau ?? (r && r.solutions.length === 0 && reprise ? "hta" : "htb");
+  const sourceMeteo = r?.meteo.source === "open_meteo" ? [r.meteo.modele || "Open-Meteo", r.meteo.heure ? lisible(r.meteo.heure) : ""].filter(Boolean).join(" · ") : "Météo indisponible";
+  const limitesAffichees = r?.limites.filter(limite => !/^(Grandeurs électriques créées|Les réglages des protections|Production placée sur les sites publics de production)/.test(limite)) ?? [];
 
   return (
     <section className="panneau plan-secours rescue-workspace" aria-label="Plan de secours">
@@ -88,9 +91,13 @@ export default function PanneauSecours(p: Props) {
           {!r.probleme.a_traiter ? <div className="rescue-empty"><h3>Réseau alimenté</h3><p>{r.texte}</p></div>
             : r.solutions.length === 0 ? <div className="rescue-empty"><h3>Aucun plan HTB disponible</h3><p>{r.texte}</p></div>
             : <section className="rescue-section rescue-choices">
-              <div className="rescue-section-title"><h3>Plans de restitution</h3></div>
+              <div className="rescue-section-title"><h3>Plans de restitution</h3><span>{sourceMeteo}</span></div>
+              <div className="rescue-weather-explanation">
+                <p><strong>Impact météo · ensemble du réseau</strong> — puissance coupée attendue selon les taux journaliers du modèle, sous les conditions à l’heure choisie sur la carte. C’est une estimation, pas une coupure certaine.</p>
+                <p><strong>Aérien :</strong> vent, foudre, neige et verglas. <strong>Souterrain :</strong> chaleur. Pour une ligne mixte, chaque portion est pondérée par sa longueur.</p>
+              </div>
               <div className="plan-solutions" role="radiogroup" aria-label="Solutions de secours">
-                {r.solutions.map((s, i) => <CarteSolution key={s.id} s={s} active={s === solution} onClick={() => maj({ choix: i })} />)}
+                {r.solutions.map((s, i) => <CarteSolution key={s.id} s={s} avant={r.probleme.risque_mw} sourceMeteo={r.meteo.source} active={s === solution} onClick={() => maj({ choix: i })} />)}
               </div>
             </section>}
           {solution && p.situation && <>
@@ -138,7 +145,7 @@ export default function PanneauSecours(p: Props) {
           {listes.non_restituables.filter(x => !o.bloques.includes(x.ouvrage)).length > 0 && <p className="rescue-caption">Non restituables : {listes.non_restituables.filter(x => !o.bloques.includes(x.ouvrage)).map(x => `${x.libelle} (${x.raison})`).join(", ")}</p>}
         </details>}
       <ZoneChargementStable busy={enChargement}>
-        {r && <details className="plan-limites"><summary>Données et hypothèses</summary><ul><li>{r.origine_caracteristiques}</li>{r.limites.map((l, i) => <li key={i}>{l}</li>)}</ul></details>}
+        {r && limitesAffichees.length > 0 && <details className="plan-limites"><summary>Données et hypothèses</summary><ul>{limitesAffichees.map((l, i) => <li key={i}>{l}</li>)}</ul></details>}
       </ZoneChargementStable>
     </section>
   );
@@ -146,10 +153,20 @@ export default function PanneauSecours(p: Props) {
 
 function Depart({ r }: { r: ReponseSecours }) {
   const c = r.probleme.cible;
+  const conditions = r.meteo.conditions;
+  const mesure = (valeur: number | null | undefined, unite: string) => typeof valeur === "number" && Number.isFinite(valeur) ? `${valeur.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} ${unite}` : "Inconnu";
+  const presence = (valeur: boolean | null | undefined) => valeur === true ? "Oui" : valeur === false ? "Non" : "Inconnu";
   const etat = c?.statut === "coupe" ? "Alimentation interrompue" : c?.statut === "ok" ? "Alimenté · perte supplémentaire supportée" : "Alimenté · exposé à une perte de plus";
   return <div className="rescue-status-row">
     <span className={`rescue-status rescue-status-${c?.statut ?? "ok"}`}><i aria-hidden="true" />{etat}</span>
-    <details className="rescue-weather"><summary>Conditions météo</summary><p>{r.meteo.source === "observee" ? `${r.meteo.texte} · rafale max ${r.meteo.rafale_max_kmh} km/h` : r.meteo.texte}</p></details>
+    <details className="rescue-weather"><summary>Conditions météo</summary>
+      <p>{r.meteo.texte || "Aucune donnée météo exploitable pour estimer le risque à cette heure."}</p>
+      <p><strong>Conditions au poste :</strong> température {mesure(conditions?.temperature_c, "°C")} · rafales {mesure(conditions?.rafale_kmh, "km/h")}</p>
+      <p><strong>Orage :</strong> {presence(conditions?.orage)} · <strong>Neige :</strong> {presence(conditions?.neige)} · <strong>Verglas :</strong> {presence(conditions?.verglas)}</p>
+      {r.meteo.couverture && <p>{r.meteo.couverture.lignes_renseignees} / {r.meteo.couverture.lignes_total} lignes renseignées. Une donnée manquante sur une ligne active rend l’estimation inconnue.</p>}
+      <p>Mêmes grille Open-Meteo, modèle et heure que la carte météo. La température correspond à l’heure choisie, au poste sélectionné ; le risque est évalué au milieu de chaque ligne. Les indications d’orage, de neige et de verglas sont déduites des codes météo.</p>
+      <p>Les probabilités combinent un taux de défaut de fond et les effets météo selon la pose des lignes. Les taux journaliers du modèle sont appliqués aux conditions de cette heure ; les coefficients restent des hypothèses à valider sur l’historique des incidents. Une valeur absente reste inconnue, comme sur la carte.</p>
+    </details>
     {c && c.statut !== "coupe" && c.statut !== "ok" && <p className="rescue-caption">Perte supplémentaire critique : {c.par.map(x => x.replace(/^L:/, "")).join(", ")}.</p>}
   </div>;
 }
@@ -173,15 +190,21 @@ function DouVient({ o, restituees }: { o: Origine; restituees: (string | null)[]
   </section>;
 }
 
-function CarteSolution({ s, active, onClick }: { s: SolutionSecours; active: boolean; onClick: () => void }) {
+function CarteSolution({ s, avant, sourceMeteo, active, onClick }: { s: SolutionSecours; avant: number | null; sourceMeteo: string; active: boolean; onClick: () => void }) {
   const restants = s.restent_coupes.length + s.restent_menaces.length;
   const etat = s.etat_cible === "sur" ? "Réalimenté · tenue à une perte supplémentaire rétablie" : s.etat_cible === "fragile" ? "Réalimenté · reste exposé à une perte de plus" : s.etat_cible === "coupe" ? "Reste coupé" : s.complete ? "tenue à une perte supplémentaire rétablie" : `${pluriel(restants, "poste")} à risque`;
+  const impact = comparerImpactMeteo(avant, s.risque_mw, sourceMeteo);
   return <button role="radio" aria-checked={active} className={`plan-solution${active ? " active" : ""}`} onClick={onClick}>
     <span className="plan-rang">{s.rang}</span>
     <span className="rescue-solution-delay"><b>{duree(s.delai_h)}</b><small>{pluriel(s.nb_actions, "action")}</small></span>
     <span className="plan-corps"><span className="plan-actions">{s.actions.map(a => a.libelle).join(" + ")}</span>
       <span className={`plan-statut${s.complete ? " ok" : ""}`}>{etat}{!s.complete && s.surcharges.length > 0 && " · surcharge"}</span>
       <span className="plan-chiffres">{[s.charge_max_pct !== null && `Charge max ${Math.round(s.charge_max_pct)} %`, s.tension_min_pu !== null && `Tension min ${Math.round(s.tension_min_pu * 90)} kV`, s.origine && `Source : ${s.origine.sources[0].noms[0] ?? s.origine.source_principale}`].filter(Boolean).join(" · ")}</span>
+      <span className={`rescue-weather-impact rescue-weather-impact-${impact.evolution}`}>
+        <span className="rescue-weather-label">Risque météo estimé</span>
+        <span className="rescue-weather-values"><span>Avant <b>{impact.avant}</b></span><span aria-hidden="true">→</span><span>Après <b>{impact.apres}</b></span></span>
+        <span className="rescue-weather-change">{impact.explication}</span>
+      </span>
     </span>
   </button>;
 }

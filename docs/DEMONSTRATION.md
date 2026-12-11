@@ -3,11 +3,11 @@
 ## Préparer avant de présenter
 
 Suivre [Installation](INSTALLATION.md) avec le profil de démo. Vérifier l’en-tête :
-**5 postes, 6 lignes, jeu fictif**. Utiliser un écran PC et garder la page Rapports
+**5 postes, 6 lignes, jeu de démonstration**. Utiliser un écran PC et garder la page Rapports
 accessible. Aucun import réel n’est nécessaire pendant la présentation.
 
 Ouvrir : `http://localhost:8020/app/?a=2027-01-04T10%3A00`.
-Le scénario ci-dessous concerne uniquement le jeu fictif livré.
+Le scénario ci-dessous concerne uniquement le jeu de démonstration livré.
 
 | Temps | Action | Ce qu’il faut montrer |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Le scénario ci-dessous concerne uniquement le jeu fictif livré.
 | 2:50–3:25 | Choisir le 4 janvier 2025 à 10 h et afficher les transits. | Le transit synthétique de A vaut 13 MW. Une date de 2026 montre au contraire des données inconnues. |
 | 3:25–4:00 | Ouvrir Travaux à la semaine du 4 janvier 2027. | Liste et calendrier, bouton Examiner, puis vigilance de la semaine. Déposer `demo/travaux_fictifs.csv` dans l’aperçu, sans cliquer sur Importer. |
 | 4:00–4:45 | Revenir au scénario de 2027 puis ouvrir Rapports. | Modèle Carte et schémas : carte datée, contraintes et sous-schémas. Montrer les accès SVG, PNG et Word. Passer à Présentation et montrer l’export PowerPoint. |
-| 4:45–5:00 | Ouvrir Réglages et conclure. | Les hypothèses viennent de JSON. Les données de démo sont fictives. Les résultats ne valident pas une manœuvre réelle. |
+| 4:45–5:00 | Ouvrir Réglages et conclure. | Les hypothèses viennent de JSON. Les données de démonstration sont simulées. Les résultats ne valident pas une manœuvre réelle. |
 
 ## Si une étape ne donne pas le résultat attendu
 
@@ -28,5 +28,5 @@ Le scénario ci-dessous concerne uniquement le jeu fictif livré.
 - Si le jeu doit être rechargé, le faire avant la présentation, dans la base de démo.
 - Préparer les exports avant de présenter pour ne pas dépendre du dialogue de téléchargement.
 
-Les valeurs chiffrées de ce parcours sont contrôlées par les tests du jeu fictif
+Les valeurs chiffrées de ce parcours sont contrôlées par les tests du jeu de démonstration
 et les tests API. Les autres cas sont dans [Données de démonstration](DONNEES_DEMO.md).

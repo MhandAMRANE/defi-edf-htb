@@ -37,7 +37,7 @@ export function BarreSecours({ s, max }: { s: Secours; max?: number }) {
 function OptionsSecours({ s }: { s: Secours }) {
   if (!s.options?.length) return null;
   const options = [...s.options].sort((a, b) => (a.deficit_mw ?? Infinity) - (b.deficit_mw ?? Infinity) || (b.reprise_mw ?? -1) - (a.reprise_mw ?? -1));
-  return <details className="options-secours"><summary>Options fictives de secours, classées par déficit</summary><ol>{options.map((o) => <li key={o.id}>{o.libelle} · reprise {mw(o.reprise_mw)} · déficit {mw(o.deficit_mw)}</li>)}</ol></details>;
+  return <details className="options-secours"><summary>Options de secours simulées, classées par déficit</summary><ol>{options.map((o) => <li key={o.id}>{o.libelle} · reprise {mw(o.reprise_mw)} · déficit {mw(o.deficit_mw)}</li>)}</ol></details>;
 }
 
 // ---------- Courbe avec survol (consommation de l'année, transit autour de l'instant) ----------

@@ -8,7 +8,7 @@ Ce document retrace les déploiements précédents. L’installation actuelle ut
 
 ## Périmètre
 
-Adapter les cinq écrans à React et aux données/API existantes : Réseau, Comparaison, Travaux, Rapports et Réglages. Conserver les calculs, imports, annotations, secours, caractéristiques électriques, météo, URL partageables, routes historiques et exports. Les nombres fictifs codés en dur dans les maquettes ne doivent pas remplacer les réponses métier. Aucun changement de modèle électrique ni suppression d’API prévu.
+Adapter les cinq écrans à React et aux données/API existantes : Réseau, Comparaison, Travaux, Rapports et Réglages. Conserver les calculs, imports, annotations, secours, caractéristiques électriques, météo, URL partageables, routes historiques et exports. Les nombres d’exemple codés en dur dans les maquettes ne doivent pas remplacer les réponses métier. Aucun changement de modèle électrique ni suppression d’API prévu.
 
 ## Étapes et preuves
 

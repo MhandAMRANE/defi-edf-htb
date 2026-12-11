@@ -30,7 +30,7 @@ def verifier(racine):
         if p.suffix.lower() in {'.xlsx', '.xls', '.docx', '.pptx', '.pdf', '.dump', '.backup'}:
             erreurs.append(f"Document ou export à garder hors Git : {nom}")
         if p.suffix.lower() == '.csv' and p.parts[0] != 'demo':
-            erreurs.append(f"CSV hors jeu fictif à examiner : {nom}")
+            erreurs.append(f"CSV hors jeu de démonstration à examiner : {nom}")
         if p.suffix.lower() == '.sql' and p.parts[0] != 'docker':
             erreurs.append(f"Fichier SQL hors schéma prévu : {nom}")
         chemin = racine / p

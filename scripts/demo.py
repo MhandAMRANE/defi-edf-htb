@@ -76,8 +76,12 @@ def preparer_demo(chemin=FICHIER_DEMO):
     contraintes = d["contraintes"]
     if len({(c["ligne"], c["numero"]) for c in contraintes}) != len(contraintes):
         raise ValueError("Contrainte synthétique dupliquée")
-    if any(c["ligne"] not in lignes or c["numero"] < 1 or not c["texte"].startswith("Contrainte fictive") for c in contraintes):
-        raise ValueError("Contrainte inconnue ou non identifiée comme fictive")
+    prefixe_contrainte = "Contrainte de démonstration"
+    ancien_prefixe = "Contrainte fictive"
+    if any(c["ligne"] not in lignes or c["numero"] < 1 or not c["texte"].startswith((prefixe_contrainte, ancien_prefixe)) for c in contraintes):
+        raise ValueError("Contrainte inconnue ou sans libellé de démonstration")
+    contraintes = [{**c, "texte": c["texte"].replace(ancien_prefixe, prefixe_contrainte, 1)}
+                   if c["texte"].startswith(ancien_prefixe) else c for c in contraintes]
 
     consommations = []
     for profil in d["profils_consommation"]:
@@ -118,7 +122,8 @@ def preparer_demo(chemin=FICHIER_DEMO):
                 mw = 0
             transits.append({"ligne": profil["ligne"], "instant": t, "mw": mw})
             t += HEURE
-    return {**d, "couvertures": couvertures, "evenements": evenements, "transits": transits, "consommations": consommations}
+    return {**d, "couvertures": couvertures, "evenements": evenements, "contraintes": contraintes,
+            "transits": transits, "consommations": consommations}
 
 
 def bilan_demo(jeu):

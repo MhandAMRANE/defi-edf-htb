@@ -2,7 +2,7 @@
 
 L’audit porte sur les deux pages de l’énoncé fournies : « Problématique — Défi »
 et « Rendus attendus ». Les contrôles ont été réalisés sur une copie isolée,
-avec des bases neuves et des données fictives.
+avec des bases neuves et des données de démonstration.
 
 Aucun manque bloquant trouvé dans ce périmètre après les corrections ci-dessous.
 Le projet reste un prototype, avec les limites décrites dans [Limites](LIMITES.md).
@@ -29,7 +29,7 @@ Le projet reste un prototype, avec les limites décrites dans [Limites](LIMITES.
 | Web app PC, locale ou sur Linux | [Installation](INSTALLATION.md), Dockerfile et Compose. Construction des conteneurs Linux et démarrage sur volume neuf réussis. Parcours des cinq espaces vérifié dans le navigateur. |
 | Formats de sortie demandés | SVG, PNG et DOCX vérifiés. Les sorties HTML/PDF par impression, CSV et PowerPoint sont aussi décrites dans [Utilisation](UTILISATION.md). |
 | Paramétrage sans modifier le code | [Configuration](CONFIGURATION.md), variables et JSON. Transmission du fichier de correspondance des postes corrigée et testée. |
-| Git, documentation technique et données anonymisées | [Architecture](ARCHITECTURE.md), [Technique](TECHNIQUE.md), [API](API.md), jeu fictif et contrôle des fichiers candidats à la publication. |
+| Git, documentation technique et données anonymisées | [Architecture](ARCHITECTURE.md), [Technique](TECHNIQUE.md), [API](API.md), jeu de démonstration et contrôle des fichiers candidats à la publication. |
 | Scripts de paramétrage, création de base et import | `scripts/configurer.py`, `scripts/init_db.py`, `scripts/verifier_configuration.py`, `ingestion/importer_edf.py` et `scripts/demo.py`. Commandes exécutées sur les bases isolées. |
 | Démonstration de 5 minutes, README, architecture et limites | [Scénario chronométré](DEMONSTRATION.md), [README](../README.md), [Architecture](ARCHITECTURE.md) et [Limites](LIMITES.md). Le scénario est prévu pour une présentation en direct. |
 
@@ -59,13 +59,13 @@ puis vérifiées après correction. Les changements d’icônes ont été contr�
 | `npm --prefix frontend run build` | Compilation TypeScript et Vite réussie. |
 | `python3 scripts/verifier_livraison.py` | Liens locaux présents, aucun fichier interdit trouvé par les règles du script. |
 | Démo Docker neuve | 5 postes, 6 lignes, 43 ouvrages du modèle ; N−1, N−2, quatre postes coupés, déficit de 5 MW pour Poste03 et retour à N contrôlés. |
-| Import initial du référentiel | Huit feuilles fictives relues puis importées dans une autre base vide : deux postes, une ligne et deux transits. |
+| Import initial du référentiel | Huit feuilles d’exemple relues puis importées dans une autre base vide : deux postes, une ligne et deux transits. |
 | Exports réels de l’application | SVG/PNG relus ; Word de six pages et PowerPoint de neuf diapositives ouverts par LibreOffice, rendus et inspectés. Carte du PowerPoint horizontale, libellés droits. |
 
 ## Avant la présentation
 
 Répéter le [parcours de cinq minutes](DEMONSTRATION.md) sur le PC utilisé pour le rendu.
-Préparer les exports avec le jeu fictif et revenir au 4 janvier 2027 à 10 h.
+Préparer les exports avec le jeu de démonstration et revenir au 4 janvier 2027 à 10 h.
 Le dépôt fournit le scénario de présentation ; cet audit ne produit pas de vidéo.
 
 Le contrôle des fichiers ne garantit pas à lui seul l’anonymisation des textes libres.

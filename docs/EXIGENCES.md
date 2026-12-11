@@ -2,7 +2,7 @@
 
 Cette grille de 89 points détaille les fonctions du prototype. Sa numérotation est interne au projet. La liste des rendus de l’énoncé et les fichiers livrés sont dans [Livraison](LIVRAISON.md).
 
-Le terme « réalisé » désigne la fonctionnalité du prototype avec les données disponibles ou le jeu fictif. Les limites métier et les données manquantes sont explicitement décrites ; aucun résultat n’est certifié pour une exploitation réelle.
+Le terme « réalisé » désigne la fonctionnalité du prototype avec les données disponibles ou le jeu de démonstration. Les limites métier et les données manquantes sont explicitement décrites ; aucun résultat n’est certifié pour une exploitation réelle.
 
 ## Points 1 à 11
 
@@ -18,8 +18,8 @@ Implémentation : `frontend/src/composants/CarteReseau.tsx ; frontend/src/pages/
 | 4 | Afficher les noms des postes et des lignes. | Réalisé dans le prototype. |
 | 5 | Conserver la distinction entre circuits parallèles _A et _B. | Réalisé dans le prototype. |
 | 6 | Proposer plusieurs couches d’affichage. | Réalisé dans le prototype. |
-| 7 | Afficher ou masquer la couche des transformateurs. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration fictive. |
-| 8 | Distinguer visuellement les équipements disponibles, consignés et indisponibles. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration fictive. |
+| 7 | Afficher ou masquer la couche des transformateurs. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration. |
+| 8 | Distinguer visuellement les équipements disponibles, consignés et indisponibles. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration. |
 | 9 | Représenter les états particuliers : dégradations et annotations. | Réalisé : notes saisies par les utilisateurs dans les fiches (table `annotations`, `/annotations`) ou dans `HTB_CONFIG` ; ligne dégradée en sarcelle tiret-point (reste en service dans le N-1), bulle 💬 sur la carte, fiches et rapports. |
 | 10 | Permettre la sélection d’un ouvrage. | Réalisé dans le prototype. |
 | 11 | Consulter les informations de l’ouvrage sélectionné. | Réalisé dans le prototype. |
@@ -51,10 +51,10 @@ Implémentation : `POST /simulation ; config/demo.json ; tests/test_situation.py
 | --- | --- | --- |
 | 20 | Consigner virtuellement une ligne HTB. | Réalisé dans le prototype. |
 | 21 | Consigner virtuellement plusieurs lignes. | Réalisé dans le prototype. |
-| 22 | Simuler l’indisponibilité d’un disjoncteur de transformateur. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration fictive. |
-| 23 | Simuler l’indisponibilité d’un disjoncteur de ligne. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration fictive. |
-| 24 | Simuler l’indisponibilité d’un jeu de barres 90 kV. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration fictive. |
-| 25 | Ajouter une consignation fictive à une situation datée. | Réalisé dans le prototype. |
+| 22 | Simuler l’indisponibilité d’un disjoncteur de transformateur. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration. |
+| 23 | Simuler l’indisponibilité d’un disjoncteur de ligne. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration. |
+| 24 | Simuler l’indisponibilité d’un jeu de barres 90 kV. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration. |
+| 25 | Ajouter une consignation simulée à une situation datée. | Réalisé dans le prototype. |
 | 26 | Actualiser la représentation du réseau après modification. | Réalisé dans le prototype. |
 | 27 | Recalculer les conséquences de la configuration simulée. | Réalisé dans le prototype. |
 
@@ -69,7 +69,7 @@ Implémentation : `backend/situation.py ; tests/test_analyse.py ; tests/test_sit
 | 28 | Identifier les chemins d’alimentation restant disponibles après consignation. | Réalisé en connectivité ; sources configurables, pas de calcul de flux. |
 | 29 | Simuler la perte supplémentaire d’un autre ouvrage. | Réalisé dans le prototype. |
 | 30 | Détecter les postes susceptibles de perdre leur alimentation. | Réalisé en connectivité ; sources configurables, pas de calcul de flux. |
-| 31 | Identifier les équipements concernés. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration fictive. |
+| 31 | Identifier les équipements concernés. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration. |
 | 32 | Afficher les alertes sur la carte. | Réalisé dans le prototype. |
 | 33 | Mettre visuellement en évidence les postes menacés. | Réalisé dans le prototype. |
 | 34 | Prendre en compte les capacités et possibilités de secours lorsque les données nécessaires sont disponibles. | Réalisé en connectivité ; sources configurables, pas de calcul de flux. |
@@ -87,7 +87,7 @@ Implémentation : `backend/visualisation.py ; backend/rapport.py ; frontend/src/
 | 37 | Actualiser dynamiquement les contraintes selon la configuration. | Réalisé dans le prototype. |
 | 38 | Présenter les limitations et autres impacts sur le réseau. | Réalisé dans le prototype. |
 | 39 | Afficher les contraintes dans des fenêtres contextuelles. | Réalisé dans le prototype. |
-| 40 | Compléter les explications par des sous-schémas des postes concernés. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration fictive. |
+| 40 | Compléter les explications par des sous-schémas des postes concernés. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration. |
 | 41 | Afficher les descriptions des alertes. | Réalisé dans le prototype. |
 
 ## Points 42 à 49
@@ -105,7 +105,7 @@ Implémentation : `backend/situation.py ; tests/test_situation.py`.
 | 46 | Comparer la consommation du poste menacé à sa capacité de reprise. | Réalisé à partir des limites disponibles ; bilan théorique, ressources partagées non modélisées. |
 | 47 | Signaler un secours insuffisant ou partiel. | Réalisé à partir des limites disponibles ; bilan théorique, ressources partagées non modélisées. |
 | 48 | Calculer le déficit de reprise. | Réalisé à partir des limites disponibles ; bilan théorique, ressources partagées non modélisées. |
-| 49 | Proposer des scénarios de secours — bonus explicitement cité dans la notice. | Alternatives configurables classées par déficit résiduel et évaluées individuellement sur le jeu fictif. |
+| 49 | Proposer des scénarios de secours — bonus explicitement cité dans la notice. | Alternatives configurables classées par déficit résiduel et évaluées individuellement sur le jeu de démonstration. |
 
 ## Points 50 à 54
 
@@ -133,7 +133,7 @@ Implémentation : `backend/rapport.py ; GET /rapport et /export/carte ; tests/te
 | 56 | Exporter le schéma dans un format graphique non vectoriel. | Réalisé dans le prototype. |
 | 57 | Générer un document contenant le schéma du réseau pour une date donnée. | Rapport HTML autonome imprimable en PDF et rapport Word. |
 | 58 | Inclure les contraintes affichées dans ce document. | Réalisé dans le prototype. |
-| 59 | Inclure les sous-schémas associés. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration fictive. |
+| 59 | Inclure les sous-schémas associés. | Réalisé pour les équipements configurés ; topologie interne simplifiée, démonstration. |
 | 60 | Générer un rapport historique contenant l’état du réseau, les lignes ouvertes et les transits. | Rapport HTML autonome imprimable en PDF et rapport Word. |
 | 61 | Générer un rapport pour une situation future de travaux. | Rapport HTML autonome imprimable en PDF et rapport Word. |
 | 62 | Générer un rapport pour une simulation de consignation. | Rapport HTML autonome imprimable en PDF et rapport Word. |
@@ -161,7 +161,7 @@ Implémentation : `ingestion/importer_edf.py ; docker/schema_edf.sql ; tests/tes
 
 ## Points 75 à 89
 
-React/FastAPI, exécution locale et Linux, paramètres JSON/env, scripts, jeu fictif, installation, architecture, limites et démonstration de cinq minutes.
+React/FastAPI, exécution locale et Linux, paramètres JSON/env, scripts, jeu de démonstration, installation, architecture, limites et démonstration de cinq minutes.
 
 Implémentation : `README.md ; docs/TECHNIQUE.md ; docs/LIMITES.md ; docs/DEMONSTRATION.md ; scripts/ ; Dockerfile`.
 
@@ -177,7 +177,7 @@ Implémentation : `README.md ; docs/TECHNIQUE.md ; docs/LIMITES.md ; docs/DEMONS
 | 82 | Fournir les scripts de création de la base. | Réalisé dans le prototype. |
 | 83 | Fournir les scripts d’import des données. | Réalisé dans le prototype. |
 | 84 | Fournir un jeu de démonstration anonymisé. | Réalisé dans le prototype. |
-| 85 | N’inclure que des données anonymisées et des contraintes fictives dans le dépôt livré. | Nouveaux jeux et contraintes fictifs uniquement. Classeur externe exclu ; alias privé conservé hors Git, à valider. |
+| 85 | N’inclure que des données anonymisées et des contraintes de démonstration dans le dépôt livré. | Nouveaux jeux et contraintes de démonstration uniquement. Classeur externe exclu ; alias privé conservé hors Git, à valider. |
 | 86 | Fournir un README d’installation. | Réalisé dans le prototype. |
 | 87 | Fournir un schéma d’architecture. | Réalisé dans le prototype. |
 | 88 | Fournir une liste explicite des limites du prototype. | Réalisé dans le prototype. |
@@ -185,4 +185,4 @@ Implémentation : `README.md ; docs/TECHNIQUE.md ; docs/LIMITES.md ; docs/DEMONS
 
 ## Critères complémentaires
 
-Interface PC adaptative, sélection et comparaison sans rechargement complet, simulation sans écriture, exports autonomes, paramètres hors code. Fond cartographique OpenStreetMap avec attribution et ordres de grandeur du jeu fictif documentés dans [Données de démonstration](DONNEES_DEMO.md). Pas de connexion à un SI d’exploitation ni d’application mobile native, conformément au périmètre du prototype.
+Interface PC adaptative, sélection et comparaison sans rechargement complet, simulation sans écriture, exports autonomes, paramètres hors code. Fond cartographique OpenStreetMap avec attribution et ordres de grandeur du jeu de démonstration documentés dans [Données de démonstration](DONNEES_DEMO.md). Pas de connexion à un SI d’exploitation ni d’application mobile native, conformément au périmètre du prototype.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import JSZip from 'jszip';
 import {creerPowerPoint} from '../src/presentation-pptx.ts';
 
-const base={section:'synthese',sous_titre:'Situation A, 04/01/2027 10:00',source:'Prévision fictive, Europe/Paris',notes:['Prototype pédagogique, à valider.']};
+const base={section:'synthese',sous_titre:'Situation A, 04/01/2027 10:00',source:'Prévision de démonstration, Europe/Paris',notes:['Prototype pédagogique, à valider.']};
 const presentation={modele:'reseau',titre:'Étude du réseau',fichier:'reseau.pptx',slides:[
   {...base,id:'cover',type:'couverture',titre:'Étude du réseau',textes:['Un jeu de données de démonstration']},
   {...base,id:'table',type:'tableau',titre:'Données des ouvrages',colonnes:['Ouvrage','Transit (MW)'],lignes:[['A < B & C','0'],['Ligne inconnue','Inconnu']]},

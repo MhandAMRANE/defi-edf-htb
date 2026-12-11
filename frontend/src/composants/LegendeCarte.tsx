@@ -109,7 +109,7 @@ function LegendeReseau({ comparaison, situation, modeLignes, modePostes, filtre,
             {aEtatLigne("degrade") && <span><svg width="20" height="6" aria-hidden><line x1="0" y1="3" x2="20" y2="3" stroke={C.sarcelle} strokeWidth="3" strokeDasharray="10 4 2 4" /></svg>Dégradée</span>}
             {aEtatLigne("inconnu") && <span>{trait({ borderColor: C.gris, borderTopStyle: "dashed" })}État inconnu</span>}
             {aEtatLigne("consigne") && <span>{trait({ borderColor: C.bleu, borderTopStyle: "dashed" })}Consignée</span>}
-            {aEtatLigne("consigne_fictif") && <span>{trait({ borderColor: C.bleu, borderTopStyle: "dotted" })}Consignation fictive</span>}
+            {aEtatLigne("consigne_fictif") && <span>{trait({ borderColor: C.bleu, borderTopStyle: "dotted" })}Consignation simulée</span>}
             {aEtatLigne("perte") && <span>{trait({ borderColor: C.rouge, borderTopStyle: "dotted" })}Perte simulée</span>}
             {aEtatLigne("panne") && <span>{trait({ borderColor: C.rouge })}Panne</span>}
             {aEtatLigne("hors_service") && <span>{trait({ borderColor: C.texte, borderTopStyle: "dashed" })}Hors service</span>}

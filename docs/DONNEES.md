@@ -2,16 +2,16 @@
 
 ## Ce qui peut être publié
 
-Le dépôt contient un réseau fictif et des contraintes inventées. Il exclut les
+Le dépôt contient un réseau de démonstration et des contraintes inventées. Il exclut les
 classeurs externes, les exports utilisateurs, les mots de passe et les réglages
-privés. Les noms et les positions du jeu fictif ne désignent pas des ouvrages réels.
+privés. Les noms et les positions du jeu de démonstration ne désignent pas des ouvrages réels.
 Le contour de la Corse est un fond administratif public, avec son attribution.
 
 Avant un push, exécuter `python3 scripts/verifier_livraison.py`. Ce contrôle trouve
 les fichiers privés ou volumineux courants ; il ne peut pas prouver à lui seul
 qu’un texte libre est anonyme. Relire aussi les données et les pièces jointes.
 
-## Jeu fictif
+## Jeu de démonstration
 
 `demo/reseau.json` fournit 5 postes et 6 lignes. `scripts.demo` crée les séries
 horaires, les consommations et les événements à partir de ce fichier.
@@ -69,7 +69,7 @@ Pour un XLSX, la première feuille est lue. Limites : 20 Mo et 2 000 lignes.
 
 ```csv
 ligne;debut;fin;motif
-Poste01-Poste02_B;2027-01-04 08:00;2027-01-04 18:00;Intervention fictive
+Poste01-Poste02_B;2027-01-04 08:00;2027-01-04 18:00;Intervention de démonstration
 ```
 
 `ligne` contient un nom ou un code exact. `debut` et `fin` sont des dates locales

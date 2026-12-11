@@ -38,7 +38,7 @@ STYLE_LIGNE = {
 LIBELLE_ETAT = {
     "en_service": "En service",
     "consigne": "Consignée",
-    "consigne_fictif": "Consignation fictive",
+    "consigne_fictif": "Consignation simulée",
     "perte": "Perte simulée",
     "ouverte": "Ouverte (disjoncteur ou jeu de barres)",
     "inconnu": "État inconnu",
@@ -536,13 +536,13 @@ ENTETES = {
     "options": [
         "Poste",
         "Rang",
-        "Alternative fictive",
+        "Alternative simulée",
         "Reprise théorique (MW)",
         "Déficit résiduel (MW)",
     ],
 }
 LIMITES = (
-    "Prototype pédagogique : origine et qualité des données selon le référentiel chargé. Les alternatives de secours présentées sont fictives et demandent validation. Ne doit pas guider des manœuvres "
+    "Prototype pédagogique : origine et qualité des données selon le référentiel chargé. Les alternatives de secours présentées sont simulées et demandent validation. Ne doit pas guider des manœuvres "
     "réelles. Architecture interne simplifiée ou générée : suivre les hypothèses indiquées pour chaque poste. Analyse de perte supplémentaire "
     "topologique : elle ne vérifie pas la capacité thermique des lignes restantes."
 )
@@ -558,7 +558,7 @@ SECTIONS = {
     "lignes": "État détaillé des lignes",
     "equipements": "Équipements des postes concernés",
     "chemins": "Chemins restants",
-    "options": "Alternatives de secours fictives — à valider",
+    "options": "Alternatives de secours simulées — à valider",
     "schemas": "Sous-schémas des postes concernés",
     "transits": "Transits à cet instant (historique)",
 }
@@ -985,7 +985,7 @@ def en_word(situ: dict, details_postes=(), *, sections: Sequence[str] | None = N
                 doc.add_paragraph(_texte_vide(situ, cle))
         else:
             if cle == "options":
-                doc.add_paragraph("Classement fourni par le moteur ; les alternatives fictives ne constituent pas une procédure de manœuvre.")
+                doc.add_paragraph("Classement fourni par le moteur ; les alternatives simulées ne constituent pas une procédure de manœuvre.")
             tableau(cle)
     if not selection:
         doc.add_paragraph("Aucune rubrique sélectionnée. Choisissez les données à inclure dans votre rapport.")

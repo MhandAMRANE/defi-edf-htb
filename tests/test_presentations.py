@@ -35,7 +35,7 @@ def test_une_composition_vide_conserve_la_couverture_les_sources_et_les_limites(
     assert deck["slides"][0]["type"] == "couverture"
     assert all(s["section"] in {"couverture", "limites"} for s in deck["slides"])
     texte = json.dumps(deck, ensure_ascii=False)
-    for valeur in ("04/01/2027", "Prévisionnel fictif", "Prototype pédagogique", "Architecture hypothétique <à valider>"):
+    for valeur in ("04/01/2027", "Prévisionnel de démonstration", "Prototype pédagogique", "Architecture hypothétique <à valider>"):
         assert valeur in texte
     assert deck["fichier"].endswith(".pptx")
 

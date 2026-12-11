@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
-from backend import rapport, rapport_contexte
+from backend import rapport, rapport_contexte, visualisation
 
 def _locale(valeur):
     if valeur.tzinfo is not None:
@@ -17,12 +17,13 @@ class ConsignationPresentation(BaseModel):
     id: Identifiant
     debut: InstantLocal
     fin: InstantLocal
-    motif: str = Field(default='Consignation fictive',max_length=1000)
+    motif: str = Field(default='Consignation simulée',max_length=1000)
 
     @model_validator(mode='after')
     def intervalle(self):
         if self.fin <= self.debut:
             raise ValueError('La fin doit être après le début')
+        self.motif = visualisation.normaliser_motif(self.motif)
         return self
 
 class ScenarioPresentation(BaseModel):

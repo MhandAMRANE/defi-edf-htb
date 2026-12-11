@@ -205,7 +205,7 @@ def test_http_reconstruit_le_meme_objet_avec_sa_simulation_et_son_focus(format_,
         texte, doc = texte_word(reponse.content)
         assert len(doc.inline_shapes) >= 2
     assert "JDB:P2:1" in texte
-    assert "Consignation fictive" in texte
+    assert "Consignation simulée" in texte
     assert "12 MW" in texte
     assert "Consommation du poste sélectionné" in texte
 

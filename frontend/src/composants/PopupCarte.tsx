@@ -23,17 +23,16 @@ export default function PopupCarte({ children, maxWidth = 320, ...props }: Popup
       const element = popup.getElement();
       if (!element) return;
       const taille = carte.getSize();
-      const piedMeteo = carte.getContainer().querySelector(".temperature-legende")?.getBoundingClientRect().height ?? 0;
       popup.options.maxWidth = Math.max(50, Math.min(maxWidth, taille.x - 64));
       popup.options.minWidth = Math.min(50, popup.options.maxWidth);
-      popup.options.maxHeight = Math.max(40, taille.y - piedMeteo - 72);
+      popup.options.maxHeight = Math.max(40, taille.y - 72);
       popup.options.offset = point(0, 7);
       popup.update();
 
       const cadre = carte.getContainer().getBoundingClientRect();
       const boite = element.getBoundingClientRect();
       const dx = Math.max(cadre.left + 8 - boite.left, Math.min(0, cadre.right - 8 - boite.right));
-      const dy = Math.max(cadre.top + 8 - boite.top, Math.min(0, cadre.bottom - piedMeteo - 8 - boite.bottom));
+      const dy = Math.max(cadre.top + 8 - boite.top, Math.min(0, cadre.bottom - 8 - boite.bottom));
       const decalee = Math.abs(dx) > 1 || Math.abs(dy) > 1;
       // Une pointe déplacée désignerait un autre ouvrage ; la ligne reste surlignée.
       element.classList.toggle("carte-popup-decalee", decalee);

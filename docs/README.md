@@ -11,7 +11,7 @@
 
 - [Données et imports](DONNEES.md) : fichiers acceptés, dates et contrôles.
 - [Configuration](CONFIGURATION.md) : variables, fichiers JSON et rechargement.
-- [Jeu fictif](DONNEES_DEMO.md) : contenu, formules et résultats attendus.
+- [Jeu de démonstration](DONNEES_DEMO.md) : contenu, formules et résultats attendus.
 - [Données enrichies](DONNEES_ENRICHIES.md) : météo publique et valeurs créées.
 
 ## Pour reprendre le code

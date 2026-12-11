@@ -34,7 +34,7 @@ COMPATIBILITES = {
 }
 ETATS = {
     "en_service": "En service", "travaux": "Consignée", "consigne": "Consignée",
-    "consigne_fictif": "Consignation fictive", "perte": "Perte simulée",
+    "consigne_fictif": "Consignation simulée", "perte": "Perte simulée",
     "ouverte": "Ouverte", "inconnu": "Inconnu", "degrade": "Dégradée",
     "panne": "Panne", "hors_service": "Hors service",
 }

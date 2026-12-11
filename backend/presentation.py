@@ -395,7 +395,7 @@ def composer(modele, snapshots, sections, selection=None):
                 if not s["details"]:
                     texte(cle, titre_slide, [rapport._texte_vide(snapshot["situation"], cle)], source=source, sous_titre=sous_titre)
             else:
-                notes = ["Alternatives de secours fictives ; classement fourni par le moteur, à valider avant toute utilisation réelle."] if cle == "options" else []
+                notes = ["Alternatives de secours simulées ; classement fourni par le moteur, à valider avant toute utilisation réelle."] if cle == "options" else []
                 tableau(cle, titre_slide, rapport.ENTETES[cle], s[cle], rapport.LARGEURS[cle], source=source, sous_titre=sous_titre, notes=notes, vide=rapport._texte_vide(snapshot["situation"], cle))
 
     limites = [rapport.LIMITES]

@@ -44,7 +44,7 @@ mesurées :
 - production répartie sur les sites publics de l'île ;
 - caractéristiques des lignes de `config/secours.json`, ou des valeurs par défaut.
 
-La simulation affichée est prise en compte (consignations fictives, pertes, plan appliqué). Sous la légende, une
+La simulation affichée est prise en compte (consignations simulées, pertes, plan appliqué). Sous la légende, une
 ligne résume la production, la consommation, les pertes, la plage de tension et la charge maximale.
 
 L'architecture interne des postes (transformateurs, jeux de barres) est générée par hypothèse : le filtre

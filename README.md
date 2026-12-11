@@ -4,7 +4,7 @@ Cette application affiche l’état d’un réseau électrique à une date donn�
 Elle permet de comparer deux situations, simuler des indisponibilités, consulter
 les travaux et exporter une carte ou un rapport.
 
-Le dépôt contient un **jeu fictif de 5 postes et 6 lignes**. Aucun classeur EDF
+Le dépôt contient un **jeu de démonstration de 5 postes et 6 lignes**. Aucun classeur EDF
 n’est nécessaire pour essayer l’application. Les fichiers de référence externes
 et les réglages privés restent hors Git.
 
@@ -24,7 +24,7 @@ docker compose --env-file .env.demo -p htb-demo exec api python -m scripts.verif
 ```
 
 Ouvrir [l’application](http://localhost:8020/app/) puis choisir le **4 janvier 2027
-à 10 h**. L’en-tête doit indiquer le jeu fictif, 5 postes et 6 lignes.
+à 10 h**. L’en-tête doit indiquer le jeu de démonstration, 5 postes et 6 lignes.
 La [démonstration de 5 minutes](docs/DEMONSTRATION.md) décrit les actions à montrer.
 
 Si le port 8020 ou 55439 est déjà utilisé, choisir d’autres ports à la création
@@ -61,7 +61,7 @@ qui perdraient leur alimentation.
 - [Paramétrage sans modifier le code](docs/CONFIGURATION.md)
 - [Données et imports](docs/DONNEES.md)
 - [Documentation technique](docs/TECHNIQUE.md) et [API](docs/API.md)
-- [Jeu fictif et résultats attendus](docs/DONNEES_DEMO.md)
+- [Jeu de démonstration et résultats attendus](docs/DONNEES_DEMO.md)
 - [Tests et vérifications](docs/VERIFICATION.md)
 - [Limites du prototype](docs/LIMITES.md)
 - [Correspondance avec les rendus attendus](docs/LIVRAISON.md)

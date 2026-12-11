@@ -40,7 +40,7 @@ vide. Il refuse de remplacer une base déjà remplie sans l’option `--remplace
 Utiliser cette option seulement sur une base de démonstration à réinitialiser.
 
 Vérifier [la santé de l’API](http://localhost:8020/sante), puis ouvrir
-[l’application](http://localhost:8020/app/). Le jeu fictif contient 5 postes et
+[l’application](http://localhost:8020/app/). Le jeu de démonstration contient 5 postes et
 6 lignes. Il couvre 2025 et 2027 ; 2026 est volontairement sans données.
 
 ## 3. Arrêter et mettre à jour
@@ -52,7 +52,7 @@ docker compose --env-file .env.demo -p htb-demo up -d --build
 
 Le volume PostgreSQL conserve les données. `down -v` supprime ce volume : ne pas
 l’utiliser sur une base à conserver. Une mise à jour du code ne recharge pas le
-jeu fictif.
+jeu de démonstration.
 
 Pour voir les erreurs :
 

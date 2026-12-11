@@ -12,6 +12,11 @@ python -m scripts.meteo_corse --telecharger   # météo réelle (≈ 35 Mo, une 
 python -m scripts.enrichir_reseau             # caractéristiques, HTA, fragilité climatique
 ```
 
+Les tables Météo-France et les probabilités mensuelles décrites ci-dessous
+restent des données d’enrichissement. Les [secours](SECOURS.md) utilisent désormais
+le [service horaire Open-Meteo de la carte](METEO.md), avec la même grille, la même
+heure et le même modèle ; ces tables ne servent plus de repli à leur risque météo.
+
 ## Trouvé (données réelles)
 
 | Donnée | Source | Licence | Où |
@@ -62,4 +67,4 @@ plus fréquents de juin à novembre (orages), les rafales dominant sur les ligne
   Avec les causes, on pourrait les ajuster ligne par ligne.
 - Les liens HTA servent à la reprise 20 kV des [solutions de secours](SECOURS.md) ; la fiche des postes affiche
   toujours la limite globale du classeur.
-- Chaque ligne prend la station la plus proche de son milieu ; le relief entre les deux n'est pas pris en compte.
+- Pour les tables de fragilité mensuelle importées, chaque ligne prend la station la plus proche de son milieu ; le relief entre les deux n'est pas pris en compte. Le calcul horaire des secours échantillonne la grille Open-Meteo au milieu des deux postes.

@@ -58,7 +58,7 @@ def test_une_simulation_et_son_rapport_partagent_la_meme_configuration(client):
     assert (
         "Poste05" in html.text
         and "Sous-schémas" in html.text
-        and "Contrainte fictive" in html.text
+        and "Contrainte de démonstration" in html.text
     )
     assert (
         client.get("/situation", params={"instant": "2027-01-04T10:00"}).json()[
@@ -333,7 +333,7 @@ def test_meme_consignation_datee_sur_carte_detail_et_frise(client):
     )
     html = client.get("/rapport", params=params).text
     assert "Sous-schémas des postes concernés" in html
-    assert nom in html and "Contrainte fictive" in html
+    assert nom in html and "Contrainte de démonstration" in html
 
 
 def test_disponibilite_hors_couverture_inconnue(client):

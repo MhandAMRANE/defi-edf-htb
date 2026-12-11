@@ -1,7 +1,7 @@
 """La « situation » du réseau à un instant : ce que l'interface et les rapports affichent.
 
 Une situation = l'état réel du réseau à une date (historique 2025 ou prévisionnel 2027, lu dans la base)
-              + des consignations fictives ajoutées par l'utilisateur (simulation)
+              + des consignations simulées ajoutées par l'utilisateur (simulation)
               + des pertes d'ouvrages simulées (« et si cet ouvrage tombait ? »).
 
 Ce module fait le lien entre la base de données et le moteur d'analyse (backend/moteur.py).
@@ -73,12 +73,20 @@ def resoudre_id(topo: Topologie, identifiant: str) -> str:
     return i
 
 
+def normaliser_motif(motif: str) -> str:
+    """Relire l'ancien libellé système sans modifier les motifs saisis librement."""
+    return "Consignation simulée" if motif == "Consignation fictive" else motif
+
+
 @dataclass(frozen=True)
 class Consignation:
     id: str
     debut: datetime | None = None
     fin: datetime | None = None
-    motif: str = "Consignation fictive"
+    motif: str = "Consignation simulée"
+
+    def __post_init__(self):
+        object.__setattr__(self, "motif", normaliser_motif(self.motif))
 
     def active(self, instant: datetime) -> bool:
         return (self.debut is None or self.debut <= instant) and (
@@ -312,7 +320,7 @@ def construire_situation(
     postes_bilan = sorted(isoles | set(robustesse["postes_a_risque"]))
     bilan_postes = [{**reprise(nom), "isole": nom in isoles} for nom in postes_bilan]
 
-    # ---- ouvrages indisponibles (réels, fictifs, pertes simulées)
+    # ---- ouvrages indisponibles (réels, consignations et pertes simulées)
     indisponibles = []
     for i in sorted(hors):
         o = topo.ouvrages[i]

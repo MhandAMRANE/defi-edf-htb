@@ -13,7 +13,7 @@ export default function ActionsOuvrage({ id, scenario: s, situation, onScenario 
     <div className="actions-ouvrage">
       {dans ? <button disabled={!onScenario} onClick={retirer}>Annuler la simulation en cours</button> : (
         <>
-          <button disabled={!onScenario} onClick={() => mettre("fictifs")}>Consigner (fictif)</button>
+          <button disabled={!onScenario} onClick={() => mettre("fictifs")}>Consigner (simulation)</button>
           <button disabled={!onScenario} onClick={() => mettre("pertes")}>Simuler sa perte</button>
         </>
       )}

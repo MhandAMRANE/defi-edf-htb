@@ -11,7 +11,7 @@ un second moteur de stockage augmenteraient le coût sans améliorer la démonst
 
 Les données absentes (sources électriques, schémas internes, caractéristiques des
 équipements) restent explicites et configurables. Les équipements du jeu de démonstration
-sont fictifs. Aucun calcul de flux électrique ni validation de manœuvre réelle.
+sont simulés. Aucun calcul de flux électrique ni validation de manœuvre réelle.
 Pas de publication, de push ou de modification des documents sources.
 
 ## Étapes et preuves

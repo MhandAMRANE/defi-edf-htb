@@ -255,7 +255,7 @@ export const FONDS: { valeur: FondCarte; libelle: string }[] = [
 // ---------- Codage visuel (règle : gris pour le normal, la couleur est réservée à ce qui demande l'attention) ----------
 export { C };
 export const LIBELLE_ETAT: Record<EtatOuvrage, string> = {
-  en_service: "En service", consigne: "Consigné (travaux)", consigne_fictif: "Consignation fictive",
+  en_service: "En service", consigne: "Consigné (travaux)", consigne_fictif: "Consignation simulée",
   perte: "Perte simulée", ouverte: "Ouverte (disjoncteur ou jeu de barres)",
   inconnu: "État inconnu (hors couverture)",
   degrade: "Dégradée (signalée par un utilisateur)",
@@ -354,7 +354,7 @@ export type PlanHTA = {
 export type SolutionSecours = {
   rang: number; id: string; actions: ActionSecours[]; delai_h: number; nb_actions: number; complete: boolean; resume: string;
   reconnectes: string[]; securises: string[]; restent_coupes: string[]; restent_menaces: string[];
-  risque_mw: number; proba_coupure: number; charge_max_pct: number | null; tension_min_pu: number | null; pertes_mw: number | null;
+  risque_mw: number | null; proba_coupure: number | null; charge_max_pct: number | null; tension_min_pu: number | null; pertes_mw: number | null;
   surcharges: { ligne: string; charge_pct: number }[]; n1_flux: { ligne: string; perte: string; charge_pct: number }[];
   tensions: { poste: string; u_pu: number; u_kv: number }[]; transfos: { poste: string; charge_pct: number }[];
   lignes: Record<string, { p_mw: number; s_mva: number; charge_pct: number; s_max_mva: number; delta_mw: number; role: "restituee" | "report" | null }>;
@@ -371,13 +371,17 @@ export type Origine = {
 export type ReponseSecours = {
   poste: string | null; origine_actuelle?: Origine | null;
   instant: string; saison: string; tempete: boolean; equipes: number; texte: string;
-  meteo: { source: string; texte: string; rafale_max_kmh?: number; ligne_plus_ventee?: string };
+  meteo: {
+    source: "open_meteo" | "aucune"; texte: string; modele?: string | null; jour?: string; heure?: string | null;
+    couverture?: { lignes_renseignees: number; lignes_total: number };
+    conditions?: { temperature_c?: number | null; rafale_kmh?: number | null; orage?: boolean | null; neige?: boolean | null; verglas?: boolean | null };
+  };
   origine_caracteristiques: string;
   probleme: {
     cible: { poste: string; statut: "coupe" | "menace" | "mode_commun" | "ok"; conso_mw: number | null; par: string[] } | null;
     a_traiter: boolean; coupes: { poste: string; conso_mw: number | null }[];
     menaces: { poste: string; par: string[] }[]; mode_commun: { poste: string; par: string[] }[];
-    surcharges: { ligne: string; charge_pct: number }[]; tensions: { poste: string; u_kv: number }[]; risque_mw: number; proba_coupure: number;
+    surcharges: { ligne: string; charge_pct: number }[]; tensions: { poste: string; u_kv: number }[]; risque_mw: number | null; proba_coupure: number | null;
   };
   restituables: { ouvrage: string; libelle: string; delai_h: number }[];
   non_restituables: { ouvrage: string; libelle: string; raison: string }[];

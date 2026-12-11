@@ -36,7 +36,7 @@ from pathlib import Path
 
 from sqlalchemy import text
 
-from backend import electrique, hta as reseau_hta, moteur
+from backend import electrique, hta as reseau_hta, meteo_horaire, moteur
 from backend.electrique import CaracLigne
 from backend.modele import Topologie
 from commun.configuration import lire_json
@@ -57,6 +57,7 @@ class Donnees:
     proba: dict[str, float] = field(default_factory=dict)            # ligne -> probabilité de défaut (aujourd'hui)
     meteo: dict = field(default_factory=dict)                        # résumé de la météo utilisée
     origine_carac: str = "valeurs par défaut"
+    caracteristiques_meteo: dict[str, dict] = field(default_factory=dict)
 
 
 def _table(conn, nom: str) -> bool:
@@ -86,40 +87,79 @@ def charger_donnees(conn, topo: Topologie, instant: datetime) -> Donnees:
                 {"secours": r["secours"], "hiver": r["capacite_hiver_mw"], "ete": r["capacite_ete_mw"],
                  "delai_min": r["delai_min"], "telecommande": r["telecommande"], "distance_km": r["distance_km"]})
 
-    proba, meteo = _probabilites(conn, instant, {r["nom"]: r for r in lignes})
-    return Donnees(carac, liens, proba, meteo, origine)
+    lignes_meteo = {r["nom"]: r for r in lignes if r["nom"] in topo.lignes}
+    return Donnees(carac=carac, liens_hta=liens, origine_carac=origine, caracteristiques_meteo=lignes_meteo)
 
 
-def _probabilites(conn, instant: datetime, lignes: dict) -> tuple[dict, dict]:
-    """Probabilité de défaut de chaque ligne sur la journée : météo OBSERVÉE ce jour-là (Météo-France) si elle
-    existe, sinon la climatologie du mois. Taux de défaut : config/fragilite_climatique.json."""
-    if not lignes or not _table(conn, "meteo_quotidien"):
-        return {}, {"source": "aucune", "texte": "Pas de données météo chargées (python -m scripts.meteo_corse)."}
-    f = json.loads((RACINE / "config/fragilite_climatique.json").read_text(encoding="utf-8"))
-    jour = {r["num_poste"]: r for r in conn.execute(
-        text("SELECT * FROM meteo_quotidien WHERE jour = :j"), {"j": instant.date()}).mappings()}
-    if jour:
-        a, s = f["aerien"]["par_jour"], f["souterrain"]["par_jour"]
-        proba, max_rafale = {}, (None, 0.0)
-        for nom, c in lignes.items():
-            v, o = jour.get(c["station_vent"]) or {}, jour.get(c["station_orages"]) or {}
-            raf = v.get("rafale_kmh") or 0.0
-            if raf > max_rafale[1]:
-                max_rafale = (nom, raf)
-            lam_aer = f["aerien"]["fond_par_an"] / 365 + (
-                a["rafale_130"] if raf >= 130 else a["rafale_100_130"] if raf >= 100 else a["rafale_80_100"] if raf >= 80 else 0)
-            lam_aer += a["orage"] * bool(o.get("orage")) + a["neige"] * bool(v.get("neige")) + a["verglas"] * bool(v.get("verglas"))
-            lam_sout = f["souterrain"]["fond_par_an"] / 365 + s["chaleur_35"] * ((v.get("tx") or 0) >= 35)
-            l_sout = c["longueur_souterraine_km"]
-            lam = (c["longueur_trace_km"] - l_sout) / 100 * lam_aer + l_sout / 100 * lam_sout
-            proba[nom] = 1 - math.exp(-lam)
-        return proba, {"source": "observee", "jour": instant.date().isoformat(),
-                       "texte": f"Météo observée le {instant:%d/%m/%Y} (Météo-France)",
-                       "rafale_max_kmh": round(max_rafale[1]), "ligne_plus_ventee": max_rafale[0]}
-    rows = conn.execute(text("""SELECT l.nom, f.probabilite_defaut FROM fragilite_lignes_mois f
-                                JOIN lignes l ON l.id = f.ligne_id WHERE f.mois = :m"""), {"m": instant.month}).mappings()
-    proba = {r["nom"]: 1 - (1 - r["probabilite_defaut"]) ** (1 / 30) for r in rows}
-    return proba, {"source": "climatologie", "texte": f"Climatologie 2005-2024 du mois (pas d'observation le {instant:%d/%m/%Y})"}
+def _nombre(valeur, minimum=-math.inf, maximum=math.inf) -> bool:
+    return isinstance(valeur, (int, float)) and not isinstance(valeur, bool) and math.isfinite(valeur) and minimum <= valeur <= maximum
+
+
+def _mesures_completes(c: dict, conditions: dict) -> bool:
+    """Exiger uniquement les variables utilisées par les portions réellement présentes."""
+    total, souterrain = c.get("longueur_trace_km"), c.get("longueur_souterraine_km")
+    if not _nombre(total, 0) or not _nombre(souterrain, 0, total):
+        return False
+    if total > souterrain and not (
+            _nombre(conditions.get("rafale_kmh"), 0)
+            and all(isinstance(conditions.get(k), bool) for k in ("neige", "verglas", "orage"))):
+        return False
+    return not souterrain or _nombre(conditions.get("temperature_c"))
+
+
+def _probabilite_journaliere(c: dict, conditions: dict, f: dict) -> float | None:
+    """Modèle journalier de fragilité évalué avec les conditions de l’heure consultée."""
+    if not _mesures_completes(c, conditions):
+        return None
+    a, s = f["aerien"]["par_jour"], f["souterrain"]["par_jour"]
+    l_sout = c["longueur_souterraine_km"]
+    l_aer = c["longueur_trace_km"] - l_sout
+    lam = 0.0
+    if l_aer:
+        raf = conditions["rafale_kmh"]
+        lam_aer = f["aerien"]["fond_par_an"] / 365 + (
+            a["rafale_130"] if raf >= 130 else a["rafale_100_130"] if raf >= 100 else a["rafale_80_100"] if raf >= 80 else 0)
+        lam_aer += sum(a[k] * conditions[k] for k in ("orage", "neige", "verglas"))
+        lam += l_aer / 100 * lam_aer
+    if l_sout:
+        lam += l_sout / 100 * (f["souterrain"]["fond_par_an"] / 365 + s["chaleur_35"] * (conditions["temperature_c"] >= 35))
+    return 1 - math.exp(-lam)
+
+
+def actualiser_meteo(topo: Topologie, instant: datetime, d: Donnees, poste: str | None = None) -> None:
+    """Même service, journée, heure et grille Open-Meteo que la carte, sans accès SQL."""
+    reponse = meteo_horaire.service.lire(instant.date())
+    grille = meteo_horaire.grille_pour_instant(reponse, instant)
+    d.proba = {}
+    d.meteo = {"source": "aucune", "jour": instant.date().isoformat(),
+               "texte": reponse.get("raison") or "Aucune donnée météo disponible à cette heure.",
+               "couverture": {"lignes_renseignees": 0, "lignes_total": len(topo.lignes)}}
+    if grille is None:
+        return
+    heure = datetime.fromtimestamp(grille["instant"], meteo_horaire.PARIS)
+    d.meteo.update(source="open_meteo", modele=reponse.get("source"),
+                  heure=heure.strftime("%Y-%m-%dT%H:00"),
+                  texte=f"Météo Open-Meteo du {heure:%d/%m/%Y} à {heure:%H}:00")
+    cible = topo.postes.get(poste)
+    if cible and _nombre(cible.lat, -90, 90) and _nombre(cible.lon, -180, 180):
+        d.meteo["conditions"] = meteo_horaire.conditions_au_point(grille, cible.lat, cible.lon)
+    fragilite = json.loads((RACINE / "config/fragilite_climatique.json").read_text(encoding="utf-8"))
+    max_rafale = (None, None)
+    for nom, c in d.caracteristiques_meteo.items():
+        ligne = topo.lignes[nom]
+        debut, fin = topo.postes[ligne.depart], topo.postes[ligne.arrivee]
+        if not all(_nombre(p.lat, -90, 90) and _nombre(p.lon, -180, 180) for p in (debut, fin)):
+            continue
+        conditions = meteo_horaire.conditions_au_point(grille, (debut.lat + fin.lat) / 2, (debut.lon + fin.lon) / 2)
+        p = _probabilite_journaliere(c, conditions, fragilite)
+        if p is not None:
+            d.proba[nom] = p
+        rafale = conditions["rafale_kmh"]
+        if _nombre(rafale, 0) and (max_rafale[1] is None or rafale > max_rafale[1]):
+            max_rafale = (nom, rafale)
+    d.meteo["couverture"]["lignes_renseignees"] = len(d.proba)
+    if max_rafale[1] is not None:
+        d.meteo.update(rafale_max_kmh=round(max_rafale[1]), ligne_plus_ventee=max_rafale[0])
 
 
 # ============================================================================ diagnostic d'une configuration
@@ -156,10 +196,13 @@ def diagnostic(topo: Topologie, hors: frozenset, semaine: int, saison: str, d: D
     conso = lambda p: topo.postes[p].conso.get(semaine) or 0.0
 
     # risque météo : MW qu'on s'attend à perdre aujourd'hui = somme(proba de défaut x MW coupés par ce défaut)
+    # Une ligne inactive ne contribue pas au risque ; une ligne active non renseignée rend le total inconnu.
+    meteo_complete = all(_nombre(d.proba.get(nom), 0, 1) for nom in topo.lignes if moteur.ligne_active(topo, nom, hors))
     risque_mw, p_aucune = 0.0, 1.0
     for o, perdus in moteur.analyse_n1(topo, hors).items():
         ligne = topo.ouvrages[o].ligne if topo.ouvrages[o].type == "ligne" else None
         p = d.proba.get(ligne, 0.0) if ligne else 0.0
+        p = p if _nombre(p, 0, 1) else 0.0
         risque_mw += p * sum(conso(x) for x in perdus)
         p_aucune *= 1 - p
     if tempete:
@@ -167,10 +210,12 @@ def diagnostic(topo: Topologie, hors: frozenset, semaine: int, saison: str, d: D
             if moteur.ligne_active(topo, a, hors) and moteur.ligne_active(topo, b, hors):
                 perdus = alim - moteur.postes_alimentes(topo, hors | {f"L:{a}", f"L:{b}"})
                 p = d.proba.get(a, 0.0)
+                p = p if _nombre(p, 0, 1) else 0.0
                 risque_mw += p * sum(conso(x) for x in perdus)
 
     res = {"alimentes": alim, "coupes": coupes, "menaces": menaces, "mode_commun": mode_commun,
-           "risque_mw": round(risque_mw, 3), "proba_coupure": round(1 - p_aucune, 4),
+           "risque_mw": round(risque_mw, 3) if meteo_complete else None,
+           "proba_coupure": round(1 - p_aucune, 4) if meteo_complete else None,
            "flux": None, "surcharges": [], "tensions": [], "n1_flux": [], "transfos": []}
     if avec_flux:
         e = cfg.get("electrique", {})
@@ -282,7 +327,8 @@ def rechercher(topo: Topologie, instant: datetime, hors: frozenset, pertes: froz
 
     candidats = []
     for s, diag in evalues.items():
-        if cle(diag) >= cle(base) and diag["risque_mw"] >= base["risque_mw"]:
+        ameliore_meteo = diag["risque_mw"] is not None and base["risque_mw"] is not None and diag["risque_mw"] < base["risque_mw"]
+        if cle(diag) >= cle(base) and not ameliore_meteo:
             continue  # n'améliore rien
         plan = ordonnancer([(o, duree(o)) for o in s], equipes)
         candidats.append((s, diag, plan, max(a["fin_h"] for a in plan)))
@@ -290,7 +336,7 @@ def rechercher(topo: Topologie, instant: datetime, hors: frozenset, pertes: froz
     # front de Pareto
     def vecteur(c):
         s, diag, plan, delai = c
-        return (*cle(diag), delai, len(s), diag["risque_mw"])
+        return (*cle(diag), delai, len(s), diag["risque_mw"] if diag["risque_mw"] is not None else math.inf)
 
     front = [c for c in candidats if not any(
         all(a <= b for a, b in zip(vecteur(x), vecteur(c))) and vecteur(x) != vecteur(c) for x in candidats)]

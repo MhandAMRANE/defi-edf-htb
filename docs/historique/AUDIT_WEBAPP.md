@@ -6,7 +6,7 @@
 
 Le point de départ est `d628bdf` sur `origin/dev`. Les sources des écrans initiaux (`9720c3d`), de leur intégration (`d89d47e`) et de l’interface TRK avant les maquettes (`7b1857a`) ont servi de références. L’interface de `7b1857a` a également été reconstruite et ouverte dans un navigateur. Pour isoler les différences d’interface, elle a interrogé la même API de démonstration que la webapp actuelle.
 
-L’audit couvre les cinq espaces de la webapp, la lecture des anciens liens, les scénarios, les imports, les exports, les scripts d’installation et les principaux contrats entre les pages et l’API. Les tests qui modifient la base utilisent uniquement des données fictives et une base dédiée.
+L’audit couvre les cinq espaces de la webapp, la lecture des anciens liens, les scénarios, les imports, les exports, les scripts d’installation et les principaux contrats entre les pages et l’API. Les tests qui modifient la base utilisent uniquement des données de démonstration et une base dédiée.
 
 ## Écarts et corrections
 
@@ -30,8 +30,8 @@ La fiche et les cartes chargent les commandes de simulation à leur première ou
 - **105 tests backend** réussis sur PostgreSQL/PostGIS, aucun ignoré. Ils couvrent notamment l’import, les bornes temporelles, la cohérence des résultats et les exports.
 - **25 tests frontend** réussis. Compilation de production et analyse statique réussies.
 - **Installation vierge** vérifiée avec les scripts de création, de chargement et de contrôle. Le jeu obtenu contient 5 postes, 6 lignes, 22 événements, 52 560 mesures de transit et 265 valeurs de consommation. Le second chargement requiert l’option explicite de remplacement.
-- **Exports du jeu fictif** ouverts et contrôlés. Le SVG est un XML valide, le PNG décodé mesure 588 × 1193 px, le Word contient 8 tableaux et 6 images, le CSV contient 6 lignes de données et le HTML inclut les contraintes et les sous-schémas.
-- **Parcours anciens** exercés dans le navigateur sur `7b1857a` avec le jeu fictif. Le bouton +1 h avance de 10 h à 11 h, Comparer ouvre B à J+7 à 11 h et Planning ouvre le dépôt de fichier et le journal. Le lien historique `/ligne/1` ouvre la disponibilité dans la webapp actuelle.
+- **Exports du jeu de démonstration** ouverts et contrôlés. Le SVG est un XML valide, le PNG décodé mesure 588 × 1193 px, le Word contient 8 tableaux et 6 images, le CSV contient 6 lignes de données et le HTML inclut les contraintes et les sous-schémas.
+- **Parcours anciens** exercés dans le navigateur sur `7b1857a` avec le jeu de démonstration. Le bouton +1 h avance de 10 h à 11 h, Comparer ouvre B à J+7 à 11 h et Planning ouvre le dépôt de fichier et le journal. Le lien historique `/ligne/1` ouvre la disponibilité dans la webapp actuelle.
 - **Limite de vérification** pour le sélecteur natif de fichier du navigateur intégré. Son essai a été interrompu avant confirmation de l’aperçu à l’écran. La requête réelle d’aperçu a été vérifiée séparément avec un fichier à deux lignes. Une a été reconnue, l’autre rejetée, avec des compteurs d’événements et de journal identiques avant et après.
 
 ## Limites du prototype

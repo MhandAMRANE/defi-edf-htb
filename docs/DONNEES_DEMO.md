@@ -47,14 +47,14 @@ jeu sans télécharger de tuiles pendant la démonstration.
 | Transits | 52 560 valeurs : 6 lignes × 8 760 heures de 2025 |
 | Consommations | 265 valeurs : 5 postes × 53 semaines ISO, en MW |
 | Reprises | 5 couples de plafonds été/hiver, en MW |
-| Contraintes | 12 textes commençant par « Contrainte fictive » |
+| Contraintes | 12 textes commençant par « Contrainte de démonstration » |
 | Journal | 2 entrées identifiées `demo/reseau.json`, historique et prévisionnel |
 | Fichier de planning | `demo/travaux_fictifs.csv`, 2 chantiers pour l'aperçu d'import |
 
 La topologie conserve les identifiants des tests précédents : A et B relient
 `Poste01` à `Poste02`, une boucle dessert `Poste02`, `Poste03` et `Poste04`, et
 `Poste05` est volontairement en antenne derrière `Poste03`. `config/demo.json`
-déclare `Poste01` comme source fictive et les équipements explicites de la
+déclare `Poste01` comme source simulée et les équipements explicites de la
 démonstration. La nouvelle vue affiche ses schémas internes générés par hypothèse ;
 les identifiants explicites sont reliés à leurs ouvrages par des alias validés.
 `Poste03` possède un transformateur explicite et son unique disjoncteur `DJTR03` :
@@ -93,7 +93,7 @@ soit **5 MW** de déficit théorique. Les valeurs sont choisies pour illustrer d
 secours suffisants, partiels et nuls, sans décrire de moyens réels.
 
 Les alternatives de `Poste03` définies dans `config/demo.json` sont également
-fictives : transfert HTA de **22 MW en hiver / 16 MW en été** et production mobile
+simulées : transfert HTA de **22 MW en hiver / 16 MW en été** et production mobile
 de **12 MW en hiver / 9 MW en été**. Elles représentent des capacités cibles
 alternatives à comparer à la charge ; leur validation électrique et leur
 disponibilité simultanée ne sont pas établies.

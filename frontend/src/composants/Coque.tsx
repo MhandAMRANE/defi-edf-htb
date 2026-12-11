@@ -48,7 +48,7 @@ export default function Coque() {
       </Link>
       <div className="platform-header-actions">
         <Link onClick={memoriserAvantLien} className="platform-environment" to={{ pathname: "/parametres", search: `?${donnees}` }}>
-          {periode && <span>{periode.jeu_fictif ? "Démonstration fictive" : "Réseau de référence"}</span>}
+          {periode && <span>{periode.jeu_fictif ? "Démonstration" : "Réseau de référence"}</span>}
           {reseau && <small>{postes} postes · {lignes} lignes</small>}
         </Link>
         <Link onClick={memoriserAvantLien} className="platform-primary" to={destinationRapport(adresse.url, { origine: pathname })}><Icone nom="export" /> Exporter</Link>

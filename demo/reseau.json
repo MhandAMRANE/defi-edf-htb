@@ -94,7 +94,7 @@
       "source": "prevision",
       "debut": "2027-01-01T00:00",
       "fin": "2028-01-01T00:00",
-      "hypothese": "Planning entièrement synthétique : couverture de 2027, lignes disponibles hors des travaux fictifs décrits dans le jeu."
+            "hypothese": "Planning entièrement synthétique : couverture de 2027, lignes disponibles hors des travaux simulés décrits dans le jeu."
     }
   ],
   "profils_transits": [
@@ -196,7 +196,7 @@
       "etat": "panne",
       "debut": "2025-01-04T08:00",
       "fin": "2025-01-04T12:00",
-      "motif": "Incident fictif : indisponibilité de l'antenne pédagogique."
+      "motif": "Incident simulé : indisponibilité de l'antenne pédagogique."
     },
     {
       "ligne": "Poste01-Poste02_A",
@@ -204,7 +204,7 @@
       "etat": "panne",
       "debut": "2025-02-12T09:00",
       "fin": "2025-02-12T12:00",
-      "motif": "Incident fictif sur le circuit A ; circuit B disponible."
+      "motif": "Incident simulé sur le circuit A ; circuit B disponible."
     },
     {
       "ligne": "Poste02-Poste03",
@@ -212,7 +212,7 @@
       "etat": "travaux",
       "debut": "2025-03-18T07:00",
       "fin": "2025-03-18T15:00",
-      "motif": "Maintenance fictive de huit heures."
+      "motif": "Maintenance simulée de huit heures."
     },
     {
       "ligne": "Poste03-Poste04",
@@ -220,7 +220,7 @@
       "etat": "panne",
       "debut": "2025-04-09T06:00",
       "fin": "2025-04-09T12:00",
-      "motif": "Incident fictif sur une branche de la boucle."
+      "motif": "Incident simulé sur une branche de la boucle."
     },
     {
       "ligne": "Poste01-Poste02_B",
@@ -228,7 +228,7 @@
       "etat": "travaux",
       "debut": "2025-05-16T08:00",
       "fin": "2025-05-16T17:00",
-      "motif": "Inspection fictive du circuit B."
+      "motif": "Inspection simulée du circuit B."
     },
     {
       "ligne": "Poste04-Poste02",
@@ -236,7 +236,7 @@
       "etat": "panne",
       "debut": "2025-06-23T06:00",
       "fin": "2025-06-23T10:00",
-      "motif": "Incident fictif bref sur la boucle."
+      "motif": "Incident simulé bref sur la boucle."
     },
     {
       "ligne": "Poste03-Poste05",
@@ -244,7 +244,7 @@
       "etat": "panne",
       "debut": "2025-07-08T16:00",
       "fin": "2025-07-08T22:00",
-      "motif": "Incident fictif pendant la pointe estivale synthétique."
+      "motif": "Incident simulé pendant la pointe estivale synthétique."
     },
     {
       "ligne": "Poste02-Poste03",
@@ -252,7 +252,7 @@
       "etat": "travaux",
       "debut": "2025-08-19T08:00",
       "fin": "2025-08-19T12:00",
-      "motif": "Essai fictif programmé de quatre heures."
+      "motif": "Essai simulé programmé de quatre heures."
     },
     {
       "ligne": "Poste01-Poste02_A",
@@ -260,7 +260,7 @@
       "etat": "travaux",
       "debut": "2025-09-10T07:00",
       "fin": "2025-09-10T18:00",
-      "motif": "Entretien fictif du circuit A."
+      "motif": "Entretien simulé du circuit A."
     },
     {
       "ligne": "Poste03-Poste04",
@@ -268,7 +268,7 @@
       "etat": "panne",
       "debut": "2025-10-15T05:00",
       "fin": "2025-10-15T11:00",
-      "motif": "Incident fictif sans donnée d'exploitation réelle."
+      "motif": "Incident simulé sans donnée d'exploitation réelle."
     },
     {
       "ligne": "Poste01-Poste02_B",
@@ -276,7 +276,7 @@
       "etat": "travaux",
       "debut": "2025-11-13T07:00",
       "fin": "2025-11-13T16:00",
-      "motif": "Entretien fictif avant l'hiver."
+      "motif": "Entretien simulé avant l'hiver."
     },
     {
       "ligne": "Poste04-Poste02",
@@ -284,7 +284,7 @@
       "etat": "panne",
       "debut": "2025-12-11T06:00",
       "fin": "2025-12-11T09:00",
-      "motif": "Incident fictif de fin d'année."
+      "motif": "Incident simulé de fin d'année."
     },
     {
       "ligne": "Poste01-Poste02_A",
@@ -292,7 +292,7 @@
       "etat": "travaux",
       "debut": "2027-01-04T08:00",
       "fin": "2027-01-04T18:00",
-      "motif": "Travaux fictifs circuit A : scénario de référence de la démonstration."
+      "motif": "Travaux simulés sur le circuit A : scénario de référence de la démonstration."
     },
     {
       "ligne": "Poste03-Poste04",
@@ -300,7 +300,7 @@
       "etat": "travaux",
       "debut": "2027-02-09T08:00",
       "fin": "2027-02-09T16:00",
-      "motif": "Maintenance fictive sur la boucle."
+      "motif": "Maintenance simulée sur la boucle."
     },
     {
       "ligne": "Poste02-Poste03",
@@ -308,7 +308,7 @@
       "etat": "travaux",
       "debut": "2027-03-12T07:00",
       "fin": "2027-03-12T17:00",
-      "motif": "Chantier fictif de printemps."
+      "motif": "Chantier simulé de printemps."
     },
     {
       "ligne": "Poste01-Poste02_B",
@@ -316,7 +316,7 @@
       "etat": "travaux",
       "debut": "2027-04-20T08:00",
       "fin": "2027-04-20T15:00",
-      "motif": "Inspection fictive du second circuit."
+      "motif": "Inspection simulée du second circuit."
     },
     {
       "ligne": "Poste04-Poste02",
@@ -324,7 +324,7 @@
       "etat": "travaux",
       "debut": "2027-06-18T07:00",
       "fin": "2027-06-18T15:00",
-      "motif": "Entretien fictif avant la pointe d'été."
+      "motif": "Entretien simulé avant la pointe d'été."
     },
     {
       "ligne": "Poste03-Poste05",
@@ -332,7 +332,7 @@
       "etat": "travaux",
       "debut": "2027-07-22T08:00",
       "fin": "2027-07-22T12:00",
-      "motif": "Intervention fictive sur l'antenne pédagogique."
+      "motif": "Intervention simulée sur l'antenne pédagogique."
     },
     {
       "ligne": "Poste01-Poste02_A",
@@ -340,7 +340,7 @@
       "etat": "travaux",
       "debut": "2027-09-14T08:00",
       "fin": "2027-09-14T16:00",
-      "motif": "Premier chantier fictif du scénario de conflit."
+      "motif": "Premier chantier simulé du scénario de conflit."
     },
     {
       "ligne": "Poste01-Poste02_B",
@@ -348,7 +348,7 @@
       "etat": "travaux",
       "debut": "2027-09-14T10:00",
       "fin": "2027-09-14T14:00",
-      "motif": "Second chantier fictif simultané : perte de la double liaison."
+      "motif": "Second chantier simulé simultané : perte de la double liaison."
     },
     {
       "ligne": "Poste03-Poste04",
@@ -356,7 +356,7 @@
       "etat": "travaux",
       "debut": "2027-10-11T07:00",
       "fin": "2027-10-11T12:00",
-      "motif": "Maintenance fictive d'automne."
+      "motif": "Maintenance simulée d'automne."
     },
     {
       "ligne": "Poste04-Poste02",
@@ -364,69 +364,69 @@
       "etat": "travaux",
       "debut": "2027-11-15T08:00",
       "fin": "2027-11-15T15:00",
-      "motif": "Dernier chantier fictif du calendrier pédagogique."
+      "motif": "Dernier chantier simulé du calendrier pédagogique."
     }
   ],
   "contraintes": [
     {
       "ligne": "Poste01-Poste02_A",
       "numero": 1,
-      "texte": "Contrainte fictive : le scénario pédagogique doit signaler la dépendance au circuit B lorsque A est indisponible."
+      "texte": "Contrainte de démonstration : le scénario pédagogique doit signaler la dépendance au circuit B lorsque A est indisponible."
     },
     {
       "ligne": "Poste01-Poste02_A",
       "numero": 2,
-      "texte": "Contrainte fictive : présenter le bilan de secours des postes menacés ; aucune procédure de manœuvre n'est fournie."
+      "texte": "Contrainte de démonstration : présenter le bilan de secours des postes menacés ; aucune procédure de manœuvre n'est fournie."
     },
     {
       "ligne": "Poste01-Poste02_B",
       "numero": 1,
-      "texte": "Contrainte fictive : la simultanéité des indisponibilités A et B coupe la liaison à la source dans ce modèle inventé."
+      "texte": "Contrainte de démonstration : la simultanéité des indisponibilités A et B coupe la liaison à la source dans ce modèle inventé."
     },
     {
       "ligne": "Poste01-Poste02_B",
       "numero": 2,
-      "texte": "Contrainte fictive : comparer le créneau choisi avec un créneau sans chantier sur A."
+      "texte": "Contrainte de démonstration : comparer le créneau choisi avec un créneau sans chantier sur A."
     },
     {
       "ligne": "Poste02-Poste03",
       "numero": 1,
-      "texte": "Contrainte fictive : examiner le chemin alternatif par Poste04 dans la boucle pédagogique."
+      "texte": "Contrainte de démonstration : examiner le chemin alternatif par Poste04 dans la boucle pédagogique."
     },
     {
       "ligne": "Poste02-Poste03",
       "numero": 2,
-      "texte": "Contrainte fictive : les transits présentés sont synthétiques et ne sont pas recalculés après une simulation."
+      "texte": "Contrainte de démonstration : les transits présentés sont synthétiques et ne sont pas recalculés après une simulation."
     },
     {
       "ligne": "Poste03-Poste04",
       "numero": 1,
-      "texte": "Contrainte fictive : comparer les chemins disponibles avant et pendant l'indisponibilité."
+      "texte": "Contrainte de démonstration : comparer les chemins disponibles avant et pendant l'indisponibilité."
     },
     {
       "ligne": "Poste03-Poste04",
       "numero": 2,
-      "texte": "Contrainte fictive : un chemin topologique ne démontre ni une tension ni une capacité électrique admissible."
+      "texte": "Contrainte de démonstration : un chemin topologique ne démontre ni une tension ni une capacité électrique admissible."
     },
     {
       "ligne": "Poste04-Poste02",
       "numero": 1,
-      "texte": "Contrainte fictive : afficher les indisponibilités simultanées des autres branches de la boucle."
+      "texte": "Contrainte de démonstration : afficher les indisponibilités simultanées des autres branches de la boucle."
     },
     {
       "ligne": "Poste04-Poste02",
       "numero": 2,
-      "texte": "Contrainte fictive : les limites saisonnières de secours sont des valeurs pédagogiques inventées."
+      "texte": "Contrainte de démonstration : les limites saisonnières de secours sont des valeurs pédagogiques inventées."
     },
     {
       "ligne": "Poste03-Poste05",
       "numero": 1,
-      "texte": "Contrainte fictive : Poste05 est volontairement en antenne pour illustrer une fragilité structurelle."
+      "texte": "Contrainte de démonstration : Poste05 est volontairement en antenne pour illustrer une fragilité structurelle."
     },
     {
       "ligne": "Poste03-Poste05",
       "numero": 2,
-      "texte": "Contrainte fictive : la reprise nulle de Poste05 est un cas pédagogique, sans correspondance avec un site réel."
+      "texte": "Contrainte de démonstration : la reprise nulle de Poste05 est un cas pédagogique, sans correspondance avec un site réel."
     }
   ]
 }

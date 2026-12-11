@@ -23,6 +23,50 @@ Les équipes travaillent en parallèle dans le modèle de délai. Les durées de
 restitution sont configurables par type d’ouvrage et peuvent être ajustées.
 Le mode tempête reste disponible par API ; il n’est plus proposé dans l’interface.
 
+## Impact météo avant/après
+
+Chaque proposition HTB affiche le risque météo estimé avant et après restitution,
+en MW, ainsi que son évolution. Il s’agit de la somme des probabilités de défaut
+évaluées avec les conditions de l’heure sélectionnée, multipliées par la
+consommation qui serait coupée par chaque défaut, sur l’ensemble du réseau
+étudié. Les coefficients restent des taux journaliers indicatifs : ce calcul
+n’est pas une probabilité de défaut calibrée sur une heure. Ce n’est ni une
+puissance déjà coupée, ni une prévision certaine. Une réalimentation peut augmenter cet indicateur en
+remettant sous alimentation des consommations auparavant coupées ; le bénéfice
+électrique du plan reste affiché séparément.
+
+Le calcul et la carte utilisent le même service horaire Open-Meteo, la même
+grille, la même heure du scénario, le même modèle et le même cache serveur.
+La requête commune fournit la température de l’air à 2 m (`temperature_2m`),
+les rafales à 10 m (`wind_gusts_10m`) et le code météo (`weather_code`). Les
+conditions sont échantillonnées au milieu des deux postes de chaque ligne ;
+le panneau affiche celles du poste ciblé. Température et rafales utilisent
+l’interpolation entre les points voisins, comme la température de la carte ;
+le code météo est pris au point de grille le plus proche.
+
+Les mêmes conditions horaires sont utilisées avant et après chaque plan, avec
+les longueurs et les portions aériennes/souterraines renseignées du réseau.
+La carte représente toujours la température ; ses couleurs ne représentent
+pas le risque de défaut. Les observations et la climatologie Météo-France
+importées restent disponibles comme [données enrichies](DONNEES_ENRICHIES.md),
+mais ne servent plus de repli au calcul des secours. Voir [Météo](METEO.md)
+pour les modèles et les dates disponibles.
+
+- **Portions aériennes** : taux de fond et suppléments pour rafales, orage,
+  neige et verglas.
+- **Portions souterraines** : taux de fond et supplément pour forte chaleur
+  (température de l’heure d’au moins 35 °C), sans supplément vent ou foudre.
+- **Lignes mixtes** : contribution de chaque portion selon sa longueur.
+
+Les coefficients de `config/fragilite_climatique.json` sont des hypothèses à
+calibrer sur les incidents réels. Si les données nécessaires d’une ligne active
+manquent, l’indicateur affiche **Inconnu**, et aucun gain météo n’est annoncé.
+Il en va de même hors de l’horizon météo, notamment pour les dates de 2027
+actuellement indisponibles. Une température affichable ne garantit pas la
+disponibilité des autres variables : la réanalyse ERA5 ne fournit pas
+l’estimation des orages nécessaire aux portions aériennes.
+Un résultat nul avec des données complètes reste distinct d’un résultat inconnu.
+
 ## Recherche par le réseau 20 kV
 
 Le poste peut rester coupé côté 90 kV et recevoir une reprise par les postes
@@ -49,7 +93,7 @@ hypothèses documentées, pas des mesures de production en temps réel.
 
 ## Appliquer un plan
 
-**Appliquer ce plan** crée une simulation avant/après. Une consignation fictive
+**Appliquer ce plan** crée une simulation avant/après. Une consignation simulée
 peut être retirée ; un ouvrage en travaux peut être marqué restitué dans le scénario.
 Le planning enregistré n’est pas modifié.
 

@@ -35,7 +35,7 @@ générés sont des hypothèses, pas des données supplémentaires fournies par 
 2. Partager le multigraphe entre la vue principale, les contrats historiques, les
    créneaux de travaux et les exports. Vérifier les bornes, le N-1 et la présence
    de contraintes et de sous-schémas dans les rapports avec les tests PostGIS.
-3. Charger le jeu fictif dans un projet Compose indépendant. Vérifier les sources
+3. Charger le jeu de démonstration dans un projet Compose indépendant. Vérifier les sources
    et les références d'équipements, puis suivre le parcours de cinq minutes.
 4. Reconstruire Docker, vérifier le rendu Word et relire le contenu de la branche
    destinée au jury. Les données de référence restent sur leur instance locale.
