@@ -19,6 +19,7 @@ import { C, LIBELLE_ETAT, duree, mw, type FondCarte, type Grandeurs, type Repris
 import FondCorse from "./FondCorse";
 import PopupCarte from "./PopupCarte";
 import { useContourHeatmap } from "./useContourHeatmap";
+import CarteTemperature from "./CarteTemperature";
 import CarteHeatmap, { CommandesHeatmap, type ModeHeatmap } from "./CarteHeatmap";
 import LegendeCarte from "./LegendeCarte";
 import { PointCarte, TraceLigne } from "./TracesCarte";
@@ -274,7 +275,7 @@ type Props = {
   selection: Selection;
   onSelection: (s: Selection) => void;
   transits?: boolean;
-  afficherEquipements?: boolean; afficherFond?: FondCarte; afficherRisques?: boolean; actualisation?: boolean;
+  afficherMeteo?: boolean; afficherEquipements?: boolean; afficherFond?: FondCarte; afficherRisques?: boolean; actualisation?: boolean;
   vue?: Vue; onVue?: (v: Vue) => void;
   recentrage?: number;
   cadrageLigne?: { nom: string };
@@ -290,7 +291,7 @@ type Props = {
   grandeurs?: Grandeurs | null;       // valeurs calculées pour les modes autres que « État »
 };
 
-export default function CarteReseau({ situation, scenario, onScenario, autre, selection, onSelection, transits = false, actualisation = false, afficherEquipements = false, afficherFond = "contour", afficherRisques = true, vue, onVue, recentrage, cadrageLigne, posteReduit: posteReduitControle, onPosteReduit, hauteur, plan, discret = false, onDossier, onSecours, reprise, modeLignes = "etat", modePostes = "etat", filtre = FILTRE_VIDE, grandeurs = null }: Props) {
+export default function CarteReseau({ situation, scenario, onScenario, autre, selection, onSelection, transits = false, actualisation = false, afficherEquipements = false, afficherFond = "contour", afficherRisques = true, afficherMeteo = false, vue, onVue, recentrage, cadrageLigne, posteReduit: posteReduitControle, onPosteReduit, hauteur, plan, discret = false, onDossier, onSecours, reprise, modeLignes = "etat", modePostes = "etat", filtre = FILTRE_VIDE, grandeurs = null }: Props) {
   const mode = !plan && !reprise;
   const filtrer = mode && filtreActif(filtre);
   const [pleinEcran, setPleinEcran] = useState(false);
@@ -361,8 +362,9 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
   if (cadre.length === 0) return <p className="discret">Aucun poste à afficher sur la carte.</p>;
 
   return (
-    <div ref={espaceCarte} className={`carte-cadre fond-${afficherFond}${pleinEcran ? " carte-plein-ecran" : ""}`} style={pleinEcran ? undefined : { height: hauteur }}>
-      {mode && <CommandesHeatmap mode={heatmap} onMode={setHeatmap} situation={situation} actualisation={actualisation} contourPret={!!contourHeatmap.contour} erreurContour={contourHeatmap.erreur} onReessayer={contourHeatmap.reessayer} onInstant={onScenario ? instant => onScenario({ ...scenarioEffectif, instant }) : undefined} />}
+    <div ref={espaceCarte} className={`carte-cadre fond-${afficherMeteo && mode ? "meteo" : afficherFond}${pleinEcran ? " carte-plein-ecran" : ""}`} style={pleinEcran ? undefined : { height: hauteur }}>
+      {mode && !afficherMeteo && <CommandesHeatmap mode={heatmap} onMode={setHeatmap} situation={situation} actualisation={actualisation} contourPret={!!contourHeatmap.contour} erreurContour={contourHeatmap.erreur} onReessayer={contourHeatmap.reessayer} onInstant={onScenario ? instant => onScenario({ ...scenarioEffectif, instant }) : undefined} />}
+      {mode && afficherMeteo && <div className="carte-affichage meteo-bandeau"><strong>Carte des températures</strong><span>Météo actuelle · °C</span></div>}
       <button type="button" className="carte-agrandir" aria-pressed={pleinEcran} onClick={() => setPleinEcran(!pleinEcran)}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d={pleinEcran ? "M9 3v6H3m12-6v6h6M9 21v-6H3m12 6v-6h6" : "M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"} /></svg>
         {pleinEcran ? "Quitter le plein écran" : "Agrandir la carte"}
@@ -371,9 +373,10 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
       maxBounds={CORSE_BOUNDS} maxBoundsViscosity={1} maxZoom={ZOOM_MAX_CORSE}
       fadeAnimation={false} zoomAnimation={false} markerZoomAnimation={false} zoomSnap={0.25} scrollWheelZoom style={{ height: "100%" }} className="carte">
       {/* Contour de la Corse : fichier local, s'affiche sans connexion */}
-      <FondCorse visible={afficherFond !== "blanc"} />
-      <FondOpenStreetMap visible={afficherFond === "osm"} />
-      {heatmap && mode && <CarteHeatmap situation={situation} metrique={heatmap} contour={contourHeatmap.contour} />}
+      <FondCorse visible={afficherMeteo && mode || afficherFond !== "blanc"} />
+      <FondOpenStreetMap visible={!afficherMeteo && afficherFond === "osm"} />
+      {afficherMeteo && mode && <CarteTemperature/>}
+      {heatmap && mode && !afficherMeteo && <CarteHeatmap situation={situation} metrique={heatmap} contour={contourHeatmap.contour} />}
       <ScaleControl position="bottomleft" imperial={false} />
       <LegendeCarte mode={plan ? (discret ? "apres" : "secours") : "reseau"} comparaison={!!autre} situation={situation} modeLignes={modeLignes} modePostes={modePostes} filtre={filtre} grandeurs={grandeurs} risques={afficherRisques} transits={transits} equipements={afficherEquipements} posteDeplie={posteDeplie?.nom ?? null} />
       <LimitesCorse />

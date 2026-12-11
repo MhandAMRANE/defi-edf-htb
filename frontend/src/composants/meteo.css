@@ -1,0 +1,16 @@
+.fond-meteo .leaflet-container { background:#bad7eb; }
+.meteo-bandeau { display:flex; align-items:center; flex-wrap:wrap; gap:4px 16px; font-size:12px; color:#526579; }
+.meteo-bandeau strong { color:#001a70; }
+.temperature-toile { position:absolute; pointer-events:none; }
+.temperature-legende { position:absolute; z-index:850; left:50%; bottom:27px; transform:translateX(-50%); width:285px; max-width:calc(100% - 30px); box-sizing:border-box; padding:5px 10px 6px; border:1px solid #c1ced9; border-radius:3px; background:#ffffffed; color:#243b50; font:10px/1.35 Arial,sans-serif; }
+.temperature-legende-entete { display:flex; align-items:center; gap:8px; margin-bottom:3px; }
+.temperature-legende strong { font-size:11px; color:#001a70; white-space:nowrap; }
+.temperature-legende time { font-size:9px; white-space:nowrap; margin-left:auto; }
+.temperature-degrade { height:8px; border-radius:1px; }
+.temperature-reperes { display:flex; justify-content:space-between; margin-top:3px; font-variant-numeric:tabular-nums; }
+.temperature-legende p { margin:5px 0 0; font-size:10px; }
+.temperature-legende button { font:inherit; border:0; background:transparent; color:#001a70; padding:0; text-decoration:underline; cursor:pointer; }
+.temperature-aide > summary.aide-icone { width:20px; height:20px; min-width:20px; padding:1px; }
+.temperature-aide > summary.aide-icone .platform-icon { width:16px; height:16px; }
+.temperature-aide[open] p { position:absolute; bottom:calc(100% + 6px); left:0; right:0; margin:0; padding:12px; border:1px solid #c1ced9; border-radius:3px; background:white; line-height:1.55; }
+@media(max-width:600px) { .temperature-legende { width:260px; bottom:28px; } .temperature-legende-entete { gap:4px; } }

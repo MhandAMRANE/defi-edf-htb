@@ -77,3 +77,9 @@ Les erreurs de format ou de référence donnent une réponse HTTP 400 ou 422 ave
 un champ `detail`. Un ouvrage absent peut donner 404. Un fichier de planning de plus
 de 20 Mo donne 413. Une erreur de base ou de service ne doit pas être interprétée
 comme une absence de risque.
+
+## Météo actuelle
+
+`GET /meteo/actuelle` fournit une grille de températures actuelles sur la Corse,
+sans paramètre de scénario ni accès à la base. Cache de trente minutes ; HTTP 503
+si la source est indisponible ou la grille invalide. Voir [Météo](METEO.md).

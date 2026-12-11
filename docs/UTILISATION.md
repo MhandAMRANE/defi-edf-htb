@@ -87,3 +87,9 @@ une conclusion de réunion et peut recevoir un compte rendu joint. Ces deux acti
 
 Les réglages d’affichage restent dans le navigateur. Les paramètres du serveur
 sont consultables dans Réglages ; leur modification passe par les fichiers JSON.
+
+## Carte météo des températures
+
+Dans Réseau → Couches → Cartographie, activer Météo · températures. Les zones
+colorées suivent les températures actuelles et la légende en °C. L’heure météo
+reste indépendante de la date du réseau. Voir [Météo](METEO.md).

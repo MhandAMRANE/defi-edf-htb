@@ -43,7 +43,7 @@ export default function Parametres() {
         {section === "affichage" && <>
           <h2>Affichage du réseau</h2>
           <label className="settings-row"><span><strong>Fond de carte</strong><small>Contour hors ligne · OpenStreetMap en ligne</small></span><select value={preferences.fond} onChange={e => modifier({fond:e.target.value as Preferences["fond"]})}>{FONDS.map(f => <option key={f.valeur} value={f.valeur}>{f.libelle}</option>)}</select></label>
-          {([ ["equipements", "Équipements internes"], ["transits", "Transits historiques"], ["risques", "Perte supplémentaire"] ] as const).map(([cle,titre]) => <label className="settings-row" key={cle}><span><strong>{titre}</strong></span><input type="checkbox" checked={preferences[cle]} onChange={e => modifier({[cle]:e.target.checked})} /></label>)}
+          {([ ["equipements", "Équipements internes"], ["transits", "Transits historiques"], ["risques", "Perte supplémentaire"], ["meteo", "Carte météo des températures (Internet)"] ] as const).map(([cle,titre]) => <label className="settings-row" key={cle}><span><strong>{titre}</strong></span><input type="checkbox" checked={preferences[cle]} onChange={e => modifier({[cle]:e.target.checked})} /></label>)}
           <div className="settings-footer"><button onClick={() => modifier({...PREFERENCES_PAR_DEFAUT})}>Réinitialiser l’affichage</button></div>
         </>}
         {section === "donnees" && <>

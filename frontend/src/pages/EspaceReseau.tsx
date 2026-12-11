@@ -33,7 +33,7 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
   const navigate = useNavigate();
   const noms = useNomsPostes();
   const { preferences, setPreferences } = usePreferences();
-  const { fond, transits, equipements, risques } = preferences;
+  const { fond, transits, equipements, risques, meteo } = preferences;
   const [modeLignes, setModeLignes] = useState<ModeLignes>("etat");
   const [modePostes, setModePostes] = useState<ModePostes>("etat");
   const [filtre, setFiltre] = useState<FiltrePostes>(FILTRE_VIDE);
@@ -203,7 +203,7 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
     majUrl({ secours: null });
     if (mode !== "comparaison") navigate({ pathname: "/comparaison", search: `?${urlCourante.current}` });
   }
-  const champsCarte = { pauseLecture, posteReduit, onPosteReduit: partagerPosteReduit, cadrageLigne, selection, onSelection: choisir, vue, onVue: setVue, recentrage, differences, transits, equipements, fond, risques, modeLignes, modePostes, filtre };
+  const champsCarte = { pauseLecture, posteReduit, onPosteReduit: partagerPosteReduit, cadrageLigne, selection, onSelection: choisir, vue, onVue: setVue, recentrage, differences, transits, equipements, fond, risques, meteo, modeLignes, modePostes, filtre };
 
   return (
     <div ref={espace} className={`network-workspace ${compare ? "network-comparison" : ""} ${secoursOuvert ? "network-rescue-workspace" : ""}`}>
@@ -216,7 +216,9 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
             <summary><Icone nom="parametres" /><span>Couches</span></summary>
             <div className="network-layers-content">
               <strong className="network-menu-title">Couches</strong>
+              <strong className="network-menu-title">Cartographie</strong>
               <label>Fond cartographique<select aria-label="Fond cartographique" value={fond} onChange={(e) => setPreferences({ fond: e.target.value as FondCarte })}>{FONDS.map((f) => <option key={f.valeur} value={f.valeur}>{f.libelle}</option>)}</select></label>
+              <label><input type="checkbox" aria-label="Carte météo des températures" checked={meteo} onChange={e=>setPreferences({meteo:e.target.checked})}/> Météo · températures</label>
               <label><input type="checkbox" aria-label="Transits historiques" checked={transits} onChange={(e) => setPreferences({ transits: e.target.checked })} /> Transits historiques</label>
               <label><input type="checkbox" aria-label="Équipements des postes" checked={equipements} onChange={(e) => setPreferences({ equipements: e.target.checked })} /> Équipements des postes</label>
               <label><input type="checkbox" aria-label="Perte supplémentaire" checked={risques} onChange={(e) => setPreferences({ risques: e.target.checked })} /> Perte supplémentaire</label>

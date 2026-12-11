@@ -27,7 +27,7 @@ type Props = {
   posteReduit?: string | null;
   onPosteReduit?: (nom: string | null) => void;
   vue?: Vue; onVue?: (v: Vue) => void; recentrage?: number;
-  differences: boolean; transits: boolean; equipements: boolean; fond: FondCarte; risques: boolean;
+  differences: boolean; transits: boolean; equipements: boolean; fond: FondCarte; risques: boolean; meteo?: boolean;
   modeLignes?: ModeLignes; modePostes?: ModePostes; filtre?: FiltrePostes;   // modes d'affichage (défaut : état)
   onFermer?: () => void;
   onComparer?: (s: Scenario) => void;  // constat de réunion : comparer la date regardée avec celle du constat
@@ -154,7 +154,7 @@ export default function PanneauCarte(p: Props) {
       {!situationCarte && !p.erreur && <p className="network-loading" role="status">Chargement de la situation…</p>}
       {situationCarte && <div className="network-map-surface" aria-busy={!s}>
           <CarteReseau actualisation={!s} posteReduit={p.posteReduit} onPosteReduit={p.onPosteReduit} cadrageLigne={p.cadrageLigne} situation={situationCarte} scenario={p.scenario} onScenario={s ? p.onScenario : undefined} autre={p.differences && comparable ? p.autre : null} selection={p.selection} onSelection={p.onSelection}
-            transits={p.transits} afficherEquipements={p.equipements} afficherFond={p.fond} afficherRisques={p.risques} vue={p.vue} onVue={p.onVue} recentrage={p.recentrage} hauteur={p.nom ? "auto" : "100%"} onDossier={p.onDossier} onSecours={p.onSecours}
+            transits={p.transits} afficherEquipements={p.equipements} afficherFond={p.fond} afficherRisques={p.risques} afficherMeteo={p.meteo} vue={p.vue} onVue={p.onVue} recentrage={p.recentrage} hauteur={p.nom ? "auto" : "100%"} onDossier={p.onDossier} onSecours={p.onSecours}
             modeLignes={modeLignes} modePostes={modePostes} filtre={filtre} grandeurs={g.donnees} />
           {!s && <p className="network-map-refresh" role="status">Actualisation du réseau…</p>}
         </div>}

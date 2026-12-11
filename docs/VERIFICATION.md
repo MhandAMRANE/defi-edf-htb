@@ -80,8 +80,8 @@ Les limites restent dans [LIMITES.md](LIMITES.md).
 
 | Contrôle exécuté | Résultat |
 | --- | --- |
-| `python scripts/tester_postgres.py` | 258 tests réussis, avec PostgreSQL/PostGIS et le jeu fictif ; aucun test ignoré. |
-| `npm --prefix frontend test` | 116 tests réussis. |
+| `python scripts/tester_postgres.py` | 265 tests réussis, avec PostgreSQL/PostGIS et le jeu fictif ; aucun test ignoré. |
+| `npm --prefix frontend test` | 120 tests réussis. |
 | `npm --prefix frontend run lint` | Aucune erreur. |
 | `npm --prefix frontend run build` | Compilation TypeScript et Vite réussie. |
 | `python3 scripts/verifier_livraison.py` | Liens locaux présents ; aucun fichier interdit trouvé par les règles du script. |
@@ -93,3 +93,6 @@ une modification du code ou des dépendances.
 
 L’[audit final](AUDIT_FINAL.md) ajoute les parcours navigateur, les imports CSV/XLSX
 et la relecture visuelle des exports à ces contrôles automatiques.
+
+Après ajout de la météo : grille de températures, heures, cache, valeurs absentes,
+interpolation, palette et préférence locale sont aussi testés. Voir [Météo](METEO.md).

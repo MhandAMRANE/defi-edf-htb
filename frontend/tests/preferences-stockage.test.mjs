@@ -12,7 +12,7 @@ test('la migration garde le fond historique même si la nouvelle sauvegarde est 
 
 test('les préférences valides restent prioritaires et les types invalides ne cochent pas des couches', () => {
   assert.deepEqual(lirePreferences(stockage('{"fond":"blanc","transits":true,"equipements":true,"risques":false}', 'contour')), {
-    fond: 'blanc', transits: true, equipements: true, risques: false,
+    fond: 'blanc', transits: true, equipements: true, risques: false, meteo: false,
   });
   assert.deepEqual(lirePreferences(stockage('{"fond":"__proto__","transits":"false","equipements":1,"risques":null}', null)), PREFERENCES_PAR_DEFAUT);
 });

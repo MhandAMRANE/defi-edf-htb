@@ -32,6 +32,8 @@
   Les compteurs ne désignent donc pas tous le même périmètre.
 - La heatmap interpole des valeurs de postes. Elle ne mesure pas chaque point de l’île.
   La demande élevée d’un poste ne prouve pas une surcharge.
+- La couche météo actuelle demande Internet. Ses heures sont indépendantes de la
+  date du réseau ; elle ne figure pas dans les exports. Voir [Météo](METEO.md).
 - Les tracés relient les postes par des segments. Le contour local fonctionne sans
   Internet ; les tuiles OpenStreetMap demandent une connexion.
 - L’analyse causale explique le modèle. Elle calcule des contributions exactes jusqu’à
