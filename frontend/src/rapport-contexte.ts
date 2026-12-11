@@ -15,7 +15,7 @@ export function lireContexteRapport(url: URLSearchParams): { selection: Selectio
   const origine = url.get("rapport_source") ?? "";
   let planning: PlanningRapport | null = null;
   if (origine === "travaux") {
-    const debut = debutSemaine(url.get("semaine") || url.get("a") || url.get("instant")?.slice(0, 16) || url.get("planning_debut") || "");
+    const debut = debutSemaine(url.get("semaine") || url.get("planning_debut") || url.get("a") || url.get("instant")?.slice(0, 16) || "");
     const fin = debut && decalerJours(debut, 7);
     if (debut && fin && instantLocal(debut) !== null && instantLocal(fin) !== null) {
       const etat = url.get("planning_etat") || "tous", recherche = url.get("planning_recherche") ?? "";
@@ -33,6 +33,12 @@ export function destinationRapport(url: URLSearchParams, options: OptionsDestina
   const n = new URLSearchParams(url);
   const origine = options.origine && ORIGINES[options.origine];
   if (origine) n.set("rapport_source", origine);
+  // La semaine importée est indépendante de la date du document. Au départ du
+  // planning, figer la semaine réellement affichée invalide aussi un ancien instantané.
+  if (origine === "travaux" && !n.get("semaine")) {
+    const semaine = debutSemaine(n.get("a") || n.get("instant")?.slice(0, 16) || n.get("planning_debut") || "");
+    if (semaine) n.set("semaine", semaine);
+  }
   const focusActif = n.get("focus_sel") === n.get("sel") && n.has("focus");
   const coteFocus = options.origine === "/rapports" || !focusActif ? null : n.get("focus_cote") === "a" ? "a" : n.get("focus_cote") === "b" && n.get("b") ? "b" : null;
   const cote = options.cote ?? coteFocus ?? (n.get("rapport") === "b" && n.get("b") ? "b" : "a");
@@ -49,6 +55,15 @@ export function destinationRapport(url: URLSearchParams, options: OptionsDestina
   }
   if (!lireContexteRapport(n).focus) {
     for (const cle of ["focus", "focus_sel", "focus_cote"]) n.delete(cle);
+  }
+  // Les préférences du document suivent la navigation. Un modèle réservé à une
+  // ligne ou un poste doit cependant s’adapter quand un autre ouvrage est exporté.
+  if (options.origine !== "/rapports") {
+    const selection = lireContexteRapport(n).selection;
+    const modele = n.get("modele_presentation");
+    if ((modele === "ligne" && selection?.type !== "ligne")
+      || (modele === "poste" && selection?.type !== "poste" && selection?.type !== "equipement")
+      || (modele === "comparaison" && !n.get("b"))) n.delete("modele_presentation");
   }
   if (options.sections) n.set("sections", options.sections.join(","));
   return { pathname: "/rapports", search: n.size ? `?${n}` : "" };

@@ -14,8 +14,12 @@ from zoneinfo import ZoneInfo
 
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.transforms import Bbox
 
 from backend import rapport_contexte, sous_schemas
+from backend.contingences import description_configuration
+from backend.identite_rapport import LOGO_BASE64, LOGO_PNG, CONTOUR_BASE64
 
 # Même code couleur que le site : gris pour le normal, couleur réservée à ce qui demande l'attention
 GRIS, BLEU, ORANGE, ROUGE = "#9A9A96", "#1F5FBF", "#D9822B", "#C62828"
@@ -44,11 +48,47 @@ LIBELLE_ETAT = {
 }
 
 
-def carte(situ: dict, format_: str = "svg") -> bytes:
-    """Dessine le réseau dans l'état de la situation. format_ = svg | png."""
+def _espacer_libelles(fig, ax, libelles):
+    """Place les noms près des postes sans collision avec les noms déjà placés."""
+    canvas = FigureCanvasAgg(fig)
+    canvas.draw()
+    renderer = canvas.get_renderer()
+    points = [ax.transData.transform(texte.xy) for texte in libelles]
+    reserves = [Bbox.from_bounds(x - 5, y - 5, 10, 10) for x, y in points]
+    candidats = [(x, y) for y in (4, -4, 15, -15, 26, -26) for x in (4, -4, 18, -18)]
+    for texte in sorted(libelles, key=lambda t: t.get_text()):
+        choix = []
+        for dx, dy in candidats:
+            texte.set_position((dx, dy))
+            texte.set_ha("left" if dx > 0 else "right")
+            texte.set_va("bottom" if dy > 0 else "top")
+            cadre = texte.get_window_extent(renderer).padded(2)
+            collisions = sum(cadre.overlaps(autre) for autre in reserves)
+            choix.append((collisions, abs(dx) + abs(dy), dx, dy))
+        _, _, dx, dy = min(choix)
+        texte.set_position((dx, dy))
+        texte.set_ha("left" if dx > 0 else "right")
+        texte.set_va("bottom" if dy > 0 else "top")
+        reserves.append(texte.get_window_extent(renderer).padded(2))
+        if abs(dx) + abs(dy) > 20:
+            ax.annotate("", texte.xy, xytext=(dx, dy), textcoords="offset points", arrowprops={"arrowstyle": "-", "color": "#9A9A96", "lw": 0.4}, zorder=1)
+
+
+def carte(situ: dict, format_: str = "svg", *, orientation: str = "portrait") -> bytes:
+    """Dessine le réseau ; le paysage tourne les coordonnées, jamais les textes."""
+    if orientation not in ("portrait", "paysage"):
+        raise ValueError("orientation doit valoir portrait ou paysage")
+    paysage = orientation == "paysage"
+
+    def coordonnees(lon, lat):
+        # Rotation fixe de 90° vers la droite après correction de la latitude.
+        # Le sud reste à gauche, le nord à droite, quelle que soit la situation.
+        return (lat, -lon * 0.74) if paysage else (lon, lat)
+
     postes = {p["nom"]: p for p in situ["postes"]}
-    fig = Figure(figsize=(5.2, 8.2), dpi=150)
-    ax = fig.subplots()
+    fig = Figure(figsize=(12, 4.4) if paysage else (5.2, 8.2), dpi=150)
+    ax = fig.add_axes((0.02, 0.22, 0.96, 0.70)) if paysage else fig.subplots()
+    libelles = []
     for l in situ["lignes"]:
         a, b = postes[l["depart"]], postes[l["arrivee"]]
         style = dict(STYLE_LIGNE.get(l["etat"], STYLE_LIGNE["inconnu"]))
@@ -57,9 +97,11 @@ def carte(situ: dict, format_: str = "svg") -> bytes:
         decal = 0.004 * (
             1 if l["nom"].endswith("_A") else -1 if l["nom"].endswith("_B") else 0
         )
+        debut = coordonnees(a["lon"] + decal, a["lat"])
+        fin = coordonnees(b["lon"] + decal, b["lat"])
         traits = ax.plot(
-            [a["lon"] + decal, b["lon"] + decal],
-            [a["lat"], b["lat"]],
+            [debut[0], fin[0]],
+            [debut[1], fin[1]],
             solid_capstyle="round",
             **style,
             zorder=1,
@@ -74,28 +116,30 @@ def carte(situ: dict, format_: str = "svg") -> bytes:
             couleur, taille = ORANGE, 45
         else:
             couleur, taille = "white", 22
+        position = coordonnees(p["lon"], p["lat"])
         ax.scatter(
-            p["lon"],
-            p["lat"],
+            *position,
             s=taille,
             c=couleur,
             edgecolors="#3A3A38",
             linewidths=0.8,
             zorder=2,
         )
-        ax.annotate(
+        libelles.append(ax.annotate(
             p["nom"].replace("Poste", "P"),
-            (p["lon"], p["lat"]),
+            position,
             xytext=(4, 3),
             textcoords="offset points",
-            fontsize=6,
+            fontsize=8 if paysage else 6,
             color="#3A3A38",
-        )
-    ax.set_aspect(1 / 0.74)  # correction de la latitude (~42° N)
+        ))
+    ax.set_aspect("equal" if paysage else 1 / 0.74)
+    if paysage:
+        ax.margins(x=0.035, y=0.06)
     ax.axis("off")
     ax.set_title(
         f"Réseau HTB — {situ['instant']:%d/%m/%Y %H:%M}",
-        fontsize=9,
+        fontsize=10 if paysage else 9,
         loc="left",
         color="#3A3A38",
     )
@@ -106,7 +150,7 @@ def carte(situ: dict, format_: str = "svg") -> bytes:
     ]
     sans_sources = situ.get("conclusion") == "connectivite"
     legende += [
-        Line2D([], [], color=ORANGE, lw=2.4, label="Ligne critique (N-1)"),
+        Line2D([], [], color=ORANGE, lw=2.4, label="Ligne critique si elle tombe"),
         Line2D(
             [],
             [],
@@ -114,7 +158,7 @@ def carte(situ: dict, format_: str = "svg") -> bytes:
             ls="",
             markerfacecolor=ORANGE,
             markeredgecolor="#3A3A38",
-            label="Poste menacé (N-1)",
+            label="Poste exposé à une perte de plus",
         ),
         Line2D(
             [],
@@ -128,10 +172,16 @@ def carte(situ: dict, format_: str = "svg") -> bytes:
             else "Poste sans alimentation",
         ),
     ]
-    ax.legend(handles=legende, loc="lower left", fontsize=6, frameon=False)
-    notes = [situ["donnees"]["libelle"]] + situ.get("avertissements", [])
+    if paysage:
+        fig.legend(handles=legende, loc="lower left", bbox_to_anchor=(0.02, 0.09), ncol=3, fontsize=7.5, frameon=False)
+        fig.text(0.98, 0.96, "Sud ←   → Nord", ha="right", fontsize=8, color="#5F5E5A")
+    else:
+        ax.legend(handles=legende, loc="lower left", fontsize=6, frameon=False)
+    notes = [situ["donnees"]["libelle"], description_configuration(situ)] + situ.get("avertissements", [])
     notes_texte = "\n".join(textwrap.fill(n, 85) for n in notes)
-    fig.text(0.08, 0.01, notes_texte, fontsize=6, va="top", color="#5F5E5A")
+    fig.text(0.02 if paysage else 0.08, 0.065 if paysage else 0.01, notes_texte, fontsize=6, va="top", color="#5F5E5A")
+    if paysage:
+        _espacer_libelles(fig, ax, libelles)
     return sous_schemas.en_image(fig, format_)
 
 
@@ -493,7 +543,7 @@ ENTETES = {
 }
 LIMITES = (
     "Prototype pédagogique : origine et qualité des données selon le référentiel chargé. Les alternatives de secours présentées sont fictives et demandent validation. Ne doit pas guider des manœuvres "
-    "réelles. Architecture interne simplifiée ou générée : suivre les hypothèses indiquées pour chaque poste. Analyse N-1 "
+    "réelles. Architecture interne simplifiée ou générée : suivre les hypothèses indiquées pour chaque poste. Analyse de perte supplémentaire "
     "topologique : elle ne vérifie pas la capacité thermique des lignes restantes."
 )
 
@@ -503,7 +553,7 @@ SECTIONS = {
     "carte": "Carte du réseau",
     "indispo": "Ouvrages indisponibles",
     "coupes": "Postes sans alimentation",
-    "alertes": "Alertes N-1 : ouvrages dont la perte couperait des postes",
+    "alertes": "Perte supplémentaire : ouvrages dont la perte couperait des postes",
     "contraintes": "Contraintes actives et annotations",
     "lignes": "État détaillé des lignes",
     "equipements": "Équipements des postes concernés",
@@ -551,13 +601,17 @@ def _texte_vide(situ: dict, cle: str) -> str:
 
 # ============================================================================ HTML (imprimable en PDF)
 STYLE_HTML = """
-:root { color-scheme: light; --marine: #20354a; --texte: #222; --muted: #555; --bord: #bbb; }
+:root { color-scheme: light; --marine: #001a70; --texte: #233143; --muted: #647284; --bord: #d5dce3; }
 * { box-sizing: border-box; }
 body { margin: 0; background: #fff; color: var(--texte); font: 13px/1.5 Arial, Helvetica, sans-serif; }
 .document { max-width: 1040px; margin: auto; padding: 22px 28px 28px; }
 a { color: #28485f; text-underline-offset: 3px; }
 a:focus-visible, .table-wrap:focus-visible, summary:focus-visible { outline: 2px solid #28485f; outline-offset: 3px; }
-.entete { padding: 0 0 9px; border-bottom: 1px solid #444; }
+.entete { position: relative; padding: 0 100px 16px 0; border-bottom: 1px solid var(--bord); }
+.identite { display: flex; align-items: center; gap: 20px; margin-bottom: 20px; color: var(--marine); font-size: 13px; }
+.identite img { width: 100px; height: auto; }
+.territoire { position: absolute; width: 66px; height: 114px; object-fit: contain; right: 12px; top: 48px; }
+.masthead::before { content: ""; display: block; width: 42px; height: 3px; background: #ff5e11; margin-bottom: 14px; }
 .masthead { margin: 0 0 6px; font-size: 10px; font-weight: 700; color: var(--marine); letter-spacing: .03em; }
 h1 { margin: 0 0 8px; color: var(--marine); font-size: 20px; font-weight: 600; line-height: 1.25; }
 .metadata { margin: 0; font-size: 11px; line-height: 1.6; }
@@ -575,7 +629,7 @@ h1 { margin: 0 0 8px; color: var(--marine); font-size: 20px; font-weight: 600; l
 .sommaire span, .sommaire-impression span { padding-right: 5px; font-variant-numeric: tabular-nums; }
 .sommaire-impression { display: none; }
 .rapport-section { margin: 18px 0 0; scroll-margin-top: 12px; }
-.section-entete { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.section-entete { border-left: 3px solid #ff5e11; padding-left: 9px; display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
 .section-numero { color: var(--marine); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 h2 { color: var(--marine); font-size: 14px; line-height: 1.35; margin: 0; font-weight: 700; }
 h3 { color: var(--marine); font-size: 12px; margin: 12px 0 5px; }
@@ -589,8 +643,9 @@ h3 { color: var(--marine); font-size: 12px; margin: 12px 0 5px; }
 table { width: 100%; min-width: 640px; border-collapse: collapse; table-layout: fixed; font-size: 11px; line-height: 1.45; }
 table[data-colonnes="2"] { min-width: 380px; }
 caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-th { padding: 6px 7px; background: #eee; border-block: 1px solid #999; color: #222; font-weight: 700; text-align: left; vertical-align: top; }
-td { border-bottom: 1px solid #ccc; padding: 6px 7px; vertical-align: top; }
+th { padding: 6px 7px; background: #001a70; border-block: 1px solid #001a70; color: #fff; font-weight: 700; text-align: left; vertical-align: top; }
+tbody tr:nth-child(even) { background: #f3f5f8; }
+td { border-bottom: 1px solid #d5dce3; padding: 6px 7px; vertical-align: top; }
 th, td { overflow-wrap: break-word; hyphens: auto; }
 .vide { margin: 0; color: #555; font-size: 11px; }
 .sous { color: #555; font-size: 10px; margin: 0 0 7px; }
@@ -609,6 +664,8 @@ svg { display: block; width: 100%; height: auto; }
 .limites p { margin: 5px 0 0; color: #555; font-size: 10px; line-height: 1.5; }
 @media (max-width: 680px) {
   .document { padding: 16px; }
+  .entete { padding-right: 0; }
+  .territoire { display: none; }
   h1 { font-size: 18px; }
   .metadata .couverture { margin-left: 0; }
   .indicateurs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -617,7 +674,7 @@ svg { display: block; width: 100%; height: auto; }
 }
 @page { size: A4 portrait; margin: 16mm 17mm; }
 @media print {
-  body { font-size: 10pt; }
+  body { font-size: 10pt; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .document { max-width: none; padding: 0; }
   .noprint, details.sommaire { display: none; }
   .sommaire-impression { display: block; font-size: 8pt; margin-top: 8px; }
@@ -668,7 +725,7 @@ def en_html(situ: dict, details_postes=(), *, sections: Sequence[str] | None = N
         indicateurs = (
             ("Ouvrages indisponibles", k["ouvrages_indisponibles"], False),
             ("Postes sans alimentation", k["postes_sans_alimentation"], True),
-            ("Postes menacés (N-1)", k["postes_menaces"], True),
+            ("Postes nouvellement exposés", k["postes_menaces"], True),
             ("Déficit de secours max (MW)", k["deficit_max_mw"], True),
         )
         kpis = "".join(
@@ -702,8 +759,9 @@ def en_html(situ: dict, details_postes=(), *, sections: Sequence[str] | None = N
             return figure(f"Réseau à la situation du {situ['instant']:%d/%m/%Y à %H:%M} (Europe/Paris).", _svg_inline(carte(situ, "svg")), "carte-reseau")
         if cle == "schemas":
             schemas = "".join(
-                '<section class="sous-schema"><h3>' + e(d["nom"]) + '</h3><p class="sous">'
-                + e(d.get("hypothese", "")) + "</p>" + figure(f"Sous-schéma du poste {d['nom']}.", _svg_inline(schema_poste(d))) + "</section>"
+                '<section class="sous-schema"><h3>' + e(d["nom"]) + '</h3>'
+                + (f'<p class="sous">{e(d["hypothese"])}</p>' if d.get("hypothese") else "")
+                + figure(f"Sous-schéma du poste {d['nom']}.", _svg_inline(schema_poste(d))) + "</section>"
                 for d in s["details"]
             )
             return schemas or f'<p class="vide">{e(_texte_vide(situ, cle))}</p>'
@@ -732,13 +790,14 @@ def en_html(situ: dict, details_postes=(), *, sections: Sequence[str] | None = N
     genere = datetime.now(ZoneInfo("Europe/Paris"))
     return f"""<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{e(s["titre"])}</title>
 <style>{STYLE_HTML}</style></head><body><main class="document">
-<header class="entete"><p class="masthead">RÉSEAU HTB · CORSE / RAPPORT DE SITUATION</p><h1>{e(s["titre"])}</h1>
+<header class="entete"><div class="identite"><img src="data:image/png;base64,{LOGO_BASE64}" alt="EDF"><span>Corse / Réseau HTB</span></div><img class="territoire" src="data:image/png;base64,{CONTOUR_BASE64}" alt="Contour géographique de la Corse"><p class="masthead">RAPPORT DE SITUATION</p><h1>{e(s["titre"])}</h1>
 <dl class="metadata"><div><dt>Situation :</dt><dd>{situ["instant"]:%d/%m/%Y à %H:%M} (Europe/Paris) · semaine {situ["semaine"]} · limites de reprise {e(situ["saison"])}</dd></div>
+<div><dt>Configuration des lignes :</dt><dd>{e(description_configuration(situ))}</dd></div>
 <div><dt>Source :</dt><dd>{e(situ["donnees"]["libelle"])}</dd><dd class="couverture">{couverture}</dd></div>
 <div><dt>Généré le :</dt><dd>{genere:%d/%m/%Y à %H:%M} (Europe/Paris)</dd></div></dl>
 <p class="renvoi-qualite"><a href="#qualite">Hypothèses et qualité des données</a></p></header>
 {navigation}{rubriques}{qualite}
-<footer class="limites"><h2>Périmètre et limites de l’analyse</h2><p>{e(LIMITES)}</p></footer>
+<footer class="limites"><h2>Périmètre et limites de l’analyse</h2><p>{e(LIMITES)}</p><p class="source-territoire">Contour géographique : <a href="https://www.data.gouv.fr/datasets/contours-administratifs">IGN Admin Express</a>, licence ODbL 1.0.</p></footer>
 </main></body></html>"""
 
 
@@ -761,28 +820,47 @@ def en_word(situ: dict, details_postes=(), *, sections: Sequence[str] | None = N
     doc = Document()
     page = doc.sections[0]
     page.page_width, page.page_height = Cm(21), Cm(29.7)
-    page.top_margin = page.bottom_margin = Cm(1.7)
+    page.top_margin = Cm(2.4)
+    page.bottom_margin = Cm(1.7)
     page.left_margin = page.right_margin = Cm(2)
     page.header_distance = page.footer_distance = Cm(0.8)
     normal = doc.styles["Normal"]
-    normal.font.name = "Calibri"
+    normal.font.name = "Arial"
     normal.font.size = Pt(10)
     normal.font.color.rgb = RGBColor.from_string("222222")
     normal.paragraph_format.space_after = Pt(4)
     normal.paragraph_format.line_spacing = 1.12
     for style, taille in (("Title", 19), ("Heading 1", 14), ("Heading 2", 12), ("Heading 3", 10)):
         h = doc.styles[style]
-        h.font.name = "Calibri"
+        h.font.name = "Arial"
         h.font.size = Pt(taille)
-        h.font.color.rgb = RGBColor.from_string("20354A")
+        h.font.color.rgb = RGBColor.from_string("001A70")
         h.paragraph_format.keep_with_next = True
         h.paragraph_format.space_before = Pt(11)
         h.paragraph_format.space_after = Pt(5)
 
     entete = page.header.paragraphs[0]
-    entete.text = "RÉSEAU HTB · CORSE / RAPPORT DE SITUATION"
-    entete.runs[0].font.size = Pt(8)
-    entete.runs[0].font.color.rgb = RGBColor.from_string("555555")
+    bandeau = page.header.add_table(rows=1, cols=2, width=Cm(17))
+    bandeau.autofit = False
+    bandeau.columns[0].width = Cm(8.5)
+    bandeau.columns[1].width = Cm(8.5)
+    logo = bandeau.cell(0, 0).paragraphs[0]
+    logo.paragraph_format.space_after = Pt(0)
+    logo.add_run().add_picture(io.BytesIO(LOGO_PNG), width=Cm(2.3))
+    marque = bandeau.cell(0, 1).paragraphs[0]
+    marque.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    marque.paragraph_format.space_after = Pt(0)
+    texte_marque = marque.add_run("Corse / Réseau HTB")
+    texte_marque.font.size = Pt(10)
+    texte_marque.font.color.rgb = RGBColor.from_string("001A70")
+    entete._p.getparent().remove(entete._p)
+    for nom_style in ("Title", "Heading 2"):
+        bordures = OxmlElement("w:pBdr")
+        bordure = OxmlElement("w:left" if nom_style == "Heading 2" else "w:bottom")
+        for cle_, valeur_ in (("val", "single"), ("sz", "12" if nom_style == "Heading 2" else "6"), ("space", "6"), ("color", "FF5E11")):
+            bordure.set(qn(f"w:{cle_}"), valeur_)
+        bordures.append(bordure)
+        doc.styles[nom_style].element.get_or_add_pPr().append(bordures)
     pied = page.footer.paragraphs[0]
     pied.alignment = WD_ALIGN_PARAGRAPH.RIGHT
     pied.add_run(f"Situation du {situ['instant']:%d/%m/%Y %H:%M}  ·  Page ").font.size = Pt(8)
@@ -793,6 +871,7 @@ def en_word(situ: dict, details_postes=(), *, sections: Sequence[str] | None = N
     genere = datetime.now(ZoneInfo("Europe/Paris"))
     couverture = "Couverture confirmée" if situ["donnees"]["couvert"] else "Données hors couverture · état non déterminé"
     doc.add_paragraph(f"Situation du {situ['instant']:%d/%m/%Y à %H:%M} (Europe/Paris) · semaine {situ['semaine']} · limites de reprise {situ['saison']}")
+    doc.add_paragraph(description_configuration(situ))
     doc.add_paragraph(f"Source : {situ['donnees']['libelle']} · {couverture}\nGénéré le {genere:%d/%m/%Y à %H:%M} (Europe/Paris)")
 
     def couleur_cellule(cellule, couleur):
@@ -807,7 +886,7 @@ def en_word(situ: dict, details_postes=(), *, sections: Sequence[str] | None = N
             bordure = OxmlElement(f"w:{cote}")
             bordure.set(qn("w:val"), "single")
             bordure.set(qn("w:sz"), "4")
-            bordure.set(qn("w:color"), "BBBBBB")
+            bordure.set(qn("w:color"), "D5DCE3")
             bordures.append(bordure)
         table._tbl.tblPr.append(bordures)
 
@@ -820,7 +899,7 @@ def en_word(situ: dict, details_postes=(), *, sections: Sequence[str] | None = N
                 run.font.size = Pt(9)
                 run.bold = entete
                 if entete:
-                    run.font.color.rgb = RGBColor.from_string("222222")
+                    run.font.color.rgb = RGBColor.from_string("FFFFFF")
 
     def tableau(cle, donnees=None):
         lignes = donnees["lignes"] if donnees is not None else s[cle]
@@ -838,14 +917,16 @@ def en_word(situ: dict, details_postes=(), *, sections: Sequence[str] | None = N
             cellule = tab.rows[0].cells[i]
             cellule.width = tab.columns[i].width
             texte_cellule(cellule, h, True)
-            couleur_cellule(cellule, "EEEEEE")
+            couleur_cellule(cellule, "001A70")
         tab.rows[0]._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
-        for l in lignes:
+        for numero_ligne, l in enumerate(lignes):
             ligne = tab.add_row()
             ligne._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
             for i, (cellule, contenu) in enumerate(zip(ligne.cells, l)):
                 cellule.width = tab.columns[i].width
                 texte_cellule(cellule, contenu)
+                if numero_ligne % 2:
+                    couleur_cellule(cellule, "F3F5F8")
         doc.add_paragraph().paragraph_format.space_after = Pt(0)
 
     numero_figure = 0
@@ -858,6 +939,7 @@ def en_word(situ: dict, details_postes=(), *, sections: Sequence[str] | None = N
             if rubrique.get("graphe") is not None:
                 graphe = rubrique["graphe"]
                 doc.add_picture(io.BytesIO(rapport_contexte.dessiner_graphique(graphe, "png")), width=Cm(16.5))
+                doc.paragraphs[-1].paragraph_format.keep_with_next = True
                 numero_figure += 1
                 doc.add_paragraph(f"Figure {numero_figure} — {graphe['caption']}", style="Caption")
             for donnees_tableau in rubrique.get("tableaux", []):
@@ -871,13 +953,13 @@ def en_word(situ: dict, details_postes=(), *, sections: Sequence[str] | None = N
             for i, (titre, valeur) in enumerate((
                 ("Ouvrages indisponibles", k["ouvrages_indisponibles"]),
                 ("Postes sans alimentation", k["postes_sans_alimentation"]),
-                ("Postes menacés (N-1)", k["postes_menaces"]),
+                ("Postes nouvellement exposés", k["postes_menaces"]),
                 ("Déficit de secours max (MW)", k["deficit_max_mw"]),
             )):
                 for ligne in t.rows:
                     ligne.cells[i].width = Cm(4.25)
                 texte_cellule(t.cell(0, i), titre, True)
-                couleur_cellule(t.cell(0, i), "EEEEEE")
+                couleur_cellule(t.cell(0, i), "001A70")
                 texte_cellule(t.cell(1, i), nombre(valeur))
             for titre, texte in (("Situation", m["situation"]), ("Problème", m["probleme"]), ("Action", m["action"])):
                 p = doc.add_paragraph()
@@ -887,14 +969,16 @@ def en_word(situ: dict, details_postes=(), *, sections: Sequence[str] | None = N
             p = doc.add_paragraph()
             p.alignment = WD_ALIGN_PARAGRAPH.CENTER
             p.add_run().add_picture(io.BytesIO(carte(situ, "png")), height=Cm(13))
+            p.paragraph_format.keep_with_next = True
             numero_figure += 1
             doc.add_paragraph(f"Figure {numero_figure} — Réseau à la situation du {situ['instant']:%d/%m/%Y à %H:%M} (Europe/Paris).", style="Caption")
         elif cle == "schemas":
             for detail in s["details"]:
                 doc.add_heading(detail["nom"], level=3)
                 if detail.get("hypothese"):
-                    doc.add_paragraph(detail["hypothese"])
+                    doc.add_paragraph(detail["hypothese"]).paragraph_format.keep_with_next = True
                 doc.add_picture(io.BytesIO(schema_poste(detail, "png")), width=Cm(16.5))
+                doc.paragraphs[-1].paragraph_format.keep_with_next = True
                 numero_figure += 1
                 doc.add_paragraph(f"Figure {numero_figure} — Sous-schéma du poste {detail['nom']}.", style="Caption")
             if not s["details"]:

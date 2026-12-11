@@ -66,10 +66,15 @@
     ]
   },
   "hta": {
-    "_note": "Reprise par le réseau 20 kV : utilisée quand la table liens_secours_hta n'existe pas (délai par défaut). Après une coupure longue, la remise en service appelle plus que la consommation normale (redémarrage simultané des appareils).",
+    "_note": "Reprise par le réseau 20 kV : utilisée quand la table liens_secours_hta n'existe pas (délai par défaut). Après une coupure longue, la remise en service appelle plus que la consommation normale (redémarrage simultané des appareils). Déficit : délestage tournant (cycle en heures) et groupes électrogènes mobiles (taille, délai d'arrivée, nombre maximum).",
     "delai_defaut_min": 30,
     "reprise_a_froid_facteur": 1.5,
-    "reprise_a_froid_apres_min": 30
+    "reprise_a_froid_apres_min": 30,
+    "palier_min": 15,
+    "delestage_cycle_h": 2,
+    "groupe_electrogene_mw": 1.0,
+    "groupe_electrogene_delai_h": 4,
+    "groupe_electrogene_max": 10
   },
   "tempete": {
     "_note": "En tempête, les deux circuits d'une ligne double (mêmes pylônes) peuvent tomber ensemble : on les teste aussi comme une seule perte.",

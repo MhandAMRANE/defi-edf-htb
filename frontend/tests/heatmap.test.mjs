@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { couleurHeatmap, intensiteHeatmap, MAX_CONSOMMATION_MW, pointsHeatmap } from "../src/heatmap.ts";
+import { couleurHeatmap, intensiteHeatmap, MAX_CONSOMMATION_MW, pointsHeatmap, semaineSuivanteHeatmap } from "../src/heatmap.ts";
 
 const poste = (nom, conso_mw, options = {}) => ({
   nom, lat: 42, lon: 9, statut: "alimente", menace: false,
@@ -103,4 +103,14 @@ test("la création des points préserve la situation fournie par le scénario", 
   pointsHeatmap(source, "consommation");
   pointsHeatmap(source, "risque");
   assert.deepEqual(source, copie);
+});
+
+test("la récupération de la semaine 53 ouvre le lundi suivant avec sa propre date", () => {
+  const periode = { prevision: { debut: "2027-01-01T00:00", fin: "2028-01-01T00:00" } };
+  assert.equal(semaineSuivanteHeatmap("2027-01-01T00:00", periode), "2027-01-04T00:00");
+  assert.equal(semaineSuivanteHeatmap("2027-01-03T23:00", periode), "2027-01-04T00:00");
+  assert.equal(semaineSuivanteHeatmap("2027-01-04T08:00", periode), "2027-01-11T00:00");
+  assert.equal(semaineSuivanteHeatmap("2027-12-31T08:00", periode), null);
+  assert.equal(semaineSuivanteHeatmap("invalide", periode), null);
+  assert.equal(semaineSuivanteHeatmap("2027-01-01T00:00", null), null);
 });

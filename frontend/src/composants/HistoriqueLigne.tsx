@@ -25,7 +25,7 @@ function DonneesHistoriques({ ligneId }: { ligneId: number }) {
   return (
     <div className="dossier-grille dossier-historique">
       <BlocDossier titre="Disponibilité et événements" icone="etat">
-        <p className="discret">Disponibilité et événements issus des données de référence, sans les consignations fictives du scénario.</p>
+        <p className="discret">Données de référence · hors simulation.</p>
         {disponibilite.erreur && <p className="erreur" role="alert">{disponibilite.erreur}</p>}
         {disponibilite.chargement && <p role="status" className="discret">Chargement de la disponibilité…</p>}
         {d && <dl className="dossier-kpis">
@@ -128,7 +128,6 @@ function OutilsChantier({ ligneId, instant }: { ligneId: number; instant: string
         {lisible(c.debut)} → {lisible(c.fin)} · score minimum {c.score_minimum}/100 <span className="discret">{c.message}</span>
       </li>)}</ol>}
     </BlocDossier>
-    <p className="discret dossier-bloc-large">Ces outils évaluent le planning de référence sur la période choisie.</p>
     {erreur && <p className="erreur dossier-bloc-large" role="alert">{erreur}</p>}
   </div>;
 }

@@ -136,12 +136,12 @@ def dessiner(detail, format_="svg"):
     ax.set_ylim(bas - 1.8, 5.05)
     ax.axis("off")
     ax.set_title(f"Sous-schéma — {detail['nom']}", loc="left", fontsize=11)
-    note = detail.get("hypothese", "Schéma interne fourni avec le snapshot.")
+    note = detail.get("hypothese") or ""
+    legende = "Carré plein : fermé ; carré vide : ouvert ; gris : hors tension ; pointillé gris : état inconnu."
     fig.text(
         0.08,
         0.015,
-        textwrap.fill(note, 110)
-        + "\nCarré plein : fermé ; carré vide : ouvert ; gris : hors tension ; pointillé gris : état inconnu.",
+        f"{textwrap.fill(note, 110)}\n{legende}" if note else legende,
         fontsize=7,
         va="top",
     )

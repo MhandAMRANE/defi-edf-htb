@@ -73,3 +73,29 @@ test('dans le composeur un choix de situation reste prioritaire sur le focus de 
   const p = new URLSearchParams(destinationRapport(url,{origine:'/rapports'}).search);
   assert.equal(p.get('rapport'),'a');
 });
+
+test('la date du document ne remplace pas la semaine du planning importé', () => {
+  const url = new URLSearchParams({a:'2025-01-08T00:00',rapport_source:'travaux',planning_debut:'2024-12-30T00:00',planning_fin:'2025-01-06T00:00',planning_ids:'32,130',planning_cle:JSON.stringify(['2024-12-30T00:00','2025-01-06T00:00','tous',''])});
+  assert.equal(lireContexteRapport(url).planning?.pret,true);
+  assert.equal(parametresContexteRapport(url).planning_debut,'2024-12-30T00:00');
+  assert.equal(parametresContexteRapport(url).planning_ids,'32,130');
+});
+
+test('un départ depuis Travaux fige sa semaine et refuse un ancien instantané', () => {
+  const url = new URLSearchParams({a:'2025-01-08T00:00',planning_debut:'2024-12-30T00:00',planning_fin:'2025-01-06T00:00',planning_ids:'32,130',planning_cle:JSON.stringify(['2024-12-30T00:00','2025-01-06T00:00','tous',''])});
+  const suivant = new URLSearchParams(destinationRapport(url,{origine:'/travaux'}).search);
+  assert.equal(suivant.get('semaine'),'2025-01-06T00:00');
+  assert.equal(lireContexteRapport(suivant).planning?.pret,false);
+});
+
+test('un nouvel export adapte un ancien modèle de présentation à la sélection courante', () => {
+  for (const [modele,selection] of [['ligne','poste:Poste17'],['poste','ligne:Poste17-Poste19'],['comparaison','poste:Poste17']]) {
+    const url = new URLSearchParams({a:'2025-01-01T00:00',support:'presentation',modele_presentation:modele,sel:selection,sections:'fiche_selection'});
+    const suivant = new URLSearchParams(destinationRapport(url,{origine:'/'}).search);
+    assert.equal(suivant.has('modele_presentation'),false);
+    assert.equal(suivant.get('support'),'presentation');
+    assert.equal(suivant.get('sections'),'fiche_selection');
+  }
+  const compatible = new URLSearchParams('a=2025-01-01T00:00&sel=poste:Poste17&modele_presentation=poste');
+  assert.equal(new URLSearchParams(destinationRapport(compatible,{origine:'/'}).search).get('modele_presentation'),'poste');
+});

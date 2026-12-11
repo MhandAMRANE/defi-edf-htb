@@ -1,15 +1,15 @@
 // Les annotations d'une ligne ou d'un poste : la liste, et un formulaire pour en ajouter.
 // Une annotation est une note libre (« isolateur fissuré à surveiller »), éventuellement limitée dans le temps.
 // Sur une ligne, la case « dégradée » la signale dans un style à part sur la carte ; elle reste en service.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { envoyer, lisible, rafraichir, type Annotation } from "../api";
 import { EtiquetteEtat, RepereTexte } from "./ReperesMetier";
 
 const AUTEUR = "htb-auteur"; // l'auteur est retenu dans le navigateur pour les notes suivantes
 
-type Props = { ouvrage: string; annotations: Annotation[]; instant: string };
+type Props = { ouvrage: string; annotations: Annotation[]; instant: string; afficherAjout?: boolean; demandeOuverture?: number; onDemandeTraitee?: () => void; onEdition?: () => void; chargement?: boolean; erreurChargement?: string };
 
-export default function Annotations({ ouvrage, annotations, instant }: Props) {
+export default function Annotations({ ouvrage, annotations, instant, afficherAjout = true, demandeOuverture = 0, onDemandeTraitee, onEdition, chargement = false, erreurChargement = "" }: Props) {
   const ligne = ouvrage.startsWith("L:");
   const [ouvert, setOuvert] = useState(false);
   const [texte, setTexte] = useState("");
@@ -19,6 +19,19 @@ export default function Annotations({ ouvrage, annotations, instant }: Props) {
   const [fin, setFin] = useState("");
   const [erreur, setErreur] = useState("");
   const [envoi, setEnvoi] = useState(false);
+  const formulaire = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    if (!demandeOuverture) return;
+    const animation = requestAnimationFrame(() => { setOuvert(true); onDemandeTraitee?.(); });
+    return () => cancelAnimationFrame(animation);
+  }, [demandeOuverture, onDemandeTraitee]);
+
+  useEffect(() => {
+    if (!ouvert) return;
+    const animation = requestAnimationFrame(() => formulaire.current?.querySelector("textarea")?.focus());
+    return () => cancelAnimationFrame(animation);
+  }, [ouvert]);
 
   async function ajouter(e: React.FormEvent) {
     e.preventDefault();
@@ -37,6 +50,7 @@ export default function Annotations({ ouvrage, annotations, instant }: Props) {
   }
 
   async function supprimer(a: Annotation) {
+    onEdition?.();
     if (!window.confirm(`Supprimer l'annotation « ${a.texte} » ?`)) return;
     try {
       await envoyer("DELETE", `/annotations/${a.id}`);
@@ -51,8 +65,10 @@ export default function Annotations({ ouvrage, annotations, instant }: Props) {
 
   return (
     <div className="annotations">
-      <h4>Annotations ({annotations.length})</h4>
-      {annotations.length === 0 && <p className="discret">Aucune note sur cet ouvrage.</p>}
+      <h4>Annotations{!chargement && !erreurChargement && ` (${annotations.length})`}</h4>
+      {chargement && !erreurChargement && <p className="discret" role="status">Chargement des annotations…</p>}
+      {erreurChargement && <p className="erreur" role="alert">{erreurChargement}</p>}
+      {!chargement && !erreurChargement && annotations.length === 0 && <p className="discret">Aucune note sur cet ouvrage.</p>}
       <ul>
         {annotations.map((a) => (
           <li key={a.id ?? `cfg-${a.texte}`}>
@@ -67,8 +83,8 @@ export default function Annotations({ ouvrage, annotations, instant }: Props) {
           </li>
         ))}
       </ul>
-      {!ouvert ? <button onClick={() => { setOuvert(true); setDebut(""); }}>+ Ajouter une note</button> : (
-        <form className="formulaire-note" onSubmit={ajouter}>
+      {!ouvert ? afficherAjout && <button disabled={chargement || !!erreurChargement} onClick={() => { onEdition?.(); setOuvert(true); setDebut(""); }}>+ Ajouter une note</button> : (
+        <form ref={formulaire} className="formulaire-note" onSubmit={ajouter} onFocusCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onEdition?.(); }}>
           <label>Note<textarea required maxLength={1000} rows={2} value={texte} onChange={(e) => setTexte(e.target.value)}
             placeholder="Ex. : défaut d'isolement à surveiller, capacité réduite…" /></label>
           <label>Auteur<input required maxLength={100} value={auteur} onChange={(e) => setAuteur(e.target.value)} /></label>
@@ -85,7 +101,7 @@ export default function Annotations({ ouvrage, annotations, instant }: Props) {
           )}
           {erreur && <p className="erreur" role="alert">{erreur}</p>}
           <div className="actions-ouvrage">
-            <button type="submit" disabled={envoi}>{envoi ? "Enregistrement…" : "Enregistrer"}</button>
+            <button type="submit" disabled={envoi || chargement || !!erreurChargement}>{envoi ? "Enregistrement…" : "Enregistrer"}</button>
             <button type="button" onClick={() => { setOuvert(false); setErreur(""); }}>Annuler</button>
           </div>
         </form>

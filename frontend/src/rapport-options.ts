@@ -6,7 +6,7 @@ export const RUBRIQUES = [
   { id: "carte", titre: "Carte du réseau", description: "État des lignes et localisation des postes.", groupe: 0 },
   { id: "indispo", titre: "Ouvrages indisponibles", description: "État, origine et fin prévue des indisponibilités.", groupe: 0 },
   { id: "coupes", titre: "Postes sans alimentation", description: "Consommation et capacité de reprise des postes coupés.", groupe: 1 },
-  { id: "alertes", titre: "Alertes N-1", description: "Effets d’une perte supplémentaire sur les postes.", groupe: 1 },
+  { id: "alertes", titre: "Perte supplémentaire", description: "Effets d’une perte supplémentaire sur les postes.", groupe: 1 },
   { id: "contraintes", titre: "Contraintes et annotations", description: "Contraintes actives et notes sur les lignes.", groupe: 1 },
   { id: "lignes", titre: "État détaillé des lignes", description: "Départs, arrivées, ouvertures et transits.", groupe: 2 },
   { id: "equipements", titre: "Équipements des postes", description: "État des équipements des postes concernés.", groupe: 2 },
@@ -38,8 +38,11 @@ export function rubriquesDisponibles(url: URLSearchParams): RubriqueDisponible[]
   )];
 }
 
+export const RUBRIQUES_SCHEMA_RAPPORT: readonly RubriqueRapport[] = ["carte", "contraintes", "schemas"];
+
 export const MODELES_RAPPORT: { id: string; titre: string; description: string; rubriques: readonly RubriqueRapport[] }[] = [
   { id: "essentiel", titre: "Essentiel", description: "La situation et les alertes", rubriques: ["synthese", "carte", "indispo", "coupes", "alertes"] },
+  { id: "schemas_contraintes", titre: "Carte et schémas", description: "Carte, contraintes et sous-schémas associés", rubriques: RUBRIQUES_SCHEMA_RAPPORT },
   { id: "analyse", titre: "Analyse", description: "Les contraintes et les secours", rubriques: ["synthese", "carte", "indispo", "coupes", "alertes", "contraintes", "chemins", "options"] },
   { id: "complet", titre: "Complet", description: "Toutes les données disponibles", rubriques: RUBRIQUES.map(r => r.id) },
 ];

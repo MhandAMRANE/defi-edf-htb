@@ -1,3 +1,4 @@
+import { C } from "./couleurs";
 import { cleRequete, creerLecturesPartagees } from "./lectures-partagees";
 import { useEffect, useState } from "react";
 
@@ -33,6 +34,36 @@ export async function envoyer<T>(methode: "POST" | "DELETE", chemin: string, cor
   }
   if (!reponse.ok) throw new Error(await erreurAPI(reponse));
   return reponse.status === 204 ? null : reponse.json();
+}
+
+// Envoi d'un formulaire avec fichier (multipart) : constat de réunion
+export async function envoyerFormulaire<T>(chemin: string, donnees: FormData, methode: "POST" | "PUT" = "POST"): Promise<T> {
+  let reponse: Response;
+  try {
+    reponse = await fetch(`${API}${chemin}`, { method: methode, body: donnees });
+  } catch {
+    throw new Error("L’API est injoignable. Vérifiez que le serveur est démarré, puis réessayez.");
+  }
+  if (!reponse.ok) throw new Error(await erreurAPI(reponse));
+  return reponse.json();
+}
+
+// ---------- Constats de réunion ----------
+// Ce que l'équipe a conclu sur une situation. Rattaché à l'empreinte de la situation : toute date au même
+// schéma de réseau le retrouve.
+export type Constat = {
+  id: number; instant: string; signature: string; indisponibles: number | null;
+  scenario: { instant: string; fictifs: string[]; pertes: string[]; consignations: ConsignationDatee[]; restitues: string[] };
+  titre: string; texte: string; auteur: string; reunion: string | null;
+  fichier_nom: string | null; fichier_octets: number | null; cree_le: string;
+};
+export function useConstats() {
+  const { donnees, erreur, chargement } = useChargement<Constat[]>("/constats", {});
+  return { constats: donnees ?? [], erreur, chargement };
+}
+export function scenarioDuConstat(c: Constat): Scenario {
+  return { instant: c.scenario.instant.slice(0, 16), fictifs: c.scenario.fictifs ?? [], pertes: c.scenario.pertes ?? [],
+    consignations: c.scenario.consignations ?? [], restitues: c.scenario.restitues ?? [] };
 }
 
 // Quand une donnée change (annotation ajoutée…), tous les écrans rechargent ce qu'ils affichent.
@@ -146,6 +177,7 @@ export type Situation = {
   avertissements: string[];
   conclusion?: string;
   fictifs: string[]; pertes: string[];
+  signature?: string | null;   // empreinte de la situation (ensemble des ouvrages indisponibles)
   kpis: { ouvrages_indisponibles: number; postes_sans_alimentation: number | null; postes_menaces: number | null; deficit_max_mw: number | null; ouvrages_critiques: number | null };
   message: { niveau: Niveau; situation: string; probleme: string; action: string };
   indisponibles: Indisponible[]; lignes: LigneSituation[]; postes: PosteSituation[]; coupes: Secours[]; risques: Risque[];
@@ -155,7 +187,7 @@ export type Situation = {
   bilan_postes?: (Secours & { isole: boolean })[];
 };
 
-export type Segment = { debut: string; fin: string; niveau: Niveau; couvert?: boolean; indisponibles: number; postes_sans_alimentation: number | null; postes_menaces: number | null };
+export type Segment = { debut: string; fin: string; niveau: Niveau; couvert?: boolean; signature?: string | null; indisponibles: number; postes_sans_alimentation: number | null; postes_menaces: number | null };
 
 export type Etape = { poste?: string; ouvrage?: string; ligne?: string };
 export type DetailPoste = {
@@ -221,15 +253,7 @@ export const FONDS: { valeur: FondCarte; libelle: string }[] = [
 ];
 
 // ---------- Codage visuel (règle : gris pour le normal, la couleur est réservée à ce qui demande l'attention) ----------
-export const C = {
-  encre: "#2B2B2A", texte: "#5F5E5A", gris: "#A3A39E", grisClair: "#E4E4E0",
-  bleu: "#1F5FBF", orange: "#D9822B", rouge: "#C62828",
-  // dégradé : une teinte à part (sarcelle), pour ne pas se confondre avec l'orange des alertes N-1.
-  // Palette vérifiée (lisibilité et daltonisme) avec le validateur de la méthode dataviz.
-  sarcelle: "#00908A",
-  // plan de secours : prune, réservée au panneau Secours (validée face au bleu, à l'orange, au rouge et à la sarcelle)
-  secours: "#9C2C8C",
-};
+export { C };
 export const LIBELLE_ETAT: Record<EtatOuvrage, string> = {
   en_service: "En service", consigne: "Consigné (travaux)", consigne_fictif: "Consignation fictive",
   perte: "Perte simulée", ouverte: "Ouverte (disjoncteur ou jeu de barres)",
@@ -315,9 +339,17 @@ export function mw(v: number | null | undefined): string {
 // ---------- Solutions de secours (/secours) ----------
 export type ActionSecours = { ouvrage: string; libelle: string; type: string; ligne: string | null; equipe: number; debut_h: number; fin_h: number; duree_h: number };
 export type EtapeSecours = { t_h: number; type: "depart" | "hta" | "restitution" | "fin"; texte: string };
+// Reprise d'un poste coupé par le réseau 20 kV (HTA) de ses voisins
 export type RepriseHTA = {
-  poste: string; conso_mw: number | null; reprise_mw: number | null; deficit_mw: number | null; delai_min?: number | null; texte: string; paliers?: boolean;
-  liens: { secours: string | null; mw: number; delai_min: number; telecommande: boolean | null; limite: string }[];
+  poste: string; conso_mw: number | null; reprise_mw: number | null; deficit_mw: number | null; part_pct?: number | null;
+  delai_min?: number | null; fin_min?: number | null; texte: string; paliers?: boolean;
+  liens: { secours: string | null; mw: number; capacite_mw?: number; delai_min: number; telecommande: boolean | null; distance_km?: number | null; limite: string | null }[];
+  etapes?: { t_min: number; mw: number; cumul_mw: number }[];
+  propositions?: { type: "delestage" | "groupes"; texte: string }[];
+};
+export type PlanHTA = {
+  postes: RepriseHTA[]; conso_mw: number; reprise_mw: number; deficit_mw: number;
+  limitations: { ligne: string; charge_pct: number }[]; hypothese: string;
 };
 export type SolutionSecours = {
   rang: number; id: string; actions: ActionSecours[]; delai_h: number; nb_actions: number; complete: boolean; resume: string;
@@ -350,7 +382,7 @@ export type ReponseSecours = {
   restituables: { ouvrage: string; libelle: string; delai_h: number }[];
   non_restituables: { ouvrage: string; libelle: string; raison: string }[];
   solutions: SolutionSecours[]; ecartees: { actions: string[]; raisons: string[] }[]; limites: string[];
-  attente_hta?: RepriseHTA[];
+  attente_hta?: RepriseHTA[]; hta?: PlanHTA;
 };
 // Les réglages du panneau Secours (gardés dans l'adresse de la page)
 export type OptionsSecours = { bloques: string[]; delais: Record<string, number>; choix: number };
@@ -360,3 +392,20 @@ export function duree(h: number): string {
   const heures = Math.floor(total / 60), minutes = total % 60;
   return heures === 0 ? `${minutes} min` : minutes ? `${heures} h ${String(minutes).padStart(2, "0")}` : `${heures} h`;
 }
+
+// ---------- Grandeurs électriques calculées (modes d'affichage de la carte) ----------
+export type GrandeurLigne = {
+  en_service: boolean; p_mw: number | null; s_mva: number | null; charge_pct: number | null;
+  courant_a: number | null; courant_max_a: number; s_max_mva: number; type_pose: string; longueur_km: number;
+};
+export type GrandeurPoste = {
+  u_kv: number | null; u_pu: number | null; conso_mw: number | null; production_mw: number;
+  producteur: boolean; noms_production: string[]; transformateurs: number; puissance_transfo_mva: number;
+  jeux_de_barres: number; couplage: boolean;
+};
+export type Grandeurs = {
+  saison: string; semaine: number; converge: boolean;
+  lignes: Record<string, GrandeurLigne>; postes: Record<string, GrandeurPoste>;
+  resume: { production_mw: number; conso_mw: number; pertes_mw: number; tension_min_kv: number | null; tension_max_kv: number | null; charge_max_pct: number | null };
+  avertissements: string[]; source: string;
+};

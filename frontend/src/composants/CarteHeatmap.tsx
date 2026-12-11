@@ -2,19 +2,33 @@ import { useEffect, useMemo, useRef } from "react";
 import { DomUtil } from "leaflet";
 import { useMap } from "react-leaflet";
 import type { GeoJsonObject, Geometry } from "geojson";
-import { lisible, type Situation } from "../api";
-import { couleurHeatmap, intensiteHeatmap, MAX_CONSOMMATION_MW, pointsHeatmap, type MetriqueHeatmap } from "../heatmap";
+import { lisible, usePeriode, type Situation } from "../api";
+import { couleurHeatmap, intensiteHeatmap, MAX_CONSOMMATION_MW, pointsHeatmap, semaineSuivanteHeatmap, type MetriqueHeatmap } from "../heatmap";
 import { ATTRIBUTION_CORSE } from "./contour-corse";
 import "./heatmap.css";
+import AideHeatmap from "./AideHeatmap";
 
 export type ModeHeatmap = MetriqueHeatmap | null;
 
-export function CommandesHeatmap({ mode, onMode, situation, actualisation, contourPret, erreurContour, onReessayer }: {
+export function CommandesHeatmap({ mode, onMode, situation, actualisation, contourPret, erreurContour, onReessayer, onInstant }: {
   mode: ModeHeatmap; onMode: (mode: ModeHeatmap) => void; situation: Situation; actualisation: boolean;
-  contourPret: boolean; erreurContour: boolean; onReessayer: () => void;
+  contourPret: boolean; erreurContour: boolean; onReessayer: () => void; onInstant?: (instant: string) => void;
 }) {
   const nombre = mode ? pointsHeatmap(situation, mode).length : 0;
-  return <div className="carte-affichage">
+  const periode = usePeriode();
+  const suivant = mode === "consommation" && !nombre && situation.donnees.couvert ? semaineSuivanteHeatmap(situation.instant, periode) : null;
+  const commandes = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = commandes.current;
+    const cadre = element?.closest<HTMLElement>(".carte-cadre");
+    if (!element || !cadre) return;
+    const mesurer = () => cadre.style.setProperty("--hauteur-commandes-heatmap", `${element.getBoundingClientRect().height}px`);
+    mesurer();
+    const observation = new ResizeObserver(mesurer);
+    observation.observe(element);
+    return () => { observation.disconnect(); cadre.style.removeProperty("--hauteur-commandes-heatmap"); };
+  }, []);
+  return <div ref={commandes} className="carte-affichage">
     <div className="carte-affichage-commandes">
       <div className="carte-affichage-modes" role="group" aria-label="Type de carte">
         <button type="button" aria-pressed={mode === null} onClick={() => onMode(null)}>Réseau</button>
@@ -26,16 +40,19 @@ export function CommandesHeatmap({ mode, onMode, situation, actualisation, conto
           <option value="risque">Risque d’alimentation</option>
         </select>
       </label>}
+      {mode && <AideHeatmap mode={mode} />}
     </div>
     {mode && <div className="heatmap-information">
       <div className="heatmap-echelle" aria-label={mode === "consommation" ? `Échelle fixe de 0 à ${MAX_CONSOMMATION_MW} mégawatts et plus` : "Bleu : alimenté, jaune : menacé N moins 1, rouge : sans alimentation"}>
         <span className="heatmap-gradient" aria-hidden="true" />
-        <div>{mode === "consommation" ? <><span>0</span><span>{MAX_CONSOMMATION_MW / 2} MW</span><span>≥ {MAX_CONSOMMATION_MW} MW</span></> : <><span>Alimenté</span><span>Menacé N−1</span><span>Coupé</span></>}</div>
+        <div>{mode === "consommation" ? <><span>0</span><span>{MAX_CONSOMMATION_MW / 2} MW</span><span>≥ {MAX_CONSOMMATION_MW} MW</span></> : <><span>Alimenté</span><span>Menacé</span><span>Coupé</span></>}</div>
       </div>
       <p className="heatmap-instant">{lisible(situation.instant)}{actualisation && " · actualisation…"}</p>
-      <p className="heatmap-explication" role="status">{!situation.donnees.couvert ? "Hors couverture : heatmap indisponible." : !nombre ? "Aucune valeur connue pour cette date." : erreurContour ? <>Contour de la heatmap indisponible. <button className="lien" type="button" onClick={onReessayer}>Réessayer</button></> : !contourPret ? "Chargement de la heatmap…" : <>
-        {mode === "consommation" ? "Consommation hebdomadaire de référence" : "État et exposition N−1 des postes"} · zones interpolées · {nombre} poste{nombre > 1 ? "s" : ""}. Les valeurs inconnues sont exclues.
-      </>}</p>
+      {mode === "risque" && <p className="heatmap-repere">Couleurs = alimentation et exposition à une perte supplémentaire.</p>}
+      {(!situation.donnees.couvert || !nombre || erreurContour || !contourPret || mode === "risque") && <p className="heatmap-explication" role="status">{!situation.donnees.couvert ? "Hors couverture : heatmap indisponible." : !nombre ? <>
+        {mode === "consommation" ? `Aucune consommation renseignée pour la semaine ${situation.semaine}.` : "Aucune valeur connue pour cette date."}
+        {suivant && onInstant && <>{" "}<button className="lien" type="button" disabled={actualisation} onClick={() => onInstant(suivant)}>Voir la semaine suivante</button></>}
+      </> : erreurContour ? <>Contour de la heatmap indisponible. <button className="lien" type="button" onClick={onReessayer}>Réessayer</button></> : !contourPret ? "Chargement de la heatmap…" : "État et exposition à une perte supplémentaire des postes"}</p>}
     </div>}
   </div>;
 }

@@ -1,0 +1,5 @@
+.configuration-reseau { margin: 8px 0; color: #43536a; font-size: 11px; line-height: 1.5; }
+.configuration-reseau summary { cursor: pointer; }
+.configuration-reseau summary strong { color: #001a70; margin-left: 6px; font-size: 13px; }
+.configuration-reseau p { margin: 7px 0; }
+.network-scenario-header .configuration-reseau { max-width: 430px; }

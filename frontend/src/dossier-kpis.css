@@ -175,3 +175,21 @@
 @container comparaison-detaillee (min-width: 760px) {
   .comparaison-groupes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Dense evidence cards use one consistent rhythm across dossier views. */
+.dossier-kpis, .dossier-grille { gap: 8px; }
+.dossier-kpi { gap: 5px; padding: 8px 10px; }
+.dossier-kpi > dt { gap: 5px; font-size: 12px; }
+.dossier-kpi-icone { width: 21px; height: 21px; }
+.dossier-kpi > dd { font-size: 20px; }
+.dossier-kpi dd small { margin-top: 2px; font-size: 11px; }
+.dossier-kpis + .dossier-grille, .dossier-kpis + .dossier-bloc { margin-top: 10px; }
+.dossier-bloc-entete { padding: 8px 11px; }
+.dossier-bloc-entete > h3 { font-size: 13px; }
+.dossier-bloc-contenu { padding: 9px 11px; font-size: 13px; line-height: 1.45; }
+.dossier-bloc-contenu h4 { margin: 9px 0 4px; font-size: 13px; }
+.dossier-pile { gap: 10px; }
+.dossier-reperes { margin-bottom: 9px; gap: 6px 14px; font-size: 12px; }
+.comparaison-detaillee { padding: 12px 0; }
+.comparaison-detaillee > h2 { margin-bottom: 9px; font-size: 17px; }
+.comparaison-detaillee th, .comparaison-detaillee td { padding: 6px; }

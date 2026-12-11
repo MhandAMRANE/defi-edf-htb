@@ -24,3 +24,9 @@ export function plageDeConsultation(plage: Periode["historique"], instant: strin
     precision: `Du ${jour.format(debut)} à ${plage.debut.slice(11)} au ${jour.format(fin)} à ${plage.fin.slice(11)} (fin exclue).`,
   };
 }
+
+/** Le raccourci prévisionnel reprend le premier chantier conseillé, dans sa couverture. */
+export function instantDeConsultation(plage: Periode["prevision"], conseille?: string | null): string | null {
+  if (!plage || !plageDeConsultation(plage, plage.debut)) return null;
+  return conseille && plageDeConsultation(plage, conseille)?.active ? conseille.slice(0, 16) : plage.debut.slice(0, 16);
+}

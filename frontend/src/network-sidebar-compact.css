@@ -1,0 +1,43 @@
+/* Compact dossier controls: leave the working area to the map. */
+.network-single-body { grid-template-columns: 232px minmax(0, 1fr); }
+.network-dossier-header { padding: 10px 12px 9px; }
+.network-dossier-eyebrow { gap: 5px; margin-bottom: 4px; font-size: 10px; letter-spacing: .035em; }
+.network-dossier-eyebrow svg { width: 14px; height: 14px; }
+.network-dossier-header h2 { font-size: 16px; line-height: 1.25; letter-spacing: -.3px; }
+.network-dossier .network-period-cards-compact { margin-top: 8px; }
+.network-dossier .network-period-cards-compact .network-period-card { align-items: center; justify-content: center; min-height: 43px; padding: 5px 4px; text-align: center; }
+.network-dossier .network-period-cards-compact .network-period-card > svg { display: none; }
+.network-dossier .network-period-cards-compact .network-period-text { justify-items: center; gap: 1px; }
+.network-dossier .network-period-cards-compact .network-period-text strong { font-size: 11px; line-height: 1.2; }
+.network-dossier .network-period-cards-compact .network-period-text small { font-size: 10px; line-height: 1.15; }
+.network-dossier .network-source-label { margin-top: 6px; font-size: 10px; line-height: 1.3; }
+.network-dossier .network-overview { padding: 8px 12px 0; }
+.network-dossier .network-overview-message { display: block; padding: 7px 8px; border-left-width: 2px; }
+.network-dossier .network-overview-message > summary { display: flex; align-items: flex-start; gap: 6px; cursor: pointer; list-style: none; }
+.network-dossier .network-overview-message > summary::-webkit-details-marker { display: none; }
+.network-dossier .network-overview-message > summary::after { content: "⌄"; margin-left: auto; color: #647483; }
+.network-dossier .network-overview-message[open] > summary::after { content: "⌃"; }
+.network-dossier .network-overview-message > summary > svg { flex: none; width: 14px; height: 14px; margin-top: 0; }
+.network-dossier .network-overview-message > summary > strong { min-width: 0; font-size: 11px; line-height: 1.3; font-weight: 600; }
+.network-dossier .network-overview-message > p { margin: 5px 0 0 20px; font-size: 10px; line-height: 1.35; }
+.network-dossier .network-key-figures { grid-template-columns: minmax(0, 1fr); gap: 0; margin: 8px 0 0; }
+.network-dossier .network-key-figures .dossier-kpi:nth-child(n) { display: flex; grid-column: auto; align-items: center; justify-content: space-between; gap: 6px; min-height: 32px; padding: 4px 0; border: 0; border-bottom: 1px solid #e3e8ed; border-radius: 0; background: transparent; }
+.network-dossier .network-key-figures .dossier-kpi > dt { flex: 0 1 auto; gap: 5px; font-size: 11px; line-height: 1.15; white-space: nowrap; overflow-wrap: normal; }
+.network-dossier .network-key-figures .dossier-kpi-icone { width: 15px; height: 15px; }
+.network-dossier .network-key-figures .dossier-kpi-icone > svg { width: 13px; height: 13px; }
+.network-dossier .network-key-figures .dossier-kpi > dd,
+.network-dossier .network-key-figures .dossier-kpi:last-child:nth-child(odd) > dd { flex: none; margin-left: auto; font-size: 17px; line-height: 1.15; letter-spacing: -.3px; white-space: nowrap; }
+.network-dossier .network-key-figures .dossier-kpi dd small { font-size: 10px; }
+@media (min-width: 1700px) { .network-single-body { grid-template-columns: 252px minmax(0, 1fr); } }
+@media (max-width: 1150px) and (min-width: 851px) { .network-single-body { grid-template-columns: 224px minmax(0, 1fr); } }
+@media (max-width: 850px) { .network-single-body { grid-template-columns: minmax(0, 1fr); } }
+/* Actions courantes sous le dernier indicateur, sans occuper la carte. */
+.network-dossier-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin: 10px 0 12px; }
+.network-dossier-actions > button { display: flex; align-items: center; justify-content: flex-start; gap: 6px; min-width: 0; min-height: 36px; padding: 5px 7px; border: 1px solid #d5dee8; border-radius: 4px; background: #fff; color: #35516c; font-size: 10.5px; font-weight: 550; line-height: 1.15; text-align: left; }
+.network-dossier-actions > button:hover:not(:disabled) { background: #f0f5fc; border-color: #b3c9e6; color: #164da0; }
+.network-dossier-actions > button[aria-expanded="true"] { background: #f0f5fc; border-color: #b3c9e6; color: #164da0; }
+.network-dossier-actions > button:focus-visible { outline: 2px solid #1761cb; outline-offset: 2px; }
+.network-dossier-actions > button:disabled { opacity: .5; cursor: not-allowed; }
+.network-dossier-actions .platform-icon { flex: 0 0 15px; width: 15px; height: 15px; }
+/* Le panneau reste dans le DOM pour aria-controls, sans laisser de bande quand il est fermé. */
+.network-map-panel .network-time-console[data-empty="true"] { height: 0; min-height: 0; padding: 0; border-top: 0; overflow: hidden; }

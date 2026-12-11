@@ -38,7 +38,7 @@ export default function BilanReseau({ postes, semaine, saison, couvert, onSelect
         <thead><tr><th>Poste</th><th>Situation</th><th>Consommation</th><th>Reprise</th><th>Déficit</th><th>Évaluation du secours</th></tr></thead>
         <tbody>{postes.map(p => <tr key={p.poste}>
           <td><button className="lien" onClick={() => onSelection({ type: "poste", nom: p.poste })}>{p.poste}</button></td>
-          <td><EtiquetteEtat etat={p.isole ? "sans_alimentation" : "menace"}>{p.isole ? "Isolé" : "Exposé N-1"}</EtiquetteEtat></td>
+          <td><EtiquetteEtat etat={p.isole ? "sans_alimentation" : "menace"}>{p.isole ? "Isolé" : "Exposé à une perte de plus"}</EtiquetteEtat></td>
           <td>{mw(p.conso_mw)}</td>
           <td>{mw(p.reprise_mw)}</td>
           <td className={p.deficit_mw ? "network-danger" : undefined}>{mw(p.deficit_mw)}</td>

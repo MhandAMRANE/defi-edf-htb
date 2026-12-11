@@ -72,9 +72,6 @@
 .network-action-note { display: flex; align-items: start; gap: 8px; padding: 10px 11px; background: #eaf0f8; border-radius: 4px; color: #405671; }
 .network-action-note > svg { flex: none; width: 17px; height: 17px; margin-top: 2px; }
 .network-action-note p { margin: 0; font-size: 12px; line-height: 1.5; }
-.network-dossier-footer { margin-top: 12px; padding: 8px 16px 12px; border-top: 1px solid var(--network-border); background: #fff; }
-.network-dossier-footer button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 9px 0; border: 0; background: #fff; color: #001a70; text-align: left; font-size: 12px; font-weight: 500; }
-.network-dossier-footer button span { font-size: 18px; }
 .network-rescue-button { margin: 15px 22px; max-width: calc(100% - 44px); }
 .network-map-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #fff; position: relative; }
 .network-map-surface { position: relative; flex: 1; min-height: 250px; overflow: hidden; background: #e8eff0; }
@@ -258,3 +255,51 @@
 .network-comparison .network-dual-body .network-map-surface { flex: 0 0 auto; min-height: 480px; }
 .network-comparison .network-dual-body .carte-cadre:not(.carte-plein-ecran) > .carte { flex: 0 0 480px; min-height: 480px; max-height: 480px; }
 .network-comparison .network-dual-body .carte-cadre:not(.carte-plein-ecran) .carte-inspecteur { max-height: none; }
+
+/* The network dossier uses the same compact reading scale as the other screens. */
+.network-workspace { min-height: calc(100dvh - var(--ui-header-height)); }
+.network-comparison, .network-rescue-workspace { min-height: calc(100dvh - var(--ui-header-height)); }
+.network-analysis { font-size: 13px; line-height: 1.45; }
+.network-analysis .details { padding: 14px 20px 20px; }
+.network-analysis .details-titre { margin-bottom: 10px; }
+.network-analysis .details-titre h2 { font-size: clamp(18px, 1.8vw, 22px); }
+.network-analysis .details .discret, .network-analysis .hypothese { font-size: 12px; }
+.network-analysis table { font-size: 12px; }
+.network-analysis th, .network-analysis td { padding: 6px 8px; line-height: 1.4; }
+.network-simulations { gap: 10px; padding: 14px 20px 20px; }
+.network-simulations h2 { font-size: 15px; margin-bottom: 8px; }
+.network-comparison-tools { padding: 12px 18px; gap: 12px; }
+.network-comparison-tools h2 { font-size: 16px; }
+.network-scenario-summary { gap: 6px; padding: 7px 12px 10px; }
+.network-scenario-summary .dossier-kpi { padding: 7px 8px; }
+.network-scenario-summary .dossier-kpi > dd { font-size: 19px; }
+.network-dual-body .network-time-console { padding: 9px 14px 7px; }
+@media (max-width: 850px) {
+  .network-workspace { min-height: calc(100dvh - var(--ui-header-height)); }
+  .network-analysis .details, .network-simulations { padding: 14px; }
+  .network-comparison-tools { padding: 12px 14px; }
+}
+
+/* A/B scenarios fit in a single scan line before the maps on wide screens. */
+.network-scenario-header { padding: 8px 12px 6px; }
+.network-scenario-title { gap: 7px; }
+.network-scenario-title label { font-size: 12px; }
+.network-scenario-header .lettre { width: 27px; height: 27px; }
+.network-scenario-periods { padding: 0 12px 6px; }
+.network-scenario-periods .network-period-card { padding: 5px 7px; }
+.network-scenario-summary { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 6px 12px; }
+.network-scenario-summary .dossier-kpi { min-height: 65px; padding: 6px; gap: 3px; }
+.network-scenario-summary .dossier-kpi > dt { gap: 3px; font-size: 10px; line-height: 1.15; }
+.network-scenario-summary .dossier-kpi-icone { width: 14px; height: 14px; }
+.network-scenario-summary .dossier-kpi-icone > svg { width: 12px; height: 12px; }
+.network-scenario-summary .dossier-kpi > dd { font-size: 18px; }
+.network-scenario-summary .dossier-kpi:last-child { grid-column: auto; }
+.network-scenario-summary .network-scenario-delta { min-height: 0; margin-top: 1px; font-size: 10px; line-height: 1.2; }
+.network-panel-simulation > summary { padding: 7px 14px; }
+.network-scenario-explanation { padding: 7px 14px; }
+@media (max-width: 1200px) and (min-width: 851px) {
+  .network-scenario-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 650px) {
+  .network-scenario-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

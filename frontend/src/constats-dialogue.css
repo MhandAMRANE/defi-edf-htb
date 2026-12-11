@@ -1,0 +1,92 @@
+.constat-dialogue {
+  position: fixed;
+  inset: 0;
+  width: min(660px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(820px, calc(100dvh - 48px));
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #d5dfe8;
+  border-radius: 6px;
+  background: #fff;
+  color: #23384c;
+  box-shadow: 0 20px 70px #11243b38;
+  font: 13px/1.5 "Work Sans", Arial, sans-serif;
+}
+.constat-dialogue::backdrop { background: #14283e70; }
+.constat-dialogue[open] { display: flex; flex-direction: column; }
+.constat-dialogue .constat-formulaire {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+  min-height: 0;
+  max-height: inherit;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+.constat-dialogue .constat-dialogue-entete {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 24px 18px;
+  border-bottom: 1px solid #e1e7ed;
+}
+.constat-dialogue-entete > div { min-width: 0; }
+.constat-dialogue .constat-dialogue-entete h2 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.3px; }
+.constat-dialogue .constat-dialogue-entete p { margin: 5px 0 0; color: #6b7d8d; font-size: 12px; }
+.constat-dialogue .constat-dialogue-fermer {
+  display: grid;
+  flex: 0 0 34px;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid #d6e0e9;
+  border-radius: 4px;
+  background: #fff;
+  color: #657b8f;
+}
+.constat-dialogue .constat-dialogue-fermer:hover { border-color: #9eb4c9; background: #f3f6fa; color: #294d71; }
+.constat-dialogue .constat-dialogue-contenu {
+  display: grid;
+  gap: 18px;
+  min-height: 0;
+  padding: 22px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.constat-dialogue .constat-formulaire label { display: grid; min-width: 0; gap: 7px; color: #50677c; font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
+.constat-dialogue .constat-formulaire :is(input,textarea) { min-width: 0; width: 100%; max-width: 100%; font: inherit; }
+.constat-dialogue .constat-formulaire :is(input:not([type=file]):not([type=checkbox]),textarea) {
+  padding: 8px 10px;
+  border: 1px solid #cbd7e2;
+  border-radius: 4px;
+  background: #fbfcfd;
+  color: #273f54;
+}
+.constat-dialogue .constat-formulaire textarea { resize: vertical; min-height: 104px; }
+.constat-dialogue .constat-ligne { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.constat-dialogue .constat-formulaire input[type=file] { color: #657b8f; font-size: 12px; }
+.constat-dialogue .constat-formulaire input[type=file]::file-selector-button { padding: 7px 10px; margin-right: 10px; border: 1px solid #cbd7e2; border-radius: 4px; background: #f5f8fb; color: #3c5971; font: inherit; }
+.constat-dialogue .constat-case { display: flex; align-items: center; gap: 8px; }
+.constat-dialogue .constat-case input[type=checkbox] { width: 16px; height: 16px; flex: 0 0 16px; }
+.constat-dialogue .constat-boutons { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin: 0; padding: 16px 24px; border-top: 1px solid #e1e7ed; }
+.constat-dialogue .constat-formulaire button[type=submit] { min-height: 36px; padding: 8px 13px; border: 1px solid #154e9c; border-radius: 4px; background: #154e9c; color: #fff; font: inherit; font-weight: 500; }
+.constat-dialogue .constat-formulaire button[type=submit]:hover:not(:disabled) { background: #10458e; }
+.constat-dialogue .constat-formulaire button[type=submit]:disabled { opacity: .5; }
+.constat-dialogue .constat-formulaire .erreur { margin: 0; overflow-wrap: anywhere; }
+.constat-dialogue :is(button,input,textarea):focus-visible { outline: 2px solid #1057c8; outline-offset: 3px; }
+@media (max-width: 520px) {
+  .constat-dialogue { width: calc(100vw - 24px); max-height: calc(100dvh - 24px); }
+  .constat-dialogue .constat-dialogue-entete { padding: 18px 16px 14px; }
+  .constat-dialogue .constat-dialogue-contenu { padding: 18px 16px; gap: 16px; }
+  .constat-dialogue .constat-ligne { grid-template-columns: minmax(0,1fr); }
+  .constat-dialogue .constat-boutons { padding: 14px 16px; }
+}

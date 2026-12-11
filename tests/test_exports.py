@@ -300,3 +300,20 @@ def test_les_tableaux_word_tiennent_dans_la_page_et_repetent_leur_entete():
         for ligne in tableau.rows[1:]:
             assert ligne._tr.find("w:trPr/w:cantSplit", ligne._tr.nsmap) is not None
     assert doc.sections[0].footer._element.find(f".//{qn('w:fldSimple')}").get(qn("w:instr")) == "PAGE"
+
+
+def test_le_paysage_tourne_le_reseau_en_gardant_les_libelles_debout():
+    s, _ = donnees()
+    avant = [(p["lon"], p["lat"]) for p in s["postes"]]
+    svg = ET.fromstring(rapport.carte(s, "svg", orientation="paysage"))
+    textes = {t.text: t for t in svg.iter("{http://www.w3.org/2000/svg}text")}
+    sud, nord = textes["P1"], textes["P2"]
+    assert float(sud.get("x")) < float(nord.get("x"))
+    assert abs(float(sud.get("y")) - float(nord.get("y"))) < 0.01
+    for t in textes.values():
+        rotations = re.findall(r"rotate\(([-\d.]+)", t.get("transform", ""))
+        assert all(float(angle) == 0 for angle in rotations), t.attrib
+    assert [(p["lon"], p["lat"]) for p in s["postes"]] == avant
+    # Le format portrait reste le défaut des rapports et des exports existants.
+    portrait = ET.fromstring(rapport.carte(s, "svg"))
+    assert float(portrait.get("height").removesuffix("pt")) > float(portrait.get("width").removesuffix("pt"))

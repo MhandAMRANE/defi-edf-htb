@@ -12,10 +12,12 @@
 // En comparaison, ce qui est identique sur l'autre carte est estompé (figure / fond) : seules les différences ressortent.
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, useCallback, type ReactNode } from "react";
 import { CRS, latLng, point, divIcon, type Map as CarteLeaflet } from "leaflet";
-import { MapContainer, Marker, Pane, Popup, ScaleControl, useMap, useMapEvents } from "react-leaflet";
+import { MapContainer, Marker, Pane, ScaleControl, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { C, LIBELLE_ETAT, duree, mw, type FondCarte, type Annotation, type LigneSituation, type PosteSituation, type Selection, type Situation, type SolutionSecours, type Scenario, type DetailPoste, parametres, useChargement } from "../api";
+import { FILTRE_VIDE, filtreActif, retenu, styleLigneMode, stylePosteMode, texteLigne, textePoste, type FiltrePostes, type ModeLignes, type ModePostes } from "../modes";
+import { C, LIBELLE_ETAT, duree, mw, type FondCarte, type Grandeurs, type RepriseHTA, type Annotation, type LigneSituation, type PosteSituation, type Selection, type Situation, type SolutionSecours, type Scenario, type DetailPoste, parametres, useChargement } from "../api";
 import FondCorse from "./FondCorse";
+import PopupCarte from "./PopupCarte";
 import { useContourHeatmap } from "./useContourHeatmap";
 import CarteHeatmap, { CommandesHeatmap, type ModeHeatmap } from "./CarteHeatmap";
 import LegendeCarte from "./LegendeCarte";
@@ -238,7 +240,15 @@ function fleche(de: [number, number], vers: [number, number], petite = false) {
   return divIcon({ className: petite ? "fleche-secours petite" : "fleche-secours", html: `<span style="transform:rotate(${angle}deg)">➤</span>`, iconSize: [18, 18], iconAnchor: [9, 9] });
 }
 const SOURCE = divIcon({ className: "source-secours", html: "⚡", iconSize: [26, 26], iconAnchor: [13, 13] });
-const badge = (texte: string) => divIcon({ className: "badge-secours", html: texte, iconSize: [54, 20], iconAnchor: [27, 10] });
+function stylePosteHta(p: PosteSituation, cible: string, voisins: Set<string>) {
+  const contour = { color: C.texte, weight: 1.2 };
+  if (p.nom === cible) return { rayon: 10, ...contour, fillColor: C.rouge, opacite: 1 };
+  if (voisins.has(p.nom)) return { rayon: 7, color: C.secours, weight: 3, fillColor: "#fff", opacite: 1 };
+  return { rayon: 4.5, ...contour, fillColor: "#fff", opacite: 0.4 };
+}
+const badge = (texte: string, genre: "htb" | "hta" = "htb") => genre === "hta"
+  ? divIcon({ className: "badge-secours hta", html: texte, iconSize: [96, 20], iconAnchor: [48, 10] })
+  : divIcon({ className: "badge-secours", html: texte, iconSize: [54, 20], iconAnchor: [27, 10] });
 
 // Ce qui compte pour la comparaison : une ligne ou un poste « a changé » si son état diffère sur l'autre carte
 // La pastille d'annotation : petite bulle cliquable, toujours visible (une info-bulle ne se voit qu'au survol)
@@ -275,12 +285,17 @@ type Props = {
   discret?: boolean;                  // réseau APRÈS le plan : couleurs habituelles, le chemin de l'électricité en simple filet
   onDossier?: () => void;
   onSecours?: (poste: string) => void; // commande du poste coupé déployé dans le graphe
+  reprise?: RepriseHTA | null;        // reprise par le 20 kV : le réseau 90 kV passe au second plan, les liaisons 20 kV en avant
+  modeLignes?: ModeLignes; modePostes?: ModePostes; filtre?: FiltrePostes;
+  grandeurs?: Grandeurs | null;       // valeurs calculées pour les modes autres que « État »
 };
 
-export default function CarteReseau({ situation, scenario, onScenario, autre, selection, onSelection, transits = false, actualisation = false, afficherEquipements = false, afficherFond = "contour", afficherRisques = true, vue, onVue, recentrage, cadrageLigne, posteReduit: posteReduitControle, onPosteReduit, hauteur, plan, discret = false, onDossier, onSecours }: Props) {
+export default function CarteReseau({ situation, scenario, onScenario, autre, selection, onSelection, transits = false, actualisation = false, afficherEquipements = false, afficherFond = "contour", afficherRisques = true, vue, onVue, recentrage, cadrageLigne, posteReduit: posteReduitControle, onPosteReduit, hauteur, plan, discret = false, onDossier, onSecours, reprise, modeLignes = "etat", modePostes = "etat", filtre = FILTRE_VIDE, grandeurs = null }: Props) {
+  const mode = !plan && !reprise;
+  const filtrer = mode && filtreActif(filtre);
   const [pleinEcran, setPleinEcran] = useState(false);
   const [heatmap, setHeatmap] = useState<ModeHeatmap>(null);
-  const contourHeatmap = useContourHeatmap(!!heatmap && !plan);
+  const contourHeatmap = useContourHeatmap(!!heatmap && mode);
   const espaceCarte = useRef<HTMLDivElement>(null);
   const noms = useNomsPostes();
   const [equipementChoisi, setEquipementChoisi] = useState<{ poste: string; id: string } | null>(null);
@@ -329,8 +344,9 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
   const pointsLigne = ligneACadrer && postes[ligneACadrer.depart] && postes[ligneACadrer.arrivee]
     ? [postes[ligneACadrer.depart], postes[ligneACadrer.arrivee]].map(poste => [poste.lat, poste.lon] as [number, number]) : undefined;
   // avec un plan de secours, on cadre sur ce qui compte : la source, le chemin, le poste et ses liaisons 20 kV
-  const utiles = plan?.origine ? new Set([plan.origine.poste, ...plan.origine.chemin.flatMap((c) => [c.de, c.vers]),
-    ...plan.hta.flatMap((h) => [h.poste, ...h.liens.map((l) => l.secours ?? h.poste)])]) : null;
+  const voisins = new Set(reprise?.liens.map((l) => l.secours).filter((x): x is string => !!x) ?? []);
+  const utiles = reprise ? new Set([reprise.poste, ...voisins])
+    : plan?.origine ? new Set([plan.origine.poste, ...plan.origine.chemin.flatMap((c) => [c.de, c.vers])]) : null;
   const cadre = situation.postes.filter((p) => discret || !utiles || utiles.has(p.nom)).map((p) => [p.lat, p.lon] as [number, number]);
   const lignesAutre = autre ? Object.fromEntries(autre.lignes.map((l) => [l.nom, signatureLigne(l)])) : null;
   const postesAutre = autre ? Object.fromEntries(autre.postes.map((p) => [p.nom, signaturePoste(p)])) : null;
@@ -346,7 +362,7 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
 
   return (
     <div ref={espaceCarte} className={`carte-cadre fond-${afficherFond}${pleinEcran ? " carte-plein-ecran" : ""}`} style={pleinEcran ? undefined : { height: hauteur }}>
-      {!plan && <CommandesHeatmap mode={heatmap} onMode={setHeatmap} situation={situation} actualisation={actualisation} contourPret={!!contourHeatmap.contour} erreurContour={contourHeatmap.erreur} onReessayer={contourHeatmap.reessayer} />}
+      {mode && <CommandesHeatmap mode={heatmap} onMode={setHeatmap} situation={situation} actualisation={actualisation} contourPret={!!contourHeatmap.contour} erreurContour={contourHeatmap.erreur} onReessayer={contourHeatmap.reessayer} onInstant={onScenario ? instant => onScenario({ ...scenarioEffectif, instant }) : undefined} />}
       <button type="button" className="carte-agrandir" aria-pressed={pleinEcran} onClick={() => setPleinEcran(!pleinEcran)}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d={pleinEcran ? "M9 3v6H3m12-6v6h6M9 21v-6H3m12 6v-6h6" : "M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"} /></svg>
         {pleinEcran ? "Quitter le plein écran" : "Agrandir la carte"}
@@ -357,9 +373,9 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
       {/* Contour de la Corse : fichier local, s'affiche sans connexion */}
       <FondCorse visible={afficherFond !== "blanc"} />
       <FondOpenStreetMap visible={afficherFond === "osm"} />
-      {heatmap && !plan && <CarteHeatmap situation={situation} metrique={heatmap} contour={contourHeatmap.contour} />}
+      {heatmap && mode && <CarteHeatmap situation={situation} metrique={heatmap} contour={contourHeatmap.contour} />}
       <ScaleControl position="bottomleft" imperial={false} />
-      <LegendeCarte mode={plan ? (discret ? "apres" : "secours") : "reseau"} comparaison={!!autre} couvert={situation.donnees.couvert} />
+      <LegendeCarte mode={plan ? (discret ? "apres" : "secours") : "reseau"} comparaison={!!autre} situation={situation} modeLignes={modeLignes} modePostes={modePostes} filtre={filtre} grandeurs={grandeurs} risques={afficherRisques} transits={transits} equipements={afficherEquipements} posteDeplie={posteDeplie?.nom ?? null} />
       <LimitesCorse />
       <GestionVue cadre={cadre} posteDeplie={!!posteDeplie} vue={vue} onVue={onVue} recentrage={recentrage} cadrageLigne={cadrageLigne} pointsLigne={pointsLigne} />
 
@@ -376,8 +392,10 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
             const etape = plan?.origine?.chemin.find((c) => c.ligne === l.nom);
             // sur le chemin de secours, la ligne est dessinée dans le sens du courant (les tirets avancent avec lui)
             const pos = etape && etape.de === l.arrivee ? [...points].reverse() : points;
-            const fond = estompee(l);
-            const secours = plan && !discret ? styleLigneSecours(l, plan) : null;
+            const gl = grandeurs?.lignes[l.nom];
+            const sm = mode && l.etat === "en_service" ? styleLigneMode(modeLignes, gl) : null;
+            const fond = estompee(l) && !sm;
+            const secours = reprise ? { style: styleLigne(l, false, false), opacite: 0.3 } : plan && !discret ? styleLigneSecours(l, plan) : null;
             const info = plan?.lignes[l.nom];
             const action = discret ? undefined : plan?.actions.find((a) => a.ligne === l.nom);
             const milieu = etape || l.annotations?.length ? repereCircuit(pos, .5) : null;
@@ -385,61 +403,68 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
               <Fragment key={l.nom}>
                 {choisi("ligne", l.nom) && <TraceLigne positions={pos} interactive={false} pathOptions={{ color: C.encre, weight: 12, opacity: 0.25 }} />}
                 {action && <TraceLigne positions={pos} interactive={false} pathOptions={{ color: C.secours, weight: 14, opacity: 0.2 }} />}
-                <TraceLigne positions={pos} interactive={false} pathOptions={secours ? { ...secours.style, opacity: secours.opacite } : { ...styleLigne(l, transits, afficherRisques), opacity: fond ? 0.2 : 1 }} />
+                <TraceLigne positions={pos} interactive={false} pathOptions={secours ? { ...secours.style, opacity: secours.opacite } : { ...(sm ?? styleLigne(l, transits || (mode && modeLignes === "mesure"), afficherRisques && (!mode || modeLignes === "etat"))), opacity: fond ? 0.2 : filtrer ? 0.6 : 1 }} />
                 {etape && discret && <TraceLigne positions={pos} interactive={false} pathOptions={{ color: C.secours, weight: 2, opacity: 0.9 }} />}
                 {etape && milieu && <Marker position={milieu.position} icon={fleche(milieu.de, milieu.vers, discret)} interactive={false} />}
                 {action && <Marker position={repereCircuit(pos, .7).position} icon={badge(`⏱ ${duree(action.fin_h)}`)} interactive={false} />}
                 {/* La zone de clic porte la fenêtre : elle est au-dessus du trait visible. */}
                 <TraceLigne positions={pos} pathOptions={{ opacity: 0, weight: 8 }}
                   eventHandlers={{ ...clavierOuvrage(`Consulter la ligne ${noms.texte(l.nom)}`), click: () => onSelection({ type: "ligne", nom: l.nom }) }}>
-                  <Popup maxWidth={320}>
+                  <PopupCarte maxWidth={320}>
                     <strong>{noms.texte(l.nom)}</strong> — {action ? `à restituer (${duree(action.duree_h)} de travail, équipe ${action.equipe})` : LIBELLE_ETAT[l.etat]}
                     <p>{noms.poste(l.depart)} → {noms.poste(l.arrivee)}</p>
                     {etape && <p><strong>Chemin de secours : {etape.mw.toLocaleString("fr-FR")} MW de {etape.de} vers {etape.vers}</strong></p>}
                     {info && <p>Avec ce plan : {Math.abs(info.p_mw).toLocaleString("fr-FR")} MW, charge {info.charge_pct.toLocaleString("fr-FR")} % de {info.s_max_mva} MVA{info.delta_mw ? ` (${info.delta_mw > 0 ? "+" : ""}${info.delta_mw.toLocaleString("fr-FR")} MW)` : ""}</p>}
-                    {l.transit_mw !== null && <p>Transit : {mw(l.transit_mw)}</p>}
+                    {l.transit_mw !== null && <p>Transit mesuré : {mw(l.transit_mw)}</p>}
+                    {mode && texteLigne(gl).map(texte => <p key={texte}>{texte}</p>)}
                     {l.ouverte_par && <p>Ouverte par {l.ouverte_par}</p>}
                     {l.annotations?.length > 0 && <ListeNotes notes={l.annotations} />}
                     {l.motif && <p>{l.motif}</p>}
                     {l.contraintes?.length > 0 && <><strong>Contraintes actives</strong><ul>{l.contraintes.map((c, i) => <li key={i}>{c}</li>)}</ul></>}
                     {l.critique && <p>Une perte supplémentaire de cette ligne déconnecterait : {l.postes_menaces.join(", ")}</p>}
                     {ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de la ligne</button>}
-                  </Popup>
+                  </PopupCarte>
                 </TraceLigne>
                 {l.annotations?.length > 0 && milieu && (
                   <Marker position={milieu.position} icon={BULLE} opacity={fond ? 0.3 : 1}
                     title={`${noms.texte(l.nom)} : ${l.annotations.length} annotation(s)`} keyboard
                     eventHandlers={{ click: () => onSelection({ type: "ligne", nom: l.nom }) }}>
-                    <Popup maxWidth={320}><strong>{noms.texte(l.nom)}</strong><ListeNotes notes={l.annotations} />{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de la ligne</button>}</Popup>
+                    <PopupCarte maxWidth={320}><strong>{noms.texte(l.nom)}</strong><ListeNotes notes={l.annotations} />{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de la ligne</button>}</PopupCarte>
                   </Marker>
                 )}
               </Fragment>
             );
           })}
           {posteDeplie && schemaPoste && emprise && <DeploiementPoste libelle={noms.poste(posteDeplie.nom)} detail={schemaPoste} emprise={emprise} choisi={choisiInterne}
-            onOuvrage={id => setEquipementChoisi({ poste: schemaPoste.nom, id })} onFermer={() => reduirePoste(schemaPoste.nom)} />}
+            onOuvrage={id => setEquipementChoisi({ poste: schemaPoste.nom, id })} onFermer={() => reduirePoste(schemaPoste.nom)} onDossier={ouvrirDossier} />}
         </>;
       }}</GeometrieCircuits>
 
-      {!discret && plan?.hta.flatMap((h) => h.liens.filter((l) => l.secours && postes[l.secours] && postes[h.poste]).map((l) => (
-        <TraceLigne key={`hta:${h.poste}:${l.secours}`} positions={[[postes[l.secours!].lat, postes[l.secours!].lon], [postes[h.poste].lat, postes[h.poste].lon]]}
-          pathOptions={{ color: C.secours, weight: 2, dashArray: "2 6", lineCap: "round" }}>
-          <Popup>Reprise par le réseau 20 kV : <strong>{l.secours} → {h.poste}</strong><p>{mw(l.mw)} en {l.delai_min} min ({l.telecommande ? "télécommandé" : "manœuvre sur place"}) · limite : {l.limite}</p></Popup>
-        </TraceLigne>
-      )))}
+      {reprise?.liens.filter(l => l.secours && postes[l.secours] && postes[reprise.poste]).map(l => {
+        const a = postes[l.secours!], b = postes[reprise.poste];
+        return <Fragment key={`hta:${l.secours}`}>
+          <TraceLigne positions={[[a.lat, a.lon], [b.lat, b.lon]]} pathOptions={{ color: C.secours, weight: 3 + l.mw / 2, dashArray: "1 9", lineCap: "round" }}>
+            <PopupCarte>Reprise par le réseau 20 kV : <strong>{noms.poste(l.secours!)} vers {noms.poste(reprise.poste)}</strong><p>{mw(l.mw)} en {l.delai_min} min ({l.telecommande ? "télécommandé" : "manœuvre sur place"}){l.limite ? ` · limité par : ${l.limite}` : ""}</p></PopupCarte>
+          </TraceLigne>
+          <Marker position={[a.lat * .45 + b.lat * .55, a.lon * .45 + b.lon * .55]} icon={badge(`${mw(l.mw)} · ${l.delai_min} min`, "hta")} interactive={false} />
+        </Fragment>;
+      })}
 
       {situation.postes.map((p) => {
         const libelle = noms.poste(p.nom);
         const clavier = clavierOuvrage(`Déployer le poste ${libelle}`);
-        const sp = plan && !discret ? stylePosteSecours(p, plan) : null;
-        const s = sp ?? stylePoste(p, afficherRisques);
-        const fond = sp ? sp.opacite < 1 : estompe(p);
+        const sp = reprise ? stylePosteHta(p, reprise.poste, voisins) : plan && !discret ? stylePosteSecours(p, plan) : null;
+        const gp = grandeurs?.postes[p.nom];
+        const sm = mode ? stylePosteMode(modePostes, gp) : null;
+        const s = sp ?? sm ?? stylePoste(p, afficherRisques && (!mode || modePostes === "etat"));
+        const hors = filtrer && !retenu(filtre, gp);
+        const fond = sp ? sp.opacite < 1 : hors || (estompe(p) && !sm);
         return (
           <Fragment key={p.nom}>
-            {plan?.origine?.poste === p.nom && (
+            {(reprise ? reprise.poste === p.nom : plan?.origine?.poste === p.nom) && (
               <PointCarte center={[p.lat, p.lon]} radius={s.rayon + 5} interactive={false} pathOptions={{ color: C.secours, weight: 3, fill: false }} />
             )}
-            {plan?.origine?.source_principale === p.nom && (
+            {!reprise && plan?.origine?.source_principale === p.nom && (
               <Marker position={[p.lat, p.lon]} icon={SOURCE} title={`Source principale : ${plan.origine.sources[0].noms.join(", ") || p.nom}`} keyboard={false}
                 eventHandlers={{ click: () => choisirPoste(p.nom) }} />
             )}
@@ -461,12 +486,13 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
                   clavier.keydown?.(event);
                 },
                 click: () => choisirPoste(p.nom) }}>
+              {mode && gp && (modePostes !== "etat" || modeLignes !== "etat" || filtrer) && <Tooltip direction="top" offset={[0, -6]}><strong>{libelle}</strong>{textePoste(gp).map(texte => <div key={texte}>{texte}</div>)}</Tooltip>}
             </PointCarte> : null}
             {p.annotations?.length > 0 && posteDeplie?.nom !== p.nom && (
               <Marker position={[p.lat, p.lon]} icon={BULLE_POSTE} opacity={fond ? 0.3 : 1}
                 title={`${libelle} : ${p.annotations.length} annotation(s)`} keyboard
                 eventHandlers={{ click: () => choisirPoste(p.nom) }}>
-                <Popup maxWidth={320}><strong>{libelle}</strong><ListeNotes notes={p.annotations} />{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche du poste</button>}</Popup>
+                <PopupCarte maxWidth={320}><strong>{libelle}</strong><ListeNotes notes={p.annotations} />{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche du poste</button>}</PopupCarte>
               </Marker>
             )}
           </Fragment>
@@ -479,7 +505,7 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
         const angle = (voisins.findIndex((v) => v.id === e.id) / Math.max(voisins.length, 1)) * 2 * Math.PI;
         const centre: [number, number] = [p.lat + Math.cos(angle) * 0.016, p.lon + Math.sin(angle) * 0.022];
         const couleur = e.etat === "panne" || e.etat === "perte" ? C.rouge : e.etat === "en_service" ? C.texte : e.etat === "inconnu" || e.etat === "hors_service" ? C.gris : e.etat === "degrade" ? C.sarcelle : C.bleu;
-        return <PointCarte key={`equip:${e.id}`} center={centre} radius={choisi("equipement", e.id) ? 7 : 4.5} pathOptions={{ color: couleur, weight: choisi("equipement", e.id) ? 3 : 1.5, fillColor: couleur, fillOpacity: e.etat === "en_service" ? 0.3 : 0.85 }} eventHandlers={{ ...clavierOuvrage(`Consulter ${noms.texte(e.libelle)}`), click: () => onSelection({ type: "equipement", nom: e.id }) }}><Popup maxWidth={320}><strong>{noms.texte(e.libelle)}</strong><p>{e.type.replaceAll("_", " ")} · {noms.poste(p.nom)}</p><p>{LIBELLE_ETAT[e.etat]}</p>{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de l’équipement</button>}</Popup></PointCarte>;
+        return <PointCarte key={`equip:${e.id}`} center={centre} radius={choisi("equipement", e.id) ? 7 : 4.5} pathOptions={{ color: couleur, weight: choisi("equipement", e.id) ? 3 : 1.5, fillColor: couleur, fillOpacity: e.etat === "en_service" ? 0.3 : 0.85 }} eventHandlers={{ ...clavierOuvrage(`Consulter ${noms.texte(e.libelle)}`), click: () => onSelection({ type: "equipement", nom: e.id }) }}><PopupCarte maxWidth={320}><strong>{noms.texte(e.libelle)}</strong><p>{e.type.replaceAll("_", " ")} · {noms.poste(p.nom)}</p><p>{LIBELLE_ETAT[e.etat]}</p>{ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche de l’équipement</button>}</PopupCarte></PointCarte>;
       })}
     </MapContainer>
     {posteDeplie && <PosteSurCarte detail={schemaPoste} erreur={erreurPoste} actualisation={actualisation || chargementPoste}

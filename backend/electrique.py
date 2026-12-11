@@ -113,8 +113,9 @@ def noms_production(topo: Topologie, cfg: dict) -> dict[str, list[str]]:
 
 
 def ecoulement(topo: Topologie, hors: frozenset, semaine: int, saison: str,
-               carac: dict[str, CaracLigne], cfg: dict) -> dict:
-    """Répartition des flux AC + tenue N-1 des transits + charge des transformateurs."""
+               carac: dict[str, CaracLigne], cfg: dict, extra: dict[str, float] | None = None) -> dict:
+    """Répartition des flux AC + tenue N-1 des transits + charge des transformateurs.
+    extra : MW de consommation en plus par poste (ce qu'un poste reprend en 20 kV pour un voisin coupé)."""
     e = cfg.get("electrique", {})
     sb, fp = e.get("base_mva", 100), e.get("facteur_puissance", 0.95)
     tan_phi = math.tan(math.acos(fp))
@@ -132,7 +133,7 @@ def ecoulement(topo: Topologie, hors: frozenset, semaine: int, saison: str,
     p_charge = np.zeros(n)
     transfos = []
     for p in topo.postes.values():
-        mw = p.conso.get(semaine)
+        mw = (p.conso.get(semaine) or 0.0) + (extra or {}).get(p.nom, 0.0)
         if not mw or p.nom not in alimentes:
             continue
         en_service = [t for t in p.transformateurs if t.id not in hors and t.disjoncteur not in hors

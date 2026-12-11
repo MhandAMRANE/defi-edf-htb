@@ -1,10 +1,12 @@
 import { Activity, useId, type KeyboardEvent } from "react";
 import Details, { type Colonne } from "../composants/Details";
 import SimulationOuvrages from "../composants/SimulationOuvrages";
+import AnalyseCausale from "../composants/AnalyseCausale";
+import JournalReseau from "./JournalReseau";
 import { BlocDossier } from "../composants/IndicateurDossier";
-import { lisible, type Selection } from "../api";
+import { lisible, type Scenario, type Selection } from "../api";
 
-export type OngletDossier = "synthese" | "ouvrage" | "simulation";
+export type OngletDossier = "synthese" | "causalite" | "ouvrage" | "simulation";
 
 type Props = {
   colonnes: Colonne[];
@@ -16,6 +18,10 @@ type Props = {
   historiqueInitial: boolean;
   onCadrerLigne: (nom: string) => void;
   onSecours: (poste: string) => void;
+  onComparerConstat: (regardee: Scenario, constat: Scenario) => void;
+  actionsLaterales?: boolean;
+  onEditionNotes: () => void;
+  demandeAnnotation?: { id: number; selection: string | null } | null;
 };
 
 // Les outils métier disposent de toute la largeur, y compris les schémas,
@@ -23,8 +29,9 @@ type Props = {
 export default function DossierReseau(p: Props) {
   const id = useId();
   const onglets: { id: OngletDossier; titre: string; disabled?: boolean }[] = [
-    { id: "synthese", titre: "Synthèse et contraintes" },
-    { id: "ouvrage", titre: p.titreSelection ?? "Ouvrage sélectionné", disabled: !p.selection },
+    { id: "synthese", titre: "Synthèse" },
+    { id: "causalite", titre: "Analyse causale" },
+    { id: "ouvrage", titre: p.titreSelection ?? "Ouvrage", disabled: !p.selection },
     { id: "simulation", titre: "Simulations" },
   ];
   const actif = p.onglet === "ouvrage" && !p.selection ? "synthese" : p.onglet;
@@ -47,11 +54,16 @@ export default function DossierReseau(p: Props) {
     <div className="network-analysis-tabs" role="tablist" aria-label="Dossier du réseau" onKeyDown={parcourir}>
       {onglets.map(onglet => <button key={onglet.id} id={`${id}-${onglet.id}-tab`} role="tab" type="button"
         aria-selected={actif === onglet.id} aria-controls={`${id}-${onglet.id}-panel`} disabled={onglet.disabled}
-        tabIndex={actif === onglet.id ? 0 : -1} onClick={() => p.onOnglet(onglet.id)}>{onglet.titre}</button>)}
+        tabIndex={actif === onglet.id ? 0 : -1} title={onglet.titre} onClick={() => p.onOnglet(onglet.id)}>{onglet.titre}</button>)}
     </div>
     <div id={`${id}-synthese-panel`} role="tabpanel" aria-labelledby={`${id}-synthese-tab`} hidden={actif !== "synthese"}>
       <Activity mode={actif === "synthese" ? "visible" : "hidden"}>
         <Details colonnes={p.colonnes} selection={null} onSelection={p.onSelection} />
+      </Activity>
+    </div>
+    <div id={`${id}-causalite-panel`} role="tabpanel" aria-labelledby={`${id}-causalite-tab`} hidden={actif !== "causalite"}>
+      <Activity mode={actif === "causalite" ? "visible" : "hidden"}>
+        <AnalyseCausale colonnes={p.colonnes} onSelection={p.onSelection} />
       </Activity>
     </div>
     <div id={`${id}-ouvrage-panel`} role="tabpanel" aria-labelledby={`${id}-ouvrage-tab`} hidden={actif !== "ouvrage"}>
@@ -72,5 +84,7 @@ export default function DossierReseau(p: Props) {
         </div>
       </Activity>
     </div>
+    <JournalReseau colonnes={p.colonnes} selection={p.selection} titreSelection={p.titreSelection} onComparerConstat={p.onComparerConstat}
+      actionsLaterales={p.actionsLaterales} demandeAnnotation={p.demandeAnnotation} onEdition={p.onEditionNotes} />
   </section>;
 }

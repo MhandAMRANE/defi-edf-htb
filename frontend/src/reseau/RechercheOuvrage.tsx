@@ -57,14 +57,14 @@ export default function RechercheOuvrage({ situation, erreur, onConsulter }: Pro
       <span>Type d’ouvrage</span>
       <select id="type-recherche-ouvrage" value={groupe?.type ?? ""} disabled={!groupes.length}
         onFocus={fermer} onChange={event => { setType(event.target.value); setSaisie(""); fermer(); }}>
-        <option value="">Choisir un type</option>
+        <option value="">Type</option>
         {groupes.map(g => <option key={g.type} value={g.type}>{g.libelle}</option>)}
       </select>
     </label>
     <div className="network-search-field">
-      <label htmlFor="recherche-ouvrage">Rechercher un ouvrage</label>
+      <label htmlFor="recherche-ouvrage">Ouvrage</label>
       <input id="recherche-ouvrage" role="combobox" autoComplete="off" disabled={!groupe}
-        placeholder={groupe ? "Nom, secteur ou référence…" : "Choisissez d’abord un type"}
+        placeholder="Nom, secteur ou référence…"
         value={saisie} aria-autocomplete="list" aria-expanded={affiche}
         aria-controls={affiche ? id : undefined} aria-activedescendant={affiche && indexActif >= 0 ? `${id}-${indexActif}` : undefined}
         onFocus={() => setOuvert(true)} onClick={() => setOuvert(true)} onKeyDown={naviguer}

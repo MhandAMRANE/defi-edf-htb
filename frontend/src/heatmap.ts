@@ -1,4 +1,6 @@
-import type { Situation } from "./api.ts";
+import type { Periode, Situation } from "./api.ts";
+import { plageDeConsultation } from "./periodes-reseau.ts";
+import { instantLocal } from "./scenario-url.ts";
 
 export type MetriqueHeatmap = "consommation" | "risque";
 export type PointHeatmap = { nom: string; lat: number; lon: number; valeur: number };
@@ -45,4 +47,17 @@ export function couleurHeatmap(intensite: number): [number, number, number] {
   const fraction = position - index;
   const debut = PALETTE[index], fin = PALETTE[index + 1];
   return [0, 1, 2].map(canal => Math.round(debut[canal] + (fin[canal] - debut[canal]) * fraction)) as [number, number, number];
+}
+
+/** Prochaine semaine civile, proposée seulement si elle reste dans les données couvertes. */
+export function semaineSuivanteHeatmap(instant: string, periode: Periode | null): string | null {
+  const temps = instantLocal(instant);
+  if (temps === null || !periode) return null;
+  const date = new Date(temps);
+  date.setUTCDate(date.getUTCDate() + ((8 - date.getUTCDay()) % 7 || 7));
+  date.setUTCHours(0, 0, 0, 0);
+  const suivant = date.toISOString().slice(0, 16);
+  const plages = [periode.historique, periode.prevision];
+  if (!plages.some(Boolean) && periode.debut && periode.fin) plages.push({ debut: periode.debut, fin: periode.fin });
+  return plages.some(plage => plageDeConsultation(plage, suivant)?.active) ? suivant : null;
 }

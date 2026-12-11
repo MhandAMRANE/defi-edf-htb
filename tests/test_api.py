@@ -391,7 +391,67 @@ def test_solutions_de_secours(client):
     centre = client.get("/secours", params={**base, "poste": "Poste02"})
     assert centre.status_code == 200, centre.text
     assert centre.json()["probleme"]["cible"]["poste"] == "Poste02"
+    assert {"postes", "deficit_mw", "hypothese"} <= set(centre.json()["hta"])
     assert client.get("/secours", params={**base, "poste": "Inconnu"}).status_code == 404
+
+
+def test_constat_de_reunion_retrouve_a_une_autre_date(client):
+    base = {"instant": "2027-01-04T10:00", "titre": "Consignation acceptée", "auteur": "Équipe essai",
+            "texte": "Risque N-1 accepté sous surveillance.", "reunion": "2027-01-05"}
+    r = client.post("/constats", data=base, files={"fichier": ("compte-rendu.txt", b"Compte rendu", "text/plain")})
+    assert r.status_code == 201, r.text
+    c = r.json()
+    situ = client.get("/visualisation", params={"instant": "2027-01-04T10:00"}).json()
+    assert c["signature"] == situ["signature"] and c["fichier_octets"] == len(b"Compte rendu")
+    # la frise porte la même empreinte sur la période de cette situation
+    frise = client.get("/frise", params={"debut": "2027-01-01T00:00", "fin": "2027-02-01T00:00"}).json()
+    assert any(s["signature"] == c["signature"] for s in frise)
+    memes = client.get("/constats", params={"signature": c["signature"]}).json()   # la base de test peut en garder d'anciens
+    assert memes[0]["id"] == c["id"] and {x["signature"] for x in memes} == {c["signature"]}
+    # une simulation change la situation, donc l'empreinte
+    autre = client.get("/visualisation", params={"instant": "2027-01-04T10:00", "fictifs": "L:Poste01-Poste02_B"}).json()
+    assert autre["signature"] != c["signature"]
+    f = client.get(f"/constats/{c['id']}/fichier")
+    assert f.status_code == 200 and f.content == b"Compte rendu"
+    assert f.headers["content-disposition"].startswith("attachment") and f.headers["x-content-type-options"] == "nosniff"
+    # modifier : nouveau texte, compte rendu retiré ; la situation (empreinte) ne change pas
+    m = client.put(f"/constats/{c['id']}", data={"titre": "Consignation refusée", "auteur": "Équipe essai",
+                                                 "texte": "Finalement refusée.", "retirer_fichier": "true"})
+    assert m.status_code == 200, m.text
+    assert m.json()["titre"] == "Consignation refusée" and m.json()["fichier_nom"] is None and m.json()["signature"] == c["signature"]
+    assert client.put(f"/constats/{c['id']}", data={"titre": "x", "auteur": "y", "texte": ""}).status_code == 400
+    assert client.put("/constats/999999", data={"titre": "x", "auteur": "y", "texte": "z"}).status_code == 404
+    # enregistrer sur son ordinateur : le constat en Markdown
+    e = client.get(f"/constats/{c['id']}/export")
+    assert e.status_code == 200 and e.headers["content-disposition"].startswith("attachment")
+    assert "# Consignation refusée" in e.text and "Finalement refusée." in e.text
+    assert client.delete(f"/constats/{c['id']}").status_code == 204
+    assert client.get(f"/constats/{c['id']}/fichier").status_code == 404
+
+
+def test_constat_refuse_les_saisies_invalides(client):
+    base = {"instant": "2027-01-04T10:00", "titre": "Titre", "auteur": "Équipe essai"}
+    assert client.post("/constats", data=base).status_code == 400                     # ni texte ni fichier
+    assert client.post("/constats", data=base, files={"fichier": ("x.exe", b"MZ", "application/octet-stream")}).status_code == 400
+    assert client.post("/constats", data={**base, "texte": "x", "instant": "2030-01-01T10:00"}).status_code == 409
+
+
+def test_grandeurs_electriques_pour_les_modes_de_la_carte(client):
+    t = {"instant": "2027-01-04T10:00"}
+    g = client.get("/grandeurs", params=t)
+    assert g.status_code == 200, g.text
+    g = g.json()
+    situ = client.get("/visualisation", params=t).json()
+    assert set(g["lignes"]) == {l["nom"] for l in situ["lignes"]} and set(g["postes"]) == {p["nom"] for p in situ["postes"]}
+    en_service = [x for x in g["lignes"].values() if x["en_service"]]
+    assert en_service and all(x["courant_a"] > 0 and x["charge_pct"] >= 0 for x in en_service if abs(x["p_mw"]) > 0.5)
+    assert all(x["u_kv"] is None or 70 < x["u_kv"] < 110 for x in g["postes"].values())
+    assert any(x["producteur"] for x in g["postes"].values())
+    # une ligne en perte simulée n'a plus de transit
+    perdue = next(n for n, x in g["lignes"].items() if x["en_service"])
+    g2 = client.get("/grandeurs", params={**t, "pertes": f"L:{perdue}"}).json()
+    assert g2["lignes"][perdue]["en_service"] is False and g2["lignes"][perdue]["p_mw"] is None
+    assert client.get("/grandeurs", params={"instant": "2031-01-01T00:00"}).status_code in (409, 422)
 
 
 @pytest.mark.parametrize('csv', [
@@ -508,3 +568,65 @@ def test_la_simulation_de_chantier_signale_les_fenetres_non_entierement_couverte
     assert isinstance(resultat['score_avec_chantier'], (int, float))
     if not evalue:
         assert 'indéterminés' in resultat['message']
+
+
+def test_analyse_causale_d_une_situation_et_application_du_recours(client):
+    # une date à risque du jeu de test
+    frise = client.get("/frise", params={"debut": "2027-01-01T00:00", "fin": "2028-01-01T00:00"}).json()
+    seg = next((s for s in frise if s["couvert"] and s["niveau"] != "vert"), None)
+    if seg is None:
+        pytest.skip("aucune période à risque dans le jeu de test")
+    t = seg["debut"][:16]
+    r = client.get("/causalite", params={"instant": t})
+    assert r.status_code == 200, r.text
+    r = r.json()
+    total = r["total"]["charge_risque_mw"]
+    assert sum(j["shapley"]["charge_risque_mw"] for j in r["joueurs"]) == pytest.approx(total, abs=0.05)
+    assert r["explication"] and r["methode"]["type"] in ("exacte", "monte_carlo")
+    # appliquer la correction minimale (chantiers remis en service) supprime vraiment le risque
+    obj = next(o for o in r["recours"]["objectifs"] if o["cle"] == "aucun_risque")
+    if obj["solutions"]:
+        s = obj["solutions"][0]["ouvrages"]
+        situ = client.get("/visualisation", params={"instant": t, "restitues": ",".join(s)}).json()
+        assert situ["kpis"]["postes_sans_alimentation"] == 0 and situ["kpis"]["postes_menaces"] == 0
+    # contraste : la même date contre le 1er janvier ; les parts expliquent l'écart
+    c = client.get("/causalite", params={"instant": t, "instant_ref": "2027-01-01T00:00", "metrique": "postes_a_risque"}).json()
+    ecart = c["total"]["postes_a_risque"] - c["reference_valeurs"]["postes_a_risque"]
+    assert sum(j["shapley"]["postes_a_risque"] for j in c["joueurs"]) == pytest.approx(ecart, abs=0.05)
+    assert client.get("/causalite", params={"instant": t, "metrique": "inconnue"}).status_code == 422
+
+
+def test_responsabilite_des_ouvrages_sur_une_periode(client):
+    r = client.get("/causalite/periode", params={"debut": "2027-01-01T00:00", "fin": "2027-04-01T00:00"})
+    assert r.status_code == 200, r.text
+    r = r.json()
+    assert r["total"] == pytest.approx(sum(c["attribue"] for c in r["classement"]), rel=0.02) or len(r["classement"]) == 20
+    assert all(c["decalable"] in (True, False) for c in r["classement"])
+    assert client.get("/causalite/periode", params={"debut": "2027-04-01T00:00", "fin": "2027-01-01T00:00"}).status_code == 400
+
+
+def test_la_limite_de_400_jours_inclut_les_heures_de_la_periode_causale(client):
+    from datetime import datetime, timedelta
+
+    debut = datetime(2027, 1, 1)
+    fin = debut + timedelta(days=400, hours=1)
+    r = client.get('/causalite/periode', params={'debut': debut.isoformat(), 'fin': fin.isoformat()})
+    assert r.status_code == 400, r.text[:200]
+
+
+def test_le_contraste_causal_conserve_les_restitutions_propres_a_chaque_scenario(client):
+    instant = '2027-01-04T10:00'
+    ouvrage = 'L:Poste01-Poste02_A'
+    params = {'instant': instant, 'instant_ref': instant, 'restitues_ref': ouvrage}
+    r = client.get('/causalite', params=params)
+    assert r.status_code == 200, r.text
+    contraste = r.json()
+    a = client.get('/causalite', params={'instant': instant}).json()
+    b = client.get('/causalite', params={'instant': instant, 'restitues': ouvrage}).json()
+    assert contraste['total'] == a['total']
+    assert contraste['reference_valeurs'] == b['total']
+    inverse = client.get('/causalite', params={
+        'instant': instant, 'restitues': ouvrage, 'instant_ref': instant,
+    }).json()
+    assert inverse['total'] == b['total']
+    assert inverse['reference_valeurs'] == a['total']

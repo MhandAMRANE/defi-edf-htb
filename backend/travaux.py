@@ -11,8 +11,10 @@ Chaque ligne du fichier reçoit un statut :
 """
 
 import io
+import csv
 import re
 import unicodedata
+from numbers import Number
 from datetime import datetime, timedelta
 
 import pandas as pd
@@ -62,7 +64,7 @@ def lire_fichier(contenu: bytes, nom_fichier: str) -> pd.DataFrame:
 
         try:
             df = pd.read_excel(io.BytesIO(contenu))
-        except (ValueError, BadZipFile) as exc:
+        except (ValueError, BadZipFile, KeyError, OSError, EOFError, SyntaxError) as exc:
             raise ValueError("Classeur XLSX illisible") from exc
     else:
         for encodage in ("utf-8-sig", "latin-1"):
@@ -73,6 +75,8 @@ def lire_fichier(contenu: bytes, nom_fichier: str) -> pd.DataFrame:
                 break
             except UnicodeDecodeError:
                 continue
+            except (csv.Error, pd.errors.EmptyDataError, pd.errors.ParserError) as exc:
+                raise ValueError("CSV vide ou illisible. Utilisez les colonnes Ligne, Début et Fin, séparées par des points-virgules ou des virgules.") from exc
     if len(df) > 2000:
         raise ValueError("Import limité à 2000 chantiers par fichier")
     df.columns = [COLONNES.get(normaliser(c), normaliser(c)) for c in df.columns]
@@ -92,15 +96,19 @@ def lire_fichier(contenu: bytes, nom_fichier: str) -> pd.DataFrame:
 def index_des_lignes(conn) -> dict:
     """{nom normalisé ou code normalisé : id}, y compris le nom à l'envers ('ajaccio corte')."""
     index = {}
+    def ajouter(cle, identifiant):
+        cle = normaliser(cle)
+        index[cle] = identifiant if cle not in index or index[cle] == identifiant else None
+
     for r in conn.execute(text("SELECT id, nom, code FROM lignes")):
-        index[normaliser(r.nom)] = r.id
+        ajouter(r.nom, r.id)
         extremites = re.split(
             r"\s*[–—-]\s+|\s+[–—-]\s*", r.nom
         )  # "Corte – Ajaccio" -> ["Corte", "Ajaccio"]
         if len(extremites) == 2:
-            index[normaliser(extremites[1] + " " + extremites[0])] = r.id
+            ajouter(extremites[1] + " " + extremites[0], r.id)
         if r.code:
-            index[normaliser(r.code)] = r.id
+            ajouter(r.code, r.id)
     return index
 
 
@@ -114,6 +122,8 @@ def verifier(conn, df: pd.DataFrame) -> list[dict]:
         ligne_id = index.get(normaliser(r["ligne"]))
 
         def date_locale(valeur):
+            if isinstance(valeur, Number):
+                return pd.NaT
             resultat = pd.to_datetime(
                 valeur,
                 dayfirst=not bool(re.match(r"^\d{4}-\d{2}-\d{2}", str(valeur))),
@@ -124,11 +134,12 @@ def verifier(conn, df: pd.DataFrame) -> list[dict]:
         debut = date_locale(r["debut"])
         fin = date_locale(r["fin"])
         if ligne_id is None:
-            statut, msgs = "erreur", msgs + [f"Ligne inconnue : « {r['ligne']} »"]
+            cause = "Référence de ligne ambiguë, utilisez son code" if normaliser(r["ligne"]) in index else "Ligne inconnue"
+            statut, msgs = "erreur", msgs + [f"{cause} : « {r['ligne']} »"]
         if pd.isna(debut) or pd.isna(fin):
             statut, msgs = "erreur", msgs + ["Date de début ou de fin illisible"]
         elif fin <= debut:
-            statut, msgs = "erreur", msgs + ["La fin est avant le début"]
+            statut, msgs = "erreur", msgs + ["La fin doit être strictement après le début"]
         lignes.append(
             {
                 "numero": i + 1,
@@ -144,6 +155,12 @@ def verifier(conn, df: pd.DataFrame) -> list[dict]:
         )
 
     valides = [l for l in lignes if l["statut"] != "erreur"]
+    instants = set()
+    if valides:
+        instants.update(analyse.instants_de_changement(conn, min(l["debut"] for l in valides), max(l["fin"] for l in valides)))
+        instants.update(l[k] for l in valides for k in ("debut", "fin"))
+    simultanees = {t: frozenset(l["ligne_id"] for l in valides if l["debut"] <= t < l["fin"]) for t in instants}
+    analyses = {}
     for l in valides:
         # Chevauchement avec un état déjà connu de la même ligne
         n = conn.execute(
@@ -170,23 +187,22 @@ def verifier(conn, df: pd.DataFrame) -> list[dict]:
             )
         # Contrôler chaque changement pendant le chantier, y compris les travaux
         # du fichier qui commencent plus tard que celui-ci.
-        instants = set(analyse.instants_de_changement(conn, l["debut"], l["fin"]))
-        instants.update(
-            o[k]
-            for o in valides
-            for k in ("debut", "fin")
-            if l["debut"] <= o[k] < l["fin"]
-        )
+        autres_messages = 0
         for instant in sorted(instants):
-            simultanees = frozenset(
-                o["ligne_id"] for o in valides if o["debut"] <= instant < o["fin"]
-            )
-            a = analyse.analyser(conn, instant, simultanees)
+            if not l["debut"] <= instant < l["fin"]:
+                continue
+            if instant not in analyses:
+                analyses[instant] = analyse.analyser(conn, instant, simultanees[instant])
+            a = analyses[instant]
             if a["niveau"] != "vert":
                 l["statut"] = "avertissement"
                 message = f"{instant:%d/%m/%Y %H:%M} : {a['message']}"
-                if message not in l["messages"]:
+                if message not in l["messages"] and len(l["messages"]) < 10:
                     l["messages"].append(message)
+                else:
+                    autres_messages += 1
+        if autres_messages:
+            l["messages"].append(f"{autres_messages} autre(s) période(s) de vigilance : consultez le planning après import.")
     return lignes
 
 
@@ -213,7 +229,7 @@ def importer(conn, contenu: bytes, nom_fichier: str, remplacer_planning: bool) -
     if remplacer_planning:
         conn.execute(
             text(
-                "DELETE FROM etats_lignes WHERE source = 'prevision' AND debut > now()"
+                "DELETE FROM etats_lignes WHERE source = 'prevision' AND etat = 'travaux' AND debut > timezone('Europe/Paris', now())"
             )
         )
     import_id = conn.execute(
@@ -332,10 +348,25 @@ def meilleures_dates(
 
 
 def conflits(conn, debut: datetime, fin: datetime) -> list[dict]:
-    """Les moments où des CHANTIERS PRÉVUS fragilisent le réseau, avec les chantiers en cause."""
+    """Compatibilité : vigilances pendant les chantiers, sur les dates évaluables."""
+    return controle(conn, debut, fin)["conflits"]
+
+
+def controle(conn, debut: datetime, fin: datetime) -> dict:
+    """Distingue l'absence de vigilance et l'impossibilité d'évaluer une période."""
     resultat = []
-    for t in analyse.instants_de_changement(conn, debut, fin):
+    non_evalue, instants_evalues = [], 0
+    instants = analyse.instants_de_changement(conn, debut, fin)
+    for i, t in enumerate(instants):
         a = analyse.analyser(conn, t)
+        suivant = instants[i + 1] if i + 1 < len(instants) else fin
+        if a["conclusion"] == "indeterminee":
+            if non_evalue and non_evalue[-1]["fin"] == t:
+                non_evalue[-1]["fin"] = suivant
+            else:
+                non_evalue.append({"debut": t, "fin": suivant})
+            continue
+        instants_evalues += 1
         if a["niveau"] == "vert":
             continue
         chantiers = [
@@ -356,7 +387,7 @@ def conflits(conn, debut: datetime, fin: datetime) -> list[dict]:
                     "chantiers_en_cause": chantiers,
                 }
             )
-    return resultat
+    return {"debut": debut, "fin": fin, "couverture": "partielle" if non_evalue and instants_evalues else "absente" if non_evalue else "complete", "instants_evalues": instants_evalues, "non_evalue": non_evalue, "conflits": resultat}
 
 
 def resume_semaine(conn, debut: datetime, jours: int = 7) -> dict:

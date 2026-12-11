@@ -110,3 +110,55 @@
 .reports-imported > strong { font-weight: 600; color: #2d455e; }
 .reports-imported-help { color: #748396; }
 @media (max-width: 850px) { .reports-imported { padding-inline: 16px; } }
+
+.reports-support { display: flex; padding: 2px; gap: 2px; border: 1px solid #c8d1dc; background: #f3f5f7; }
+.reports-support button { border: 0; min-height: 30px; padding: 5px 12px; color: #53677d; background: transparent; font-size: 12px; cursor: pointer; }
+.reports-support button[aria-pressed="true"] { background: #21384e; color: #fff; }
+.reports-workspace :is(button,a,input,select):focus-visible { outline: 2px solid #416f9f; outline-offset: 3px; }
+.reports-workspace .reports-slide-model { margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid #e0e5eb; }
+.reports-slide-model .reports-model { flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 7px; color: #405a74; }
+.reports-workspace .reports-slide-model p { font-size: 11px; line-height: 1.5; color: #6a7b8e; }
+.reports-slide-model > button { border: 0; background: none; padding: 7px 0 0; font-size: 11px; color: #315d8a; text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.reports-workspace .reports-export-error { padding: 9px 24px; font-size: 12px; color: #973d31; border-bottom: 1px solid #e0d1cb; }
+.reports-workspace.is-presentation .reports-canvas { padding: 20px; overflow: auto; }
+@media (max-width: 850px) {
+  .reports-title { gap: 12px; align-items: center; flex-wrap: wrap; }
+  .reports-support button { padding-inline: 9px; }
+  .reports-workspace.is-presentation .reports-canvas { min-height: 0; padding: 12px; }
+}
+
+/* Composer stays readable; compact chrome gives the document more space. */
+.reports-workspace { height: calc(100dvh - var(--ui-header-height)); }
+.reports-toolbar { min-height: 52px; padding: 8px 18px; gap: 12px; }
+.reports-title { gap: 12px; align-items: center; }
+.reports-title h1 { font-size: 19px; }
+.reports-export-controls { gap: 8px; }
+.reports-situation { min-height: 42px; padding: 5px 18px; gap: 12px; }
+.reports-situation > label { gap: 6px; }
+.reports-imported { padding: 6px 18px; }
+.reports-composer-title { padding: 10px 14px 8px; }
+.reports-composer-body { padding: 0 14px 14px; }
+.reports-model { margin-bottom: 8px; }
+.reports-selection-actions { padding-bottom: 6px; }
+.reports-checklists fieldset { padding: 2px 0 4px; }
+.reports-choice { min-height: 26px; padding: 3px 0; }
+.reports-other { margin-top: 10px; padding-top: 9px; }
+.reports-preview-toolbar { min-height: 36px; padding: 5px 14px; }
+.reports-canvas { padding: 12px 14px 0; }
+.reports-workspace .reports-slide-model { margin-bottom: 10px; padding-bottom: 10px; }
+.reports-slide-model .reports-model { gap: 4px; margin-bottom: 4px; }
+.reports-workspace .reports-slide-model p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.reports-slide-model > button { min-height: 30px; padding-top: 3px; }
+.reports-workspace.is-presentation .reports-canvas { padding: 12px; }
+@media (max-width: 850px) {
+  .reports-workspace { height: auto; min-height: calc(100dvh - var(--ui-header-height)); }
+  .reports-toolbar { padding-inline: 14px; }
+  .reports-canvas { padding: 10px 10px 0; }
+  .reports-workspace.is-presentation .reports-canvas { padding: 10px; }
+}
+@media (max-width: 540px) {
+  .reports-title { flex-wrap: wrap; }
+  .reports-situation { padding: 8px 14px; }
+  .reports-choice { min-height: 38px; }
+  .reports-workspace.is-presentation .reports-canvas { padding: 6px; }
+}

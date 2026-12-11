@@ -1,0 +1,5 @@
+/* Les éléments remplacés ne doivent pas devenir l'ancre de défilement du navigateur. */
+.chargement-stable { min-width: 0; display: flow-root; overflow-anchor: none; }
+.network-analysis, .network-differences { overflow-anchor: none; }
+.network-analysis { min-height: 100dvh; }
+.rescue-workspace .rescue-map-loading { display: grid; place-items: center; min-height: 400px; }

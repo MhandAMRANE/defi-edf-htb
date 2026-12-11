@@ -1,0 +1,34 @@
+/* Constats et annotations sont consultés ensemble, sous les données du réseau. */
+.network-journal { padding: 18px clamp(16px, 2.5vw, 32px) 24px; border-top: 1px solid #dce2e8; background: #fff; }
+.network-journal-title { margin: 0 0 10px; color: #17283d; font-size: 16px; font-weight: 620; }
+.network-journal-tabs { display: inline-flex; max-width: 100%; overflow: hidden; border: 1px solid #cbd4df; border-radius: 4px; background: #fff; }
+.network-journal-tabs button { min-width: 100px; min-height: 34px; padding: 6px 12px; border: 0; border-radius: 0; background: #fff; color: #33475b; font-size: 12px; font-weight: 550; }
+.network-journal-tabs button + button { border-left: 1px solid #cbd4df; }
+.network-journal-tabs button[aria-selected="true"] { background: #001a70; color: #fff; }
+.network-journal-tabs button:focus-visible { outline: 2px solid #ee9b19; outline-offset: -3px; }
+.network-journal [role="tabpanel"] { margin-top: 12px; }
+.network-journal [role="tabpanel"][hidden] { display: none; }
+.network-journal [role="tabpanel"]:focus-visible { outline: 2px solid #1057c8; outline-offset: 3px; }
+.network-journal-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.network-journal-columns.deux { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.network-journal-column { min-width: 0; padding: 12px 14px; border: 1px solid #dce5ed; border-radius: 4px; background: #f8fafc; }
+.network-journal-column > h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; color: #29455e; font-size: 13px; font-weight: 600; }
+.network-journal-column > h3 .lettre { display: inline-grid; place-items: center; min-width: 22px; min-height: 22px; }
+.network-journal-context { margin: 0 0 8px; color: #526579; font-size: 12px; }
+.network-journal-vide { margin: 4px 0; color: #607181; font-size: 12px; }
+.network-journal-column .constats { margin: 0; font-size: 12px; }
+.network-journal-column .constats > .discret { margin: 0 0 9px; color: #607181; }
+.network-journal-column .bouton-constat { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid #c5d5e8; border-radius: 4px; background: #fff; color: #164b99; font-size: 12px; font-weight: 600; }
+.network-journal-column .bouton-constat:hover { background: #edf3fd; color: #164b99; }
+.network-journal-column .bouton-constat svg { width: 15px; height: 15px; }
+.network-journal-column .constat-bandeau { margin: 0 0 10px; padding: 8px 10px; border: 1px solid #dce5ed; border-left-width: 2px; border-radius: 4px; background: #fff; }
+.network-journal-column .constat-bandeau ul { list-style: none; margin: 7px 0 0; padding: 0; }
+.network-journal-column .annotations h4 { margin: 0 0 7px; color: #29455e; font-size: 13px; }
+.network-journal-column .annotations > .discret { margin: 0 0 9px; }
+.network-journal-column .annotations ul { margin-bottom: 10px; }
+.network-journal-column .annotations > button { padding: 7px 10px; font-size: 12px; }
+@media (max-width: 760px) {
+  .network-journal-columns.deux { grid-template-columns: minmax(0, 1fr); }
+  .network-journal { padding: 14px 12px 18px; }
+  .network-journal-column { padding: 10px; }
+}

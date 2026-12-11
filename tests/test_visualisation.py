@@ -83,6 +83,18 @@ def config_isolee(tmp_path, monkeypatch):
     visualisation.invalider()
 
 
+def test_seuls_les_avertissements_fondes_sur_les_donnees_sont_affiches():
+    couverte = visualisation.situation(Conn(), T, [], [])
+    assert couverte["avertissements"] == []
+    detail = visualisation.detail_poste(Conn(), "P2", T, [], [])
+    assert detail["hypothese"] == ""
+
+    hors_couverture = visualisation.situation(Conn(False), T, [], [])
+    assert hors_couverture["avertissements"] == [hors_couverture["donnees"]["libelle"]]
+    sans_source = SimpleNamespace(params={"alimentation": {"sources": []}})
+    assert visualisation.avertissements(sans_source, {"couvert": True, "hypotheses": ["Hypothèse métier"]}) == ["Hypothèse métier"]
+
+
 def test_hors_couverture_ne_transforme_pas_les_inconnus_en_coupures():
     s = visualisation.situation(Conn(False), T, [], [])
     assert s["donnees"]["couvert"] is False

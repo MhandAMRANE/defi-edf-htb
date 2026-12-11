@@ -46,7 +46,6 @@ export default function Coque() {
         <img src={`${import.meta.env.BASE_URL}identite/edf.svg`} alt="EDF" />
         <span><strong>Réseau HTB</strong><small>Corse</small></span>
       </Link>
-      <span className="platform-context">Systèmes énergétiques insulaires</span>
       <div className="platform-header-actions">
         <Link onClick={memoriserAvantLien} className="platform-environment" to={{ pathname: "/parametres", search: `?${donnees}` }}>
           {periode && <span>{periode.jeu_fictif ? "Démonstration fictive" : "Réseau de référence"}</span>}

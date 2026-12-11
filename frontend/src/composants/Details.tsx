@@ -6,7 +6,6 @@
 import { lazy, Suspense, useId, useState } from "react";
 import { useOutletContext, useSearchParams } from "react-router-dom";
 import type { AdresseLecture } from "../reseau/useAdresseLecture";
-import Annotations from "./Annotations";
 import SchemaPoste from "./SchemaPoste";
 import ActionsOuvrage from "./ActionsOuvrage";
 import IndicateurDossier, { BlocDossier } from "./IndicateurDossier";
@@ -14,6 +13,7 @@ import Icone from "./Icone";
 import { EtiquetteEtat, EtiquettePoste, RepereTexte } from "./ReperesMetier";
 import { useNomsPostes } from "./noms-postes";
 import BilanReseau from "./BilanReseau";
+import ZoneChargementStable from "./ZoneChargementStable";
 import { BarreSecours, Courbe } from "./Graphiques";
 import {
   C, lisible, mw, parametres, useChargement,
@@ -31,28 +31,43 @@ export default function Details({ colonnes, selection, titreSelection, onSelecti
       <div className="details-titre">
         <h2>{!selection ? "Synthèse" : selection.type === "ligne" ? `Ligne ${titreSelection ?? selection.nom}` : titreSelection ?? selection.nom}</h2>
         {selection && <button className="lien" onClick={() => onSelection(null)}>← Revenir à la synthèse</button>}
-        {!selection && <span className="discret">Cliquez sur un poste ou une ligne de la carte pour voir son détail.</span>}
       </div>
       <div className={colonnes.length > 1 ? "colonnes deux" : "colonnes"}>
-        {colonnes.map((c) => (
-          <div key={c.nom ?? "seul"} className="colonne">
-            {c.nom && <h3><span className="lettre">{c.nom}</span> {c.situation ? lisible(c.situation.instant) : "…"}</h3>}
-            {!c.situation && (!selection || selection.type === "equipement") && (c.erreur ? <p className="erreur" role="alert">{c.erreur}</p> : <p className="discret" role="status">Chargement…</p>)}
-            {!selection && c.situation && <Synthese situation={c.situation} onSelection={onSelection} onScenario={c.onScenario} scenario={c.scenario} />}
-            {selection?.type === "poste" && <FichePoste key={selection.nom} nom={selection.nom} colonne={c} />}
-            {selection?.type === "ligne" && <FicheLigne key={selection.nom} nom={selection.nom} colonne={c} onSelection={onSelection} onCadrerLigne={onCadrerLigne} historiqueInitial={historiqueInitial} />}
-            {c.situation && selection?.type === "equipement" && <FicheEquipement id={selection.nom} colonne={c} onSelection={onSelection} />}
-          </div>
-        ))}
+        {colonnes.map(c => <ColonneDetails key={c.nom ?? "seul"} colonne={c} selection={selection} onSelection={onSelection}
+          onCadrerLigne={onCadrerLigne} historiqueInitial={historiqueInitial} />)}
       </div>
     </section>
   );
 }
 
+type DetailCharge<T> = { donnees: T | null; erreur: string; chargement: boolean; instantAffiche: string };
+
+// La colonne persiste quand l'ouvrage change : sa réservation connaît aussi
+// l'attente de /detail, indépendamment de la situation réseau déjà chargée.
+function ColonneDetails({ colonne: c, selection, onSelection, onCadrerLigne, historiqueInitial }: {
+  colonne: Colonne; selection: Selection; onSelection: Props["onSelection"];
+  onCadrerLigne: Props["onCadrerLigne"]; historiqueInitial: boolean;
+}) {
+  const poste = useDetail<DetailPoste>("/detail/poste", selection?.type === "poste" ? selection.nom : "", c, selection?.type === "poste");
+  const ligne = useDetail<DetailLigne>("/detail/ligne", selection?.type === "ligne" ? selection.nom : "", c, selection?.type === "ligne");
+  const attendreSituation = !c.situation && !c.erreur && (!selection || selection.type === "equipement");
+  return <div className="colonne">
+    {c.nom && <h3><span className="lettre">{c.nom}</span> {c.situation ? lisible(c.situation.instant) : "…"}</h3>}
+    <ZoneChargementStable busy={attendreSituation || poste.chargement || ligne.chargement}>
+      {!c.situation && (!selection || selection.type === "equipement") && (c.erreur ? <p className="erreur" role="alert">{c.erreur}</p> : <p className="discret" role="status">Chargement…</p>)}
+      {!selection && c.situation && <Synthese situation={c.situation} onSelection={onSelection} onScenario={c.onScenario} scenario={c.scenario} />}
+      {selection?.type === "poste" && <FichePoste key={selection.nom} nom={selection.nom} colonne={c} detail={poste} />}
+      {selection?.type === "ligne" && <FicheLigne key={selection.nom} nom={selection.nom} colonne={c} detail={ligne} onSelection={onSelection} onCadrerLigne={onCadrerLigne} historiqueInitial={historiqueInitial} />}
+      {c.situation && selection?.type === "equipement" && <FicheEquipement id={selection.nom} colonne={c} onSelection={onSelection} />}
+    </ZoneChargementStable>
+  </div>;
+}
+
 // ---------------------------------------------------------------- utilitaires
-function useDetail<T>(chemin: string, nom: string, c: Colonne) {
-  const requete = useChargement<T>(chemin, { nom, ...parametres(c.scenario) });
+function useDetail<T>(chemin: string, nom: string, c: Colonne, actif = true) {
+  const requete = useChargement<T>(chemin, actif ? { nom, ...parametres(c.scenario) } : null);
   const [precedent, setPrecedent] = useState<{ nom: string; instant: string; donnees: T } | null>(null);
+  if (precedent && (!actif || precedent.nom !== nom)) setPrecedent(null);
   if (requete.donnees !== null && (precedent?.donnees !== requete.donnees || precedent.nom !== nom)) {
     setPrecedent({ nom, instant: c.scenario.instant, donnees: requete.donnees });
   }
@@ -93,10 +108,10 @@ function Synthese({ situation: s, onSelection, onScenario, scenario }: {
             </BlocDossier>
           )}
 
-          <BlocDossier titre={`Effet d’une perte supplémentaire (N-1)${s.donnees.couvert ? ` · ${s.risques.length} ouvrage(s) critique(s)` : ""}`} icone="contraintes">
-            {!s.donnees.couvert && <p className="discret">Risque N-1 non évalué : cette date n’est pas couverte par les données.</p>}
-            {s.donnees.couvert && s.risques.length === 0 && <p className="discret">Aucune vulnérabilité supplémentaire créée par les indisponibilités de ce scénario. Les fragilités permanentes restent détaillées dans les fiches des postes.</p>}
-            {s.risques.length > 0 && <p className="discret">Vulnérabilités supplémentaires : consommation exposée (barre) et part non reprise par les secours (rouge), classées par déficit.</p>}
+          <BlocDossier titre={`Effet d’une perte supplémentaire${s.donnees.couvert ? ` · ${s.risques.length} ouvrage(s) critique(s)` : ""}`} icone="contraintes">
+            {!s.donnees.couvert && <p className="discret">Effet d’une perte supplémentaire non évalué : cette date n’est pas couverte par les données.</p>}
+            {s.donnees.couvert && s.risques.length === 0 && <p className="discret">Aucune nouvelle exposition à une perte supplémentaire. Fragilités structurelles exclues.</p>}
+            {s.risques.length > 0 && <p className="discret">Consommation exposée · déficit de secours en rouge · tri par déficit.</p>}
             {risques.map((r) => {
               const cible: Selection = r.type === "ligne" ? { type: "ligne", nom: r.court } : { type: "equipement", nom: r.ouvrage };
               return (
@@ -128,7 +143,7 @@ function Synthese({ situation: s, onSelection, onScenario, scenario }: {
               <div><button className="lien" onClick={() => onSelection(o.type === "ligne" && o.ligne
                 ? { type: "ligne", nom: o.ligne }
                 : { type: "equipement", nom: o.id })}>{o.libelle}</button> <EtiquetteEtat etat={o.etat} /></div>
-              <div className="discret">{o.origine === "simulation" ? "ajouté par vous" : `${o.origine}${o.fin ? ` · jusqu'au ${lisible(o.fin)}` : ""}`}</div>
+              <div className="discret">{o.origine === "simulation" ? "Simulation" : `${o.origine}${o.fin ? ` · jusqu'au ${lisible(o.fin)}` : ""}`}</div>
               {o.motif && <RepereTexte nature="motif">{o.motif}</RepereTexte>}
               {o.contraintes.length > 0 && (
                 <ul className="contraintes">{o.contraintes.map((t, i) => <li key={i}>{t}</li>)}</ul>
@@ -165,9 +180,9 @@ function useFocusSchema(cote: "A" | "B" | null) {
 }
 
 // ---------------------------------------------------------------- fiche poste
-function FichePoste({ nom, colonne }: { nom: string; colonne: Colonne }) {
+function FichePoste({ nom, colonne, detail }: { nom: string; colonne: Colonne; detail: DetailCharge<DetailPoste> }) {
   const secteur = useNomsPostes().ville(nom);
-  const { donnees: d, erreur, chargement, instantAffiche } = useDetail<DetailPoste>("/detail/poste", nom, colonne);
+  const { donnees: d, erreur, chargement, instantAffiche } = detail;
   const [choisi, setChoisi] = useState<string | null>(null);
   const memoriserFocus = useFocusSchema(colonne.nom);
   const choisir = (ouvrage: string) => { setChoisi(ouvrage); memoriserFocus(ouvrage); };
@@ -202,7 +217,7 @@ function FichePoste({ nom, colonne }: { nom: string; colonne: Colonne }) {
         </BlocDossier>
         <div className="dossier-pile">
           <BlocDossier titre="Schéma du poste" icone="schema">
-            <p className="discret">Sélectionnez un jeu de barres ou un disjoncteur. Un carré plein indique un disjoncteur fermé, un carré vide un disjoncteur ouvert.</p>
+            <p className="discret">Disjoncteur : carré plein = fermé ; carré vide = ouvert.</p>
             <SchemaPoste schema={d.schema} choisi={choisi} onOuvrage={choisir} />
             {choisi && (
               <div className="choisi">
@@ -210,7 +225,7 @@ function FichePoste({ nom, colonne }: { nom: string; colonne: Colonne }) {
                 <Actions id={choisi} colonne={colonne} chargement={chargement} />
               </div>
             )}
-            <p className="hypothese">{d.hypothese}</p>
+            {d.hypothese && <p className="hypothese">{d.hypothese}</p>}
           </BlocDossier>
           <BlocDossier titre={`Chemins d'alimentation indépendants (${d.chemins.nombre ?? "—"})`} icone="reseau">
             {d.chemins.nombre === null && <p className="discret">Non évalués : date hors couverture des données.</p>}
@@ -224,7 +239,7 @@ function FichePoste({ nom, colonne }: { nom: string; colonne: Colonne }) {
           </BlocDossier>
           <BlocDossier titre="Ouvrages dont la perte couperait ce poste" icone="contraintes">
             {d.alimente === null ? <p className="discret">Menaces non évaluées : date hors couverture des données.</p>
-              : !d.alimente ? <p style={{ color: C.rouge }}>Le poste est déjà coupé : voir les ouvrages indisponibles qui l'isolent.</p>
+              : !d.alimente ? <p style={{ color: C.rouge }}>Poste déjà sans alimentation.</p>
               : d.menaces.length === 0 ? <p className="discret">Aucun : le poste résiste à la perte de n'importe quel ouvrage.</p> : (
                 <ul className="menaces">
                   {d.menaces.map((m) => (
@@ -249,9 +264,6 @@ function FichePoste({ nom, colonne }: { nom: string; colonne: Colonne }) {
               ]}
               repere={d.semaine} />
           </BlocDossier>
-          <BlocDossier titre="Annotations du poste" icone="annotations">
-            <Annotations ouvrage={`P:${d.nom}`} annotations={d.annotations ?? []} instant={instantAffiche} />
-          </BlocDossier>
         </div>
       </div>
     </div>
@@ -259,11 +271,11 @@ function FichePoste({ nom, colonne }: { nom: string; colonne: Colonne }) {
 }
 
 // ---------------------------------------------------------------- fiche ligne
-function FicheLigne({ nom, colonne, onSelection, onCadrerLigne, historiqueInitial }: { nom: string; colonne: Colonne; onSelection: (s: Selection) => void; onCadrerLigne?: (nom: string) => void; historiqueInitial: boolean }) {
+function FicheLigne({ nom, colonne, detail, onSelection, onCadrerLigne, historiqueInitial }: { nom: string; colonne: Colonne; detail: DetailCharge<DetailLigne>; onSelection: (s: Selection) => void; onCadrerLigne?: (nom: string) => void; historiqueInitial: boolean }) {
   const [section, setSection] = useState<"situation" | "historique" | "chantier">(historiqueInitial ? "historique" : "situation");
   const identifiant = useId();
   const noms = useNomsPostes();
-  const { donnees: d, erreur, chargement, instantAffiche } = useDetail<DetailLigne>("/detail/ligne", nom, colonne);
+  const { donnees: d, erreur, chargement, instantAffiche } = detail;
   if (erreur) return <p className="erreur" role="alert">{erreur}</p>;
   if (!d) return <p className="discret" role="status">Chargement…</p>;
   const c = d.consignations;
@@ -321,7 +333,7 @@ function FicheLigne({ nom, colonne, onSelection, onCadrerLigne, historiqueInitia
                 )}
 
               </BlocDossier>
-              <BlocDossier titre={d.etat === "en_service" || d.etat === "degrade" || !d.couvert ? "Conséquence si elle tombait (N-1)" : "Postes privés d'alimentation par son absence"} icone="alimentation">
+              <BlocDossier titre={d.etat === "en_service" || d.etat === "degrade" || !d.couvert ? "Conséquence d’une panne supplémentaire" : "Postes privés d'alimentation par son absence"} icone="alimentation">
                 {!d.couvert ? <p className="discret">Conséquences non évaluées : date hors couverture des données.</p> : d.si_perte.postes.length === 0 ? <p className="discret">Aucun poste coupé : d'autres chemins existent.</p> : (
                   d.si_perte.postes.map((p) => (
                     <div key={p.poste} className="ligne-liste">
@@ -330,9 +342,6 @@ function FicheLigne({ nom, colonne, onSelection, onCadrerLigne, historiqueInitia
                   ))
                 )}
 
-              </BlocDossier>
-              <BlocDossier titre="Annotations de la ligne" icone="annotations">
-                <Annotations ouvrage={d.ouvrage} annotations={d.annotations ?? []} instant={instantAffiche} />
               </BlocDossier>
             </div>
             <div className="dossier-pile">
@@ -380,7 +389,7 @@ function SchemaExtremite({ nom, colonne, onSelection }: { nom: string; colonne: 
       <DateFiche instant={instantAffiche} chargement={chargement} />
       <SchemaPoste schema={detail.schema} choisi={choisi} onOuvrage={choisir} />
       {choisi && <div className="choisi"><code>{choisi}</code><Actions id={choisi} colonne={colonne} chargement={chargement} /></div>}
-      <p className="hypothese">{detail.hypothese}</p>
+      {detail.hypothese && <p className="hypothese">{detail.hypothese}</p>}
     </>}
   </section>;
 }

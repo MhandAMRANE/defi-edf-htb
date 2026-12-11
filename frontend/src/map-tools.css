@@ -39,9 +39,15 @@
 .carte-inspecteur-liens { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 4px; }
 @media (max-width: 700px) { .carte-inspecteur { font-size: 11px; } }
 
-.poste-deploye-fermer { cursor: pointer; pointer-events: all; }
-.poste-deploye-fermer:hover rect, .poste-deploye-fermer:focus-visible rect { fill: #eaf0fa; stroke: #001a70; }
+.poste-deploye :is(.poste-deploye-plus, .poste-deploye-fermer) { cursor: pointer; pointer-events: all; }
+.poste-deploye :is(.poste-deploye-plus, .poste-deploye-fermer):hover rect,
+.poste-deploye :is(.poste-deploye-plus, .poste-deploye-fermer):focus-visible rect { fill: #eaf0fa; stroke: #001a70; }
+.poste-deploye :is(.poste-deploye-plus, .poste-deploye-fermer):focus-visible { outline: 2px solid #001a70; outline-offset: 2px; }
 
 .carte .poste-deploye-tension { font-family: inherit; font-size: 10px; fill: #637083; }
 
 .carte path[data-carte-ouvrage="true"]:focus-visible { outline: none; stroke: #001a70; stroke-opacity: 1; stroke-width: 5; filter: drop-shadow(0 0 2px #fff); }
+
+/* La fenêtre reste dans la carte ; son contenu long défile sans déplacer la vue. */
+.carte .carte-popup .leaflet-popup-content { max-height: none; }
+.carte .carte-popup-decalee .leaflet-popup-tip-container { display: none; }

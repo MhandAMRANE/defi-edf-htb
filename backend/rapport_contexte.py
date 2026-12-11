@@ -145,7 +145,8 @@ def _fiche(type_, nom, detail, focus):
             for p in detail.get("si_perte", {}).get("postes", [])
         ], [5, 4, 4, 4], "Aucun poste affecté dans le modèle à cette date." if detail.get("couvert") else "Non déterminé : hors couverture."))
     elif type_ == "poste":
-        notes += [detail.get("hypothese", "")]
+        if detail.get("hypothese"):
+            notes.append(detail["hypothese"])
         tableaux.append(_table(["Ouvrage menaçant", "Origine du risque"], [
             [m.get("libelle", m["ouvrage"]), "Créé par la situation" if m.get("nouveau") else "Fragilité structurelle"]
             for m in detail.get("menaces", [])

@@ -7,6 +7,7 @@ Une situation = l'état réel du réseau à une date (historique 2025 ou prévis
 Ce module fait le lien entre la base de données et le moteur d'analyse (backend/moteur.py).
 """
 
+import hashlib
 import math
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -124,6 +125,12 @@ def etats_equipements(topo: Topologie, instant: datetime) -> dict:
     }
 
 
+def signature(hors) -> str:
+    """Empreinte d'une situation : l'ensemble exact des ouvrages indisponibles. Deux dates qui ont la même
+    empreinte ont le même schéma de réseau (mêmes lignes, disjoncteurs, transformateurs hors service)."""
+    return hashlib.sha1(",".join(sorted(hors)).encode()).hexdigest()[:12]
+
+
 def ouvrages_hors(etats: dict) -> frozenset:
     return frozenset(
         i
@@ -222,13 +229,7 @@ def longueur_km(topo: Topologie, nom: str) -> float:
 
 
 def avertissements(topo: Topologie, donnees: dict) -> list[str]:
-    textes = [
-        "Architecture interne des postes générée par hypothèse ; schémas non fournis par EDF."
-    ]
-    if not topo.params.get("alimentation", {}).get("sources"):
-        textes.append(
-            "Sources non renseignées : connectivité à une référence stable du réseau complet ; alimentation électrique non démontrée."
-        )
+    textes = []
     if not donnees["couvert"]:
         textes.append(donnees["libelle"])
     return textes + donnees.get("hypotheses", [])
@@ -466,6 +467,7 @@ def construire_situation(
         else "indeterminee",
         "fictifs": fictifs,
         "pertes": pertes,
+        "signature": signature(hors) if donnees["couvert"] else None,
         "kpis": kpis,
         "robustesse": robustesse,
         "bilan_postes": bilan_postes,
@@ -551,7 +553,7 @@ def message(
     return {
         "niveau": "vert",
         "situation": situation_,
-        "probleme": "Aucun nouveau risque N-1 détecté dans le modèle ; les fragilités structurelles restent à examiner.",
+        "probleme": "Aucune nouvelle exposition à une perte supplémentaire détectée dans le modèle ; les fragilités structurelles restent à examiner.",
         "action": "Interpréter ce résultat avec les hypothèses du modèle et les données de secours.",
     }
 
@@ -686,7 +688,7 @@ def detail_poste_etat(
         "menaces": menaces,
         "schema": schema,
         "annotations": notes_poste if notes_poste is not None else (annots or {}).get(f"P:{nom}", []),
-        "hypothese": "Schéma interne généré (règles de config/parametres.json), non fourni par EDF.",
+        "hypothese": "",
     }
 
 
@@ -887,6 +889,7 @@ def frise(
             "indisponibles": len(hors),
             "postes_sans_alimentation": coupes,
             "postes_menaces": len(menaces) if couvert else None,
+            "signature": signature(hors) if couvert else None,
         }
         precedent = segments[-1] if segments else None
         if precedent and all(
@@ -897,6 +900,7 @@ def frise(
                 "indisponibles",
                 "postes_sans_alimentation",
                 "postes_menaces",
+                "signature",
             )
         ):
             precedent["fin"] = seg["fin"]

@@ -51,3 +51,13 @@ test('un changement d’ouvrage écarte les anciennes rubriques incompatibles sa
 test('les choix contextuels passent dans chaque format d’export', () => {
   for(const format of ['html','docx']) assert.deepEqual(optionsExportRapport(['historique_selection','fiche_selection','carte'],format),{sections:'carte,fiche_selection,historique_selection',format});
 });
+
+test('le modèle schémas contient les trois éléments demandés et conserve le scénario B', () => {
+  const modele = MODELES_RAPPORT.find(m => m.id === 'schemas_contraintes');
+  assert.ok(modele, 'le modèle carte, contraintes et sous-schémas doit être proposé');
+  assert.deepEqual(modele.rubriques, ['carte', 'contraintes', 'schemas']);
+  const url = new URLSearchParams('a=2027-01-04T10:00&b=2027-03-01T08:00&rapport=b&fb=L:B&sel=poste:Poste15');
+  const suivant = modifierRubriques(url, modele.rubriques);
+  for (const [cle, valeur] of url) assert.equal(suivant.get(cle), valeur);
+  assert.deepEqual(optionsExportRapport(lireRubriques(suivant), 'docx'), {sections:'carte,contraintes,schemas',format:'docx'});
+});

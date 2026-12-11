@@ -3,7 +3,9 @@
 //   2. l'import : on enregistre les chantiers valides.
 // En bas : les conflits du planning et le journal des imports.
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import VigilanceTravaux from "../composants/VigilanceTravaux";
+import { erreurFichierTravaux, MODELE_TRAVAUX_CSV } from "../imports-travaux";
+import { lienSituationPlanning } from "../planning";
 import { useNomsPostes } from "../composants/noms-postes";
 import {
   API,
@@ -36,13 +38,6 @@ type Apercu = {
   lignes: LigneApercu[];
 };
 type ResultatImport = Apercu & { import_id: number; nb_importees: number; nb_doublons?: number };
-type Conflit = {
-  instant: string;
-  score: number;
-  niveau: string;
-  message: string;
-  chantiers_en_cause: { nom: string; motif: string }[];
-};
 type Import = {
   id: number;
   fichier: string;
@@ -67,7 +62,7 @@ async function envoyer(chemin: string, fichier: File, signal?: AbortSignal) {
   return r.json();
 }
 
-export default function Importer({ actif = true }: { actif?: boolean }) {
+export default function Importer({ actif = true, debut, fin, onVoirPlanning }: { actif?: boolean; debut?: string | null; fin?: string | null; onVoirPlanning?: (debut: string) => void }) {
   const noms = useNomsPostes();
   const [fichier, setFichier] = useState<File | null>(null);
   const [apercu, setApercu] = useState<Apercu | null>(null);
@@ -81,15 +76,12 @@ export default function Importer({ actif = true }: { actif?: boolean }) {
   const [enregistrement, setEnregistrement] = useState(false);
   const lectureCourante = useRef<AbortController | null>(null);
   const importEnCours = useRef(false);
-  const [toutVoir, setToutVoir] = useState(false);
 
   // Les hooks annulent les lectures devenues obsolètes et se rafraîchissent après import.
-  const { periode, erreur: erreurPeriode } = usePeriodeEtat();
-  const d = periode?.prevision?.debut.slice(0, 16) ?? maintenant();
-  const f = periode?.prevision?.fin.slice(0, 16) ?? decaler(d, 24 * 120);
-  const controle = useChargement<Conflit[]>("/travaux/conflits", actif && periode ? { debut: d, fin: f } : null);
+  const { periode } = usePeriodeEtat();
+  const d = debut ?? periode?.prevision?.debut.slice(0, 16) ?? maintenant();
+  const f = fin ?? decaler(d, 24 * 7);
   const imports = useChargement<Import[]>("/imports", actif ? {} : null);
-  const conflits = controle.donnees ?? [];
   const journal = imports.donnees ?? [];
   useEffect(() => () => lectureCourante.current?.abort(), []);
 
@@ -100,11 +92,14 @@ export default function Importer({ actif = true }: { actif?: boolean }) {
     const controleur = new AbortController();
     lectureCourante.current = controleur;
     setLecture(true);
+    setRemplacer(false);
     setFichier(f);
     setApercu(null);
     setResultatImport(null);
     setMessage("");
     setErreur("");
+    const erreurFichier = erreurFichierTravaux(f);
+    if (erreurFichier) {setErreur(erreurFichier); setLecture(false); return;}
     try {
       const resultat = await envoyer("/travaux/apercu", f, controleur.signal);
       if (!controleur.signal.aborted) setApercu(resultat);
@@ -127,7 +122,7 @@ export default function Importer({ actif = true }: { actif?: boolean }) {
         fichier,
       );
       const doublons = r.nb_doublons ? ` ${r.nb_doublons} doublon(s) déjà présent(s).` : "";
-      const rejets = r.nb_erreurs ? ` ${r.nb_erreurs} ligne(s) rejetée(s), à corriger dans le fichier.` : "";
+      const rejets = r.nb_erreurs ? ` ${r.nb_erreurs} ligne(s) rejetée(s).` : "";
       setMessage(`${r.nb_importees} chantier(s) importé(s).${doublons}${rejets}`);
       setResultatImport(r);
       setApercu(null);
@@ -147,6 +142,7 @@ export default function Importer({ actif = true }: { actif?: boolean }) {
 
   return (
     <>
+      <div className="wr-import-instructions"><h2>Importer un programme en deux étapes</h2><p><strong>1. Vérifier</strong> le fichier sans enregistrer. <strong>2. Importer</strong> les chantiers sans erreur ; les avertissements restent à examiner.</p><a href={MODELE_TRAVAUX_CSV} download="modele_travaux.csv">Télécharger le modèle CSV à compléter</a><details><summary>Format attendu et règles d’import</summary><p>CSV séparé par des points-virgules ou des virgules, ou première feuille d’un XLSX. Maximum : 20 Mo et 2 000 chantiers.</p><p><strong>Ligne</strong> : nom ou code exact du référentiel, par exemple Poste16-Poste25_A. <strong>Début / Fin</strong> : dates locales Europe/Paris, par exemple 2027-03-01 08:00. La fin doit suivre le début. <strong>Motif</strong> est facultatif.</p><p>L’ajout complète le planning et ignore les doublons identiques. Le remplacement supprime tous les travaux prévisionnels non commencés, même hors des dates du fichier ; il conserve les pannes et les travaux déjà commencés.</p></details></div>
       {/* ---------- La zone de dépôt ---------- */}
       <label
         className={`depot ${survol ? "survol" : ""}`}
@@ -182,18 +178,15 @@ export default function Importer({ actif = true }: { actif?: boolean }) {
             e.currentTarget.value = "";
           }}
         />
-        <strong>Déposez ici le programme de travaux</strong>
-        <span>
-          ou cliquez pour choisir un fichier (CSV ou Excel, colonnes : Ligne,
-          Début, Fin, Type de travaux)
-        </span>
+        <strong>Programme de travaux</strong>
+        <span>CSV ou XLSX · Colonnes requises : Ligne, Début, Fin · Motif facultatif</span>
         {fichier && <em>{fichier.name}</em>}
       </label>
 
       {erreur && <div className="erreur" role="alert">{erreur}</div>}
       {lecture && <p role="status">Vérification du fichier…</p>}
       {enregistrement && <p role="status">Enregistrement du programme…</p>}
-      {message && <div className={`alerte ${resultatImport?.nb_erreurs ? "orange" : "vert"}`} role="status">{message}</div>}
+      {message && <div className={`alerte ${resultatImport?.nb_erreurs ? "orange" : "vert"}`} role="status">{message}{onVoirPlanning && resultatImport?.lignes.find(l=>l.statut !== "erreur" && l.debut) && <button type="button" onClick={()=>onVoirPlanning(resultatImport.lignes.find(l=>l.statut !== "erreur" && l.debut)!.debut!)}>Voir les travaux dans le planning</button>}</div>}
 
       {/* ---------- L'aperçu ---------- */}
       {rapport && (
@@ -213,12 +206,12 @@ export default function Importer({ actif = true }: { actif?: boolean }) {
               <tr>
                 <th></th>
                 <th>N°</th>
-                <th>Ligne dans le fichier</th>
-                <th>Ligne reconnue</th>
+                <th>Ligne source</th>
+                <th>Ouvrage reconnu</th>
                 <th>Début</th>
                 <th>Fin</th>
                 <th>Travaux</th>
-                <th>Remarques</th>
+                <th>Contrôle</th>
               </tr>
             </thead>
             <tbody>
@@ -244,52 +237,21 @@ export default function Importer({ actif = true }: { actif?: boolean }) {
                 disabled={enregistrement}
                 onChange={(e) => setRemplacer(e.target.checked)}
               />
-              Remplacer les travaux prévus qui n’ont pas encore commencé
+              Remplacer tous les travaux prévisionnels non commencés
             </label>
+            {remplacer && <p className="wr-coverage">Les travaux prévisionnels futurs existants seront supprimés sur l’ensemble du planning, puis remplacés par les lignes valides du fichier. Les avertissements de l’aperçu sont calculés avant remplacement.</p>}
             <button
               className="bouton"
               disabled={aImporter === 0 || enregistrement || lecture}
               onClick={importer}
             >
-              {enregistrement ? "Import en cours…" : `Importer les ${aImporter} chantier(s) valides`}
+              {enregistrement ? "Import en cours…" : `Importer les ${aImporter} chantier(s) importables`}
             </button>
           </div>}
         </div>
       )}
 
-      {/* ---------- Les conflits du planning ---------- */}
-      <div className="carte-blanche">
-        <h3>Moments où le planning fragilise le réseau (risque N-1)</h3>
-        {(erreurPeriode || controle.erreur) && <p className="erreur" role="alert">{erreurPeriode || controle.erreur}</p>}
-        {(controle.chargement || (!periode && !erreurPeriode)) && <p role="status">Analyse des conflits du programme…</p>}
-        {controle.donnees && conflits.length === 0 && <p>Aucun conflit détecté.</p>}
-        <ul className="conflits">
-          {/* les plus graves d'abord (score le plus bas), et seulement 5 sauf si on demande tout */}
-          {[...conflits]
-            .sort((a, b) => a.score - b.score)
-            .slice(0, toutVoir ? undefined : 5)
-            .map((c) => (
-              <li key={c.instant}>
-                <span className={`badge ${c.niveau}`}>{c.score}/100</span>
-                <strong>{lisible(c.instant)}</strong> : {c.message}
-                <div className="sous">
-                  Chantiers en cause :{" "}
-                  {c.chantiers_en_cause.map((x) => x.nom).join(", ")}
-                </div>
-                <Link to={`/?instant=${c.instant.slice(0, 16)}`}>
-                  Voir sur la carte →
-                </Link>
-              </li>
-            ))}
-        </ul>
-        {conflits.length > 5 && (
-          <button onClick={() => setToutVoir(!toutVoir)}>
-            {toutVoir
-              ? "Afficher seulement les 5 plus graves"
-              : `Tout afficher (${conflits.length})`}
-          </button>
-        )}
-      </div>
+      <VigilanceTravaux actif={actif} debut={d} fin={f} lienCarte={e=>lienSituationPlanning(new URLSearchParams(),e,d)} nomLigne={noms.texte} />
 
       {/* ---------- Le journal des imports ---------- */}
       <div className="carte-blanche">

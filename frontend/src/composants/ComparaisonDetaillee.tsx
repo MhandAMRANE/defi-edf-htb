@@ -2,6 +2,7 @@ import { mw, type LigneSituation, type Selection, type Situation } from "../api"
 import { EtiquetteEtat, EtiquettePoste, RepereTexte } from "./ReperesMetier";
 import { useNomsPostes } from "./noms-postes";
 import { BlocDossier } from "./IndicateurDossier";
+import "./comparaison-compact.css";
 
 export default function ComparaisonDetaillee({ a, b, onSelection }: { a: Situation; b: Situation; onSelection: (s: Selection) => void }) {
   const noms = useNomsPostes();
@@ -16,12 +17,28 @@ export default function ComparaisonDetaillee({ a, b, onSelection }: { a: Situati
   const equipements = [...new Set([...equipementsA.keys(), ...equipementsB.keys()])].filter((id) => equipementsA.get(id)?.etat !== equipementsB.get(id)?.etat);
   const postesA = new Map(a.postes.map((p) => [p.nom, p]));
   const postes = b.postes.filter((p) => p.statut !== postesA.get(p.nom)?.statut || p.menace !== postesA.get(p.nom)?.menace);
+  const total = lignes.length + equipements.length + postes.length;
+  const couvertureIncomplete = !a.donnees.couvert || !b.donnees.couvert;
 
   return (
     <section className="details comparaison-detaillee">
-      <h2>Comparaison détaillée A / B</h2>
-      {(!a.donnees.couvert || !b.donnees.couvert) && <p className="avertissements">Une des dates est hors couverture : les états inconnus ne permettent pas de conclure à une amélioration ou une dégradation du réseau.</p>}
-      <div className="dossier-grille comparaison-groupes">
+      <details className="comparaison-ecarts">
+        <summary>
+          <span className="comparaison-ecarts-intro">
+            <strong role="heading" aria-level={2}>Écarts A / B</strong>
+            <span>{total === 0 ? "Aucun écart" : `${total} écart${total > 1 ? "s" : ""}`}</span>
+          </span>
+          <span className="comparaison-ecarts-comptes">
+            <span>Lignes <b>{lignes.length}</b></span>
+            <span>Équipements <b>{equipements.length}</b></span>
+            <span>Postes <b>{postes.length}</b></span>
+          </span>
+          {couvertureIncomplete && <span className="comparaison-ecarts-alerte">Une date hors couverture</span>}
+          <span className="comparaison-ecarts-action" aria-hidden="true">Détails <span className="comparaison-ecarts-chevron">⌄</span></span>
+        </summary>
+        <div className="comparaison-ecarts-contenu">
+          {couvertureIncomplete && <p className="avertissements">Comparaison non concluante : une date est hors couverture.</p>}
+          <div className="dossier-grille comparaison-groupes">
         <BlocDossier titre={`Lignes (${lignes.length} différence${lignes.length > 1 ? "s" : ""})`} icone="schema" className="dossier-bloc-large">
           {lignes.length === 0 ? <p className="discret">Aucune différence d’état, de configuration ou de transit.</p> : <div className="table-scroll" tabIndex={0} role="region" aria-label="Lignes, comparaison A et B"><table>
             <thead><tr><th scope="col">Ligne</th><th scope="col">État A</th><th scope="col">État B</th><th scope="col">Transit A / B</th><th scope="col">Motifs et annotations</th></tr></thead>
@@ -49,7 +66,9 @@ export default function ComparaisonDetaillee({ a, b, onSelection }: { a: Situati
             return <tr key={p.nom}><td><button className="lien" onClick={() => onSelection({ type: "poste", nom: p.nom })}>{p.nom}</button></td><td><EtiquettePoste statut={x?.statut ?? "inconnu"} menace={x?.menace} /></td><td><EtiquettePoste statut={p.statut} menace={p.menace} /></td></tr>;
           })}</tbody></table></div>}
         </BlocDossier>
-      </div>
+          </div>
+        </div>
+      </details>
     </section>
   );
 }
@@ -57,7 +76,7 @@ export default function ComparaisonDetaillee({ a, b, onSelection }: { a: Situati
 function EtatLigne({ ligne }: { ligne?: LigneSituation }) {
   return <div className="comparaison-etats">
     <EtiquetteEtat etat={ligne?.etat} />
-    {ligne?.critique && <EtiquetteEtat etat="menace">Exposition N-1</EtiquetteEtat>}
+    {ligne?.critique && <EtiquetteEtat etat="menace">Exposition à une perte de plus</EtiquetteEtat>}
     {ligne?.ouverte_par && <span>Ouverte par {ligne.ouverte_par}</span>}
   </div>;
 }

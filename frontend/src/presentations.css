@@ -1,0 +1,98 @@
+/* Diapositives proportionnelles : le même contenu sert à l’aperçu et au PPTX. */
+.presentation-reader { width: 100%; min-width: 0; align-self: flex-start; font-family: Arial, sans-serif; outline-offset: -2px; }
+.presentation-reader:focus-visible { outline: 2px solid #001a70; }
+.presentation-navigation { display: flex; align-items: center; gap: 8px; padding: 0 0 12px; color: #52677e; font-size: 11px; }
+.presentation-navigation > button { border: 1px solid #bfcbd8; background: #fff; color: #21384e; min-height: 32px; min-width: 32px; padding: 4px 9px; cursor: pointer; }
+.presentation-navigation > button:disabled { opacity: .4; cursor: default; }
+.presentation-navigation > button:not(:disabled):hover { background: #edf2f8; }
+.presentation-navigation > button:focus-visible { outline: 2px solid #001a70; outline-offset: 2px; }
+.presentation-navigation > span[aria-live] { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; }
+.presentation-current-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.presentation-navigation .presentation-fullscreen { margin-left: auto; white-space: nowrap; font-size: 10px; }
+.presentation-stage { width: 100%; container-type: inline-size; }
+.presentation-slide { aspect-ratio: 16 / 9; background: white; color: #21384e; padding: 4.1cqw 4.8cqw 2.8cqw; display: flex; flex-direction: column; border: 1px solid #cbd3dd; box-shadow: 0 2px 6px #21384e0b; overflow: hidden; }
+.presentation-slide header { flex: none; }
+.presentation-kicker { color: #63758a; text-transform: uppercase; font-size: .9cqw; letter-spacing: .13em; }
+.presentation-slide h3 { font-family: Arial, sans-serif; font-size: 3.2cqw; font-weight: 600; line-height: 1.15; color: #21384e; margin: .9cqw 0 0; overflow-wrap: anywhere; }
+.presentation-slide header > p { font-size: 1.3cqw; line-height: 1.4; color: #647284; margin: 1cqw 0 0; }
+.presentation-slide-content { flex: 1; min-height: 0; padding-top: 2.6cqw; display: flex; flex-direction: column; }
+.presentation-slide footer { display: flex; flex: none; gap: 2cqw; align-items: flex-end; color: #647284; font-size: .85cqw; line-height: 1.35; padding-top: 1.2cqw; }
+.presentation-slide footer > :first-child { flex: 1; }
+.presentation-slide footer > :last-child:not(:first-child) { font-variant-numeric: tabular-nums; }
+.presentation-slide-couverture { border-top: .65cqw solid #001a70; justify-content: center; padding-top: 7cqw; }
+.presentation-slide-couverture h3 { font-size: 4.3cqw; max-width: 88%; line-height: 1.15; }
+.presentation-slide-couverture header > p { font-size: 1.8cqw; margin-top: 2.2cqw; }
+.presentation-slide-couverture .presentation-slide-content { padding-top: 4cqw; }
+.presentation-prose { display: grid; align-content: start; gap: 2cqw; color: #3b5064; font-size: 1.85cqw; line-height: 1.45; }
+.presentation-prose > p { white-space: pre-line; overflow-wrap: anywhere; }
+.presentation-slide-couverture .presentation-prose { font-size: 1.7cqw; max-width: 88%; }
+.presentation-data-table, .presentation-metrics { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 1.55cqw; line-height: 1.4; }
+.presentation-data-table th, .presentation-metrics thead th { color: #21384e; text-align: left; font-weight: 600; background: #edf1f5; }
+.presentation-data-table :is(th,td) { padding: .85cqw 1cqw; border-bottom: 1px solid #d5dce3; vertical-align: top; overflow-wrap: anywhere; white-space: pre-line; }
+.presentation-data-table tbody tr:nth-child(even) { background: #f9fafb; }
+.presentation-metrics :is(th,td) { padding: 1.2cqw .85cqw; border-bottom: 1px solid #d5dce3; vertical-align: middle; overflow-wrap: anywhere; }
+.presentation-metrics th:first-child { width: 46%; text-align: left; }
+.presentation-metrics tbody th { color: #3b5064; font-weight: 400; }
+.presentation-metrics td, .presentation-metrics thead th:not(:first-child) { font-variant-numeric: tabular-nums; text-align: right; }
+.presentation-metrics td { font-size: 2cqw; font-weight: 600; }
+.presentation-exhibit-note { margin-top: 1.5cqw; color: #647284; font-size: 1.15cqw; line-height: 1.4; }
+.presentation-images { display: flex; flex: 1; min-height: 0; gap: 2cqw; }
+.presentation-images figure { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: center; margin: 0; }
+.presentation-images img { object-fit: contain; width: 100%; flex: 1; min-height: 0; }
+.presentation-images figcaption { flex: none; color: #52677e; font-size: 1.1cqw; padding-top: .6cqw; }
+.presentation-chart { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.presentation-chart svg { flex: 1; min-height: 0; width: 100%; overflow: visible; }
+.presentation-chart svg text { font-size: 14px; fill: #63758a; font-family: Arial, sans-serif; }
+.presentation-chart-legend { display: flex; flex-wrap: wrap; gap: .8cqw 2cqw; font-size: 1.1cqw; color: #52677e; }
+.presentation-chart-legend span { display: inline-flex; gap: .6cqw; align-items: center; }
+.presentation-chart-legend i { width: 1.7cqw; height: .3cqw; }
+.presentation-chart-gap { color: #647284; font-size: .95cqw; }
+.presentation-no-data { font-size: 1.8cqw; color: #63758a; padding-top: 5cqw; }
+.presentation-speaker-notes { margin-top: 14px; color: #52677e; font-size: 11px; line-height: 1.6; }
+.presentation-speaker-notes summary { cursor: pointer; }
+.presentation-speaker-notes p { margin-top: 7px; max-width: 75em; }
+.presentation-fullscreen-error { color: #95502e; font-size: 11px; padding: 0 0 8px; }
+.presentation-reader:fullscreen { background: #e4e7ec; padding: 12px 24px; display: flex; flex-direction: column; align-items: center; overflow-y: auto; }
+.presentation-reader:fullscreen .presentation-navigation { width: 100%; max-width: calc((100dvh - 90px) * 16 / 9); }
+.presentation-reader:fullscreen .presentation-stage { width: min(100%, calc((100dvh - 90px) * 16 / 9)); }
+.presentation-reader:fullscreen .presentation-speaker-notes { display: none; }
+@media (min-width: 851px) {
+  .reports-workspace.is-presentation .reports-canvas { container-type: size; }
+  .presentation-reader:not(:fullscreen) { height: 100%; display: flex; flex-direction: column; align-items: center; }
+  .presentation-reader:not(:fullscreen) .presentation-navigation { width: 100%; flex: none; }
+  .presentation-reader:not(:fullscreen) .presentation-stage { width: min(100%, calc(max(160px, 100cqh - 84px) * 16 / 9)); flex: none; }
+  .presentation-reader:not(:fullscreen) .presentation-speaker-notes { width: 100%; flex: none; }
+}
+@media (max-width: 540px) { .presentation-current-title { display: none; } .presentation-navigation { gap: 5px; } .presentation-reader:fullscreen { padding: 12px; } }
+
+/* Gabarit de revue technique : même identité et mêmes repères que le PowerPoint. */
+.presentation-slide { padding-top: 2.6cqw; box-shadow: none; }
+.presentation-brand { display: flex; align-items: flex-start; justify-content: space-between; min-height: 3cqw; gap: 2cqw; }
+.presentation-brand img { width: 7.9cqw; height: 3.37cqw; object-fit: contain; flex: none; }
+.presentation-kicker { text-transform: none; letter-spacing: 0; font-size: 1cqw; }
+.presentation-slide h3 { position: relative; margin-top: .5cqw; color: #001a70; }
+.presentation-slide:not(.presentation-slide-couverture) h3::before { content: ""; position: absolute; top: 0; bottom: 0; left: -2cqw; width: .42cqw; background: #ff5e11; }
+.presentation-slide-content { padding-top: 2.2cqw; }
+.presentation-slide footer { border-top: 1px solid #d5dce3; margin-top: 1cqw; padding-top: .8cqw; }
+.presentation-slide-couverture { border-top: 1px solid #cbd3dd; padding-top: 5.1cqw; }
+.presentation-slide-couverture .presentation-brand { flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: 3.4cqw; min-height: 6.1cqw; margin-bottom: 5.5cqw; }
+.presentation-slide-couverture .presentation-brand img { width: 14.3cqw; height: 6.1cqw; }
+.presentation-slide-couverture .presentation-kicker { font-size: 1.8cqw; color: #001a70; }
+.presentation-slide-couverture h3 { font-size: 4.2cqw; max-width: 100%; margin-top: 0; }
+.presentation-slide-couverture h3::before { content: ""; display: block; width: 6.4cqw; height: .42cqw; background: #ff5e11; margin-bottom: 2.1cqw; }
+.presentation-slide-couverture header > p { font-size: 1.8cqw; }
+.presentation-slide-couverture .presentation-slide-content { padding-top: 2.4cqw; }
+.presentation-slide-couverture .presentation-prose { font-size: 1.7cqw; gap: 1.2cqw; max-width: 100%; }
+.presentation-data-table, .presentation-metrics { font-size: 1.7cqw; }
+.presentation-data-table thead th, .presentation-metrics thead th { background: #001a70; color: #fff; }
+.presentation-data-table :is(th,td) { border-bottom-color: #d5dce3; padding-top: .9cqw; padding-bottom: .9cqw; }
+.presentation-data-table tbody tr:nth-child(even) { background: #f3f5f8; }
+.presentation-metrics td { font-size: 2.6cqw; color: #001a70; }
+.presentation-metrics :is(th,td) { padding-top: 1.15cqw; padding-bottom: 1.15cqw; }
+.presentation-exhibit-note { border-left: .25cqw solid #ff5e11; padding-left: 1cqw; color: #3b5064; }
+
+.presentation-slide { position: relative; }
+.presentation-slide > header, .presentation-slide-content, .presentation-slide > footer { position: relative; }
+.presentation-cover-territoire { position: absolute; width: 19.1cqw; height: 33cqw; right: 8.9cqw; top: 13.1cqw; object-fit: contain; }
+.presentation-slide-couverture h3, .presentation-slide-couverture header > p, .presentation-slide-couverture .presentation-prose { max-width: 68%; }
+.presentation-slide h3 { display: block; }

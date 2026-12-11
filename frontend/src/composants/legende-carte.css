@@ -36,8 +36,8 @@
 .legende-carte-bouton[aria-expanded="true"] .legende-carte-chevron { transform: rotate(180deg); }
 
 .legende-carte-contenu {
-  width: min(250px, 72vw);
-  max-height: min(190px, calc(var(--hauteur-carte, 400px) * .44));
+  width: min(300px, 78vw);
+  max-height: min(230px, calc(var(--hauteur-carte, 400px) * .5));
   overflow: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
@@ -52,3 +52,8 @@
 .legende-carte dd > span { display: inline-flex; align-items: baseline; gap: 6px; }
 .legende-carte dd :is(i, .rond, .bulle-legende, svg) { flex-shrink: 0; align-self: center; margin: 0; }
 .legende-carte .discret { font-size: 11px; color: #455668; }
+
+.legende-carte .legende-mode { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; }
+.legende-carte .legende-mode :is(b, .discret) { grid-column: 1 / -1; }
+.legende-carte .legende-reperes .discret { margin: 4px 0 0; }
+.legende-carte .rond.petit { width: 8px; height: 8px; }

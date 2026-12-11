@@ -15,15 +15,17 @@ export default function PosteSurCarte({ detail, erreur, actualisation, afficherA
     ...(detail.schema.couplage ? [{ ...detail.schema.couplage, libelle: "Disjoncteur de couplage" }] : []),
   ] : [];
   const element = elements.find(e => e.id === choisi);
+  // Le schéma déployé suffit à identifier le poste. La barre n'occupe la carte
+  // que si elle contient une action, un secours ou un état à signaler.
+  if (!element && !onSecours && !planPoste && !erreur && detail) return null;
   return <aside className="carte-inspecteur" aria-busy={actualisation} aria-label={`Commandes de ${libelle}`}>
     <div className="carte-inspecteur-titre"><strong>{libelle}</strong><button type="button" className="lien" onClick={onReduire}>Réduire le poste ×</button></div>
-    <p>{poste.statut === "inconnu" ? "Alimentation inconnue" : poste.statut === "sans_alimentation" ? "Sans alimentation" : poste.menace ? "Alimenté · exposé N-1" : "Alimenté"} · {mw(poste.secours.conso_mw)} · secours {mw(poste.secours.reprise_mw)}</p>
-    {planPoste && <p>Avec ce plan : {planPoste.role ? { reconnecte: "réalimenté par le 90 kV", securise: "sécurité N-1 rétablie", coupe: "reste coupé", menace: "reste vulnérable (N-1)" }[planPoste.role] : "état conservé"}{planPoste.u_kv != null && <> · tension calculée {planPoste.u_kv} kV</>}</p>}
+    <p>{poste.statut === "inconnu" ? "Alimentation inconnue" : poste.statut === "sans_alimentation" ? "Sans alimentation" : poste.menace ? "Alimenté · exposé à une perte de plus" : "Alimenté"} · {mw(poste.secours.conso_mw)} · secours {mw(poste.secours.reprise_mw)}</p>
+    {planPoste && <p>Avec ce plan : {planPoste.role ? { reconnecte: "réalimenté par le 90 kV", securise: "tenue à une perte supplémentaire rétablie", coupe: "reste coupé", menace: "reste vulnérable à une perte de plus" }[planPoste.role] : "état conservé"}{planPoste.u_kv != null && <> · tension calculée {planPoste.u_kv} kV</>}</p>}
     {erreur ? <p className="erreur" role="alert">{erreur}</p> : !detail ? <p role="status">Actualisation du schéma…</p> : element ? <div className="carte-inspecteur-action">
       <strong>{element.libelle}</strong><span>{actualisation ? "Actualisation…" : LIBELLE_ETAT[element.etat]}</span>
       {afficherActions && <ActionsOuvrage id={element.id} scenario={scenario} situation={situation} onScenario={actualisation ? undefined : onScenario} />}
-    </div> : <p className="discret">Cliquez sur un disjoncteur ou un jeu de barres dans le graphe.</p>}
-    {poste.annotations?.length > 0 && <details><summary>Annotations ({poste.annotations.length})</summary><ul>{poste.annotations.map((a, i) => <li key={a.id ?? i}>{a.degrade && <b>Dégradée · </b>}{a.texte} — {a.auteur}</li>)}</ul></details>}
-    <div className="carte-inspecteur-liens">{onSecours && <button className="lien" onClick={onSecours}>Chercher un secours</button>}{onDossier && <button className="lien" onClick={onDossier}>Ouvrir la fiche complète ↓</button>}</div>
+    </div> : null}
+    <div className="carte-inspecteur-liens">{onSecours && <button className="lien" onClick={onSecours}>Chercher un secours</button>}{onDossier && !detail && <button className="lien" onClick={onDossier}>Ouvrir la fiche complète ↓</button>}</div>
   </aside>;
 }

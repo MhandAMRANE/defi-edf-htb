@@ -1,0 +1,73 @@
+/* La relecture occupe une bande sous la carte et la redimensionne à l'ouverture. */
+.network-map-information { flex: 0 0 auto; }
+.network-time-console { --replay-gutter: 16px; }
+.network-dual-body .network-time-console { --replay-gutter: 14px; }
+.network-time-console .network-replay { position: relative; min-width: 0; }
+/* Un poste déployé conserve une carte lisible ; le bloc grandit pour accueillir la frise. */
+.network-single-body:has(> .network-map-panel[data-replay-open="true"] .poste-deploye) { height: auto; }
+.network-single-body > .network-map-panel[data-replay-open="true"]:has(.poste-deploye) .network-map-surface {
+  flex: 0 0 max(600px, calc(100dvh - 300px));
+  min-height: max(600px, calc(100dvh - 300px));
+}
+.network-replay-command { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
+.network-time-console .network-replay-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 10px; min-height: 34px; border: 1px solid #d5dee8; border-radius: 4px; background: #fff; color: #35516c; font-size: 12px; font-weight: 550; line-height: 1.4; }
+.network-time-console .network-replay-toggle:hover { background: #f3f6fa; border-color: #b7c8db; color: #164da0; }
+.network-time-console .network-replay-toggle[aria-expanded=true] { border-color: #b3c9e6; background: #f0f5fc; color: #164da0; }
+.network-replay-toggle[aria-expanded=true] .network-replay-chevron { transform: rotate(180deg); }
+.network-replay-command > time { color: #657789; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.network-time-console .network-replay-panel {
+  position: relative;
+  z-index: auto;
+  max-height: 0;
+  margin-inline: calc(-1 * var(--replay-gutter));
+  padding: 0 var(--replay-gutter);
+  overflow: hidden;
+  border: 0 solid #dce5ed;
+  border-radius: 0;
+  background: #f7f9fc;
+  color: #22374b;
+  box-shadow: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: max-height .26s ease, padding .26s ease, opacity .18s ease, border-width .26s ease;
+}
+.network-time-console .network-replay-panel[data-open="true"] {
+  max-height: min(330px, 46dvh);
+  padding: 10px var(--replay-gutter) 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-block-width: 1px;
+  opacity: 1;
+  pointer-events: auto;
+}
+.network-replay-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.network-replay-header > h2 { margin: 0; color: #22374b; font-size: 13px; font-weight: 650; line-height: 1.4; }
+.network-time-console .network-replay-close { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; flex: 0 0 30px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: #63788b; }
+.network-time-console .network-replay-close:hover { background: #eaf0f6; border-color: #d7e0e9; color: #22374b; }
+.network-replay :is(button,input):focus-visible { outline: 2px solid #1761cb; outline-offset: 3px; }
+.network-time-console .network-replay-panel .frise-boutons { gap: 6px; align-items: center; }
+.network-time-console .network-replay-panel .network-date-form { flex: 0 0 auto; margin-bottom: 0; }
+.network-time-console .network-replay-panel .network-date-form > div { flex-wrap: nowrap; gap: 6px; }
+.network-time-console .network-replay-panel .network-date-form input { width: 190px; }
+.network-time-console .network-replay-panel .frise-range { margin: 6px 0; }
+.network-time-console .network-replay-panel .frise-fenetre { position: relative; left: auto !important; right: auto; top: auto; bottom: auto; width: 100%; margin-top: 12px; box-shadow: none; }
+.network-time-console .network-replay-panel .frise-info { margin-bottom: 0; }
+@media (max-width: 600px) {
+  .network-single-body .network-map-surface { transition: flex-basis .26s ease, min-height .26s ease; }
+  .network-single-body .network-map-panel[data-replay-open="true"]:not(:has(.poste-deploye)) .network-map-surface { flex-basis: 250px; min-height: 250px; }
+  .network-single-body > .network-map-panel[data-replay-open="true"]:has(.poste-deploye) .network-map-surface {
+    flex-basis: clamp(360px, 55dvh, 500px);
+    min-height: clamp(360px, 55dvh, 500px);
+  }
+  .network-time-console { --replay-gutter: 12px; }
+  .network-time-console .network-replay-panel { padding-inline: var(--replay-gutter); }
+  .network-time-console .network-replay-panel .network-date-form input { width: 180px; }
+  .network-replay-command { gap: 8px; }
+  .network-replay-command > time { font-size: 11px; }
+  .network-time-console .network-replay-toggle { gap: 6px; padding-inline: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .network-single-body .network-map-surface { transition: none; }
+  .network-time-console .network-replay-panel { transition: none; }
+}
