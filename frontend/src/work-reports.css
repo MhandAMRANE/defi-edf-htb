@@ -130,6 +130,8 @@
 /* Aide et périmètre du planning, communs aux deux onglets. */
 .wr-guide, .wr-import-instructions { margin: 0 0 18px; padding: 12px 16px; border: 1px solid #d5dce5; background: #fff; font-size: 12px; line-height: 1.65; color: #43536a; }
 .wr-guide summary, .wr-import-instructions summary, .wr-vigilance-aide summary { cursor: pointer; color: #001a70; }
+.wr-guide { padding:0; border:0; background:transparent; margin-bottom:12px; }
+.wr-guide[open] { padding:12px 16px; border:1px solid #d5dce5; background:#fff; }
 .wr-guide ol { padding-left: 20px; margin: 8px 0; }
 .wr-import-instructions h2 { font-size: 15px; color: #001a70; }
 .wr-import-instructions details { margin-top: 10px; }

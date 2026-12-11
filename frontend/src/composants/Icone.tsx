@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 const dessins: Record<string, ReactNode> = {
+  aide: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 1 1 4.1 1.9c-1 .7-1.6 1.1-1.6 2.6m0 3v.1" /></>,
   reseau: <><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16" /></>,
   comparaison: <><path d="M12 3v18M3 5h6v14H3zm12 0h6v14h-6z" /></>,
   travaux: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M7 3v4m10-4v4" /></>,

@@ -34,6 +34,10 @@ pas un fichier existant. Les variables utilisées par Compose sont :
 | `CORS_ORIGINS` | Adresses du navigateur autorisées à appeler l’API. |
 | `HTB_CONFIG`, `HTB_PARAMETRES`, `HTB_COMPLEMENTS` | Chemins des JSON. |
 
+`HTB_COMPLEMENTS` est aussi transmis au conteneur par Compose. Si la variable
+est vide, l’import cherche d’abord `config/postes_complements.local.json`, puis
+le fichier public `config/postes_complements.json`.
+
 `DATABASE_URL` peut remplacer les variables PostgreSQL pour les scripts lancés
 sur l’hôte. Ne pas l’utiliser avec la base de l’application pour les tests.
 `VITE_API_URL` est un réglage de compilation du navigateur. L’image Docker utilise

@@ -31,6 +31,7 @@
 
 ## Pour la remise du projet
 
+- [Audit final et preuves de vérification](AUDIT_FINAL.md)
 - [Livrables demandés et fichiers correspondants](LIVRAISON.md)
 - [Grille de vérification fonctionnelle](EXIGENCES.md)
 - [Notes des versions précédentes](historique/README.md)

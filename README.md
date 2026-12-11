@@ -65,6 +65,7 @@ qui perdraient leur alimentation.
 - [Tests et vérifications](docs/VERIFICATION.md)
 - [Limites du prototype](docs/LIMITES.md)
 - [Correspondance avec les rendus attendus](docs/LIVRAISON.md)
+- [Audit final du rendu](docs/AUDIT_FINAL.md)
 
 ## Avant toute utilisation réelle
 

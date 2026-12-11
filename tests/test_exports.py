@@ -317,3 +317,46 @@ def test_le_paysage_tourne_le_reseau_en_gardant_les_libelles_debout():
     # Le format portrait reste le défaut des rapports et des exports existants.
     portrait = ET.fromstring(rapport.carte(s, "svg"))
     assert float(portrait.get("height").removesuffix("pt")) > float(portrait.get("width").removesuffix("pt"))
+
+
+def test_les_libelles_du_schema_gardent_un_espace_entre_colonnes():
+    from matplotlib.backends.backend_agg import RendererAgg
+    from matplotlib.font_manager import FontProperties
+
+    _, details = donnees()
+    detail = details[0]
+    detail['nom'] = 'Poste02'
+    schema = detail['schema']
+    barre = schema['jeux_de_barres'][0]['id']
+    schema['departs'] = [
+        {'ligne': nom, 'vers': 'Poste01', 'jeu_de_barres': barre,
+         'disjoncteur': {'id': f'DJL:Poste02:{nom}', 'etat': 'en_service'}, 'etat_ligne': 'en_service'}
+        for nom in ['Poste01-Poste02_A', 'Poste01-Poste02_B', 'Poste02-Poste03', 'Poste04-Poste02']
+    ]
+    schema['transformateurs'] = [
+        {'id': f'TR:Poste02:{i}', 'puissance_mva': 36, 'jeu_de_barres': barre,
+         'disjoncteur': {'id': f'DJT:Poste02:{i}', 'etat': 'en_service'}, 'en_service': True}
+        for i in [1, 2]
+    ]
+    svg = ET.fromstring(rapport.schema_poste(detail, 'svg'))
+    rendu = RendererAgg(1000, 1000, 72)
+    lignes = {}
+    for element in svg.iter('{http://www.w3.org/2000/svg}text'):
+        texte = element.text or ''
+        style = element.get('style', '')
+        taille = float(re.search(r'font-size: ([\d.]+)px', style).group(1))
+        if taille != 7 or texte.startswith(('Sous-schéma', 'Carré plein', 'JDB:')):
+            continue
+        translation = re.search(r'translate\(([\d.]+) ([\d.]+)\)', element.get('transform', ''))
+        if translation:
+            x, y = map(float, translation.groups())
+        else:
+            x, y = float(element.get('x')), float(element.get('y'))
+        largeur, _, _ = rendu.get_text_width_height_descent(texte, FontProperties(size=taille), False)
+        if 'text-anchor: middle' in style:
+            x -= largeur / 2
+        lignes.setdefault(round(y, 3), []).append((x, x + largeur, texte))
+    for libelles in lignes.values():
+        libelles.sort()
+        for gauche, droite in zip(libelles, libelles[1:]):
+            assert droite[0] - gauche[1] >= 6, f'Libellés trop proches : {gauche[2]} / {droite[2]}'

@@ -34,3 +34,35 @@ def test_configuration_refuse_des_ports_invalides_avant_creation(tmp_path):
         with pytest.raises(ValueError):
             configuration.creer_configuration('demo', fichier, api, base)
         assert not fichier.exists()
+
+
+def test_une_variable_de_complements_vide_garde_le_fichier_par_defaut():
+    import os
+    import subprocess
+    import sys
+
+    racine = Path(__file__).resolve().parents[1]
+    chemin = subprocess.check_output(
+        [sys.executable, '-c', 'from ingestion.importer_edf import COMPLEMENTS; print(COMPLEMENTS)'],
+        cwd=racine, env={**os.environ, 'HTB_COMPLEMENTS': ''}, text=True,
+    ).strip()
+    assert Path(chemin).is_file(), 'Une variable vide doit conserver le fichier de compléments par défaut'
+
+
+def test_compose_transmet_le_chemin_des_complements_a_limport():
+    import json
+    import os
+    import shutil
+    import subprocess
+
+    if not shutil.which('docker'):
+        pytest.skip('Docker Compose est nécessaire pour vérifier son paramétrage')
+    racine = Path(__file__).resolve().parents[1]
+    env = {**os.environ, 'POSTGRES_USER': 'test', 'POSTGRES_PASSWORD': 'fictif',
+           'POSTGRES_DB': 'test', 'HTB_COMPLEMENTS': 'config/complements-audit.local.json'}
+    resultat = subprocess.run(
+        ['docker', 'compose', '--env-file', os.devnull, 'config', '--format', 'json'],
+        cwd=racine, env=env, text=True, capture_output=True, check=True,
+    )
+    variables = json.loads(resultat.stdout)['services']['api']['environment']
+    assert variables.get('HTB_COMPLEMENTS') == env['HTB_COMPLEMENTS']

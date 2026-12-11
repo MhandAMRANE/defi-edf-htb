@@ -1,4 +1,5 @@
 import { useId, useRef } from "react";
+import Icone from "./Icone";
 import { couleurHeatmap, MAX_CONSOMMATION_MW, type MetriqueHeatmap } from "../heatmap";
 
 const nombre = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
@@ -9,8 +10,8 @@ export default function AideHeatmap({ mode }: { mode: MetriqueHeatmap }) {
   const dialogue = useRef<HTMLDialogElement>(null);
   const id = useId();
   return <>
-    <button className="heatmap-aide-bouton" type="button" aria-haspopup="dialog" onClick={() => dialogue.current?.showModal()}>
-      Comprendre les couleurs
+    <button className="aide-icone" type="button" aria-label="Comprendre les couleurs" title="Aide : couleurs de la heatmap" aria-haspopup="dialog" onClick={() => dialogue.current?.showModal()}>
+      <Icone nom="aide" />
     </button>
     <dialog ref={dialogue} className="heatmap-aide" aria-labelledby={`${id}-titre`} aria-describedby={`${id}-intro`}
       onKeyDown={event => { if (event.key === "Escape") event.stopPropagation(); }}

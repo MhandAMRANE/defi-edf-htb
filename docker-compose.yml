@@ -29,6 +29,7 @@ services:
       POSTGRES_PORT: 5432
       HTB_CONFIG: ${HTB_CONFIG:-config/reseau.json}
       HTB_PARAMETRES: ${HTB_PARAMETRES:-config/parametres.json}
+      HTB_COMPLEMENTS: ${HTB_COMPLEMENTS:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8020}
     volumes:
       - ./config:/app/config:ro

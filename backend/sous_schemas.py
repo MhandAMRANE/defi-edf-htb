@@ -6,6 +6,8 @@ from threading import Lock
 
 import matplotlib
 from matplotlib.figure import Figure
+from matplotlib.font_manager import FontProperties
+from matplotlib.textpath import TextToPath
 from matplotlib.patches import Circle, Rectangle
 
 COULEURS = {
@@ -50,6 +52,28 @@ def dessiner(detail, format_="svg"):
     y_barres = {j["id"]: 3.2 - i * 0.65 for i, j in enumerate(barres)}
     bas = min(y_barres.values())
     x_fin = colonnes + 1.0
+    ax.set_xlim(-0.15, x_fin + 0.7)
+    # Une colonne doit contenir son libellé, même si plusieurs transformateurs
+    # partagent un poste avec beaucoup de départs.
+    pas_points = largeur * 72 * ax.get_position().width / (x_fin + 0.85)
+    mesure = TextToPath()
+
+    def libelle(texte, taille, fraction=0.85):
+        police = FontProperties(size=taille)
+        largeur_max = pas_points * fraction
+        resultat = []
+        for paragraphe in str(texte).splitlines():
+            largeur_caracteres = max(1, int(largeur_max / (taille * 0.5)))
+            while True:
+                morceaux = textwrap.wrap(paragraphe, largeur_caracteres)
+                if largeur_caracteres == 1 or all(
+                    mesure.get_text_width_height_descent(mot, police, False)[0] <= largeur_max
+                    for mot in morceaux
+                ):
+                    resultat.extend(morceaux)
+                    break
+                largeur_caracteres -= 1
+        return "\n".join(resultat)
 
     def trait(xs, ys, etat="en_service", epaisseur=1.5):
         couleur = COULEURS.get(etat, COULEURS["inconnu"])
@@ -76,7 +100,7 @@ def dessiner(detail, format_="svg"):
                 zorder=5,
             )
         )
-        ax.text(x + 0.1, y, textwrap.fill(objet["id"], 24), fontsize=6, va="center")
+        ax.text(x + 0.1, y, libelle(objet["id"], 6, 0.8), fontsize=6, va="center")
 
     for i, d in enumerate(departs):
         x, y = i + 1.35, y_barres[d["jeu_de_barres"]]
@@ -85,7 +109,7 @@ def dessiner(detail, format_="svg"):
         ax.text(
             x,
             4.47,
-            textwrap.fill(f"{d['ligne']} → {d['vers']}", 23),
+            libelle(f"{d['ligne']} → {d['vers']}", 7),
             fontsize=7,
             ha="center",
             va="bottom",
@@ -128,12 +152,13 @@ def dessiner(detail, format_="svg"):
         ax.text(
             x,
             bas - 1.5,
-            f"{t['id']} · {t['puissance_mva']} MVA",
+            libelle(f"{t['id']}\n{t['puissance_mva']} MVA", 7),
             fontsize=7,
             ha="center",
+            va="top",
         )
     ax.set_xlim(-0.15, x_fin + 0.7)
-    ax.set_ylim(bas - 1.8, 5.05)
+    ax.set_ylim(bas - 2.0, 5.05)
     ax.axis("off")
     ax.set_title(f"Sous-schéma — {detail['nom']}", loc="left", fontsize=11)
     note = detail.get("hypothese") or ""

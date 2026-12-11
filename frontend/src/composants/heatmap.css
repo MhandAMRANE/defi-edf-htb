@@ -26,9 +26,6 @@
   .carte-cadre:has(.heatmap-information) > .carte-agrandir { top: auto; bottom: 60px; right: 12px; }
 }
 
-.heatmap-aide-bouton { padding: 6px 8px; border: 0; background: transparent; color: #001a70; font: inherit; font-size: .875rem; text-decoration: underline; text-underline-offset: 3px; }
-.heatmap-aide-bouton:hover { background: #f0f3fa; }
-.heatmap-aide-bouton:focus-visible { outline: 2px solid #001a70; outline-offset: 2px; }
 .heatmap-repere { flex-basis: 100%; color: #33475b; }
 .heatmap-aide { box-sizing: border-box; width: min(680px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 40px); padding: 0; border: 1px solid #b9c5d3; border-radius: 6px; background: #fff; color: #233143; font-size: .9375rem; line-height: 1.55; overflow: auto; }
 .heatmap-aide::backdrop { background: #17283d80; }

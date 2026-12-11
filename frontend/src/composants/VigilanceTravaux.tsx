@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Icone from './Icone';
 import { Link } from 'react-router-dom';
 import { lisible, rafraichir, useChargement } from '../api';
 
@@ -20,7 +21,7 @@ export default function VigilanceTravaux({ actif, debut, fin, lienCarte, nomLign
         <span className={`badge ${c.niveau}`} title="Score de robustesse topologique">{c.score}/100</span>{' '}<Link to={lienCarte({instant:c.instant})}>{lisible(c.instant)}</Link> · {c.message}
         {!!c.chantiers_en_cause.length && <div className="wr-conflict-causes">Travaux présents à cet instant : {c.chantiers_en_cause.map((x,i)=><span key={x.nom}>{i>0 && ', '}<Link to={lienCarte({instant:c.instant,nom:x.nom})}>{nomLigne(x.nom)}</Link></span>)}</div>}
       </li>)}</ul>{conflits.length>5 && <button className="lien" type="button" onClick={()=>setDeveloppee(!developpee)}>{developpee ? 'Afficher les 5 premiers contrôles' : `Afficher les ${conflits.length} contrôles`}</button>}</> : d.couverture !== 'absente' && <p>Aucune vigilance détectée pendant des travaux sur les dates évaluées.</p>}
-      <details className="wr-vigilance-aide"><summary>Comprendre le contrôle et le score</summary><p>N−k désigne k lignes indisponibles. Le contrôle teste la perte d’un ouvrage supplémentaire à partir de chaque état du planning.</p><p>Robustesse topologique : 100 = aucune coupure ni exposition détectée ; 75 = postes exposés à une perte supplémentaire ; 0 = au moins un poste déjà isolé. Le contrôle inclut les fragilités structurelles déjà présentes sans travaux. Sur la carte, « Exposés en plus » compte les expositions ajoutées par la situation. Ce contrôle ne vérifie pas les surcharges électriques.</p><p>{d.instants_evalues} état(s) évalué(s), aux changements du programme. La liste des travaux présents ne démontre pas à elle seule quel chantier provoque le problème.</p></details>
+      <details className="wr-vigilance-aide"><summary className="aide-icone" aria-label="Comprendre le contrôle et le score" title="Aide : contrôle du planning et score"><Icone nom="aide" /></summary><p>N−k désigne k lignes indisponibles. Le contrôle teste la perte d’un ouvrage supplémentaire à partir de chaque état du planning.</p><p>Robustesse topologique : 100 = aucune coupure ni exposition détectée ; 75 = postes exposés à une perte supplémentaire ; 0 = au moins un poste déjà isolé. Le contrôle inclut les fragilités structurelles déjà présentes sans travaux. Sur la carte, « Exposés en plus » compte les expositions ajoutées par la situation. Ce contrôle ne vérifie pas les surcharges électriques.</p><p>{d.instants_evalues} état(s) évalué(s), aux changements du programme. La liste des travaux présents ne démontre pas à elle seule quel chantier provoque le problème.</p></details>
     </>}
   </section>;
 }

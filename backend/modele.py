@@ -118,7 +118,7 @@ def lire_parametres() -> dict:
         raise ValueError("Renseigner au moins une puissance de transformateur positive")
     types_n1 = params.get("analyse_n1", {}).get("types_ouvrages", [])
     if set(types_n1) - set(CONSIGNABLES):
-        raise ValueError("Type d'ouvrage inconnu pour l'analyse N-1")
+        raise ValueError("Type d'ouvrage inconnu pour le test de perte supplémentaire")
     return params
 
 

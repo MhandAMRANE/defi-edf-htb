@@ -583,7 +583,7 @@ def situation_reseau(
     restitues: OuvragesQuery = None,
 ):
     """Tout ce qu'il faut pour afficher le réseau à un instant : état de chaque ligne et de chaque poste,
-    ouvrages indisponibles (avec leurs contraintes), risques N-1, capacités de secours, indicateurs et résumé.
+    ouvrages indisponibles (avec leurs contraintes), effets d’une perte supplémentaire, capacités de secours, indicateurs et résumé.
     Exemple : /visualisation?instant=2027-05-10T10:00&fictifs=L:Poste10-Poste24"""
     with engine.connect() as conn:
         f, p, c = _simulation(conn, fictifs, pertes, consignations, restitues)

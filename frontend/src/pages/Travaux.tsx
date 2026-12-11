@@ -4,6 +4,7 @@ import { instantParDefaut, LIBELLE_ETAT, lisible, useChargement, usePeriodeEtat,
 import { useNomsPostes } from "../composants/noms-postes";
 import Importer from "./Importer";
 import VigilanceTravaux from "../composants/VigilanceTravaux";
+import Icone from "../composants/Icone";
 import { couverturePlanning, debutSemaine, decalerJours, lienSituationPlanning, positionCalendrier } from "../planning";
 import "../work-reports.css";
 
@@ -96,7 +97,7 @@ export default function Travaux() {
   const libelleSemaine = debut && dernierJour ? `${dateCourte(debut)}${anneeDebut !== anneeFin ? ` ${anneeDebut}` : ""} — ${dateCourte(dernierJour)} ${anneeFin}` : erreurDate ? "Date à corriger" : "Chargement de la période…";
   return <section className="wr-page travaux-page">
     <header className="wr-heading"><div><h1>Travaux</h1><p>Consultez les interventions enregistrées, vérifiez leurs effets et importez un programme.</p></div><button className="wr-primary" onClick={() => mettre("onglet", importer ? null : "import")}>{importer ? "Voir le planning" : "Importer"}</button></header>
-    <details className="wr-guide"><summary>Comment utiliser cette section ?</summary><ol><li><strong>Choisir une semaine.</strong> Le tableau et le calendrier affichent les mêmes événements ; vous pouvez filtrer par état, ville, ligne ou motif.</li><li><strong>Examiner un événement.</strong> Ouvrez la carte à sa date pour voir les contraintes et les postes touchés, dans le réseau de référence.</li><li><strong>Importer un programme.</strong> Vérifiez d’abord un CSV/Excel, puis enregistrez les chantiers valides. Une importation modifie le planning ; une simulation reste un essai.</li></ol><p>N−k indique k lignes indisponibles ; le contrôle de perte supplémentaire est affiché séparément.</p></details>
+    <details className="wr-guide"><summary className="aide-icone" aria-label="Comment utiliser la section Travaux ?" title="Aide : utiliser la section Travaux"><Icone nom="aide" /></summary><ol><li><strong>Choisir une semaine.</strong> Le tableau et le calendrier affichent les mêmes événements ; vous pouvez filtrer par état, ville, ligne ou motif.</li><li><strong>Examiner un événement.</strong> Ouvrez la carte à sa date pour voir les contraintes et les postes touchés, dans le réseau de référence.</li><li><strong>Importer un programme.</strong> Vérifiez d’abord un CSV/Excel, puis enregistrez les chantiers valides. Une importation modifie le planning ; une simulation reste un essai.</li></ol><p>N−k indique k lignes indisponibles ; le contrôle de perte supplémentaire est affiché séparément.</p></details>
     <div className="wr-tabs" role="tablist" aria-label="Planning des travaux" onKeyDown={parcourirOnglets}>
       <button role="tab" id={`${id}-programme-tab`} aria-controls={`${id}-programme-panel`} aria-selected={!importer} tabIndex={importer ? -1 : 0} onClick={() => mettre("onglet", null)}>Programme</button>
       <button role="tab" id={`${id}-import-tab`} aria-controls={`${id}-import-panel`} aria-selected={importer} tabIndex={importer ? 0 : -1} onClick={() => mettre("onglet", "import")}>Imports et contrôles</button>

@@ -54,3 +54,12 @@ test('la marque est intégrée aux gabarits et accompagne chaque diapositive', a
   for (const chemin of layouts) assert.match(await zip.file(chemin).async('string'), /Logo EDF/);
   assert.ok(Object.keys(zip.files).some(p => /^ppt\/media\/.*\.png$/.test(p)));
 });
+
+
+test('la perte supplémentaire reste distincte de la configuration N−k dans le PowerPoint', async () => {
+  const pptx = await creerPowerPoint({...presentation, slides:[{...base, section:'alertes', id:'perte', type:'texte', titre:'Exposition à une perte supplémentaire', textes:['Configuration N−2 : deux lignes indisponibles.']}]});
+  const zip = await JSZip.loadAsync(await pptx.write({outputType:'nodebuffer'}));
+  const slide = await zip.file('ppt/slides/slide1.xml').async('string');
+  assert.doesNotMatch(slide, /Analyse N[−-]1/);
+  assert.match(slide, /Configuration N−2/);
+});

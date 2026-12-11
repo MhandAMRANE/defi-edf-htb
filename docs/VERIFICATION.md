@@ -80,8 +80,8 @@ Les limites restent dans [LIMITES.md](LIMITES.md).
 
 | Contrôle exécuté | Résultat |
 | --- | --- |
-| `python scripts/tester_postgres.py` | 255 tests réussis, avec PostgreSQL/PostGIS et le jeu fictif ; aucun test ignoré. |
-| `npm --prefix frontend test` | 115 tests réussis. |
+| `python scripts/tester_postgres.py` | 258 tests réussis, avec PostgreSQL/PostGIS et le jeu fictif ; aucun test ignoré. |
+| `npm --prefix frontend test` | 116 tests réussis. |
 | `npm --prefix frontend run lint` | Aucune erreur. |
 | `npm --prefix frontend run build` | Compilation TypeScript et Vite réussie. |
 | `python3 scripts/verifier_livraison.py` | Liens locaux présents ; aucun fichier interdit trouvé par les règles du script. |
@@ -90,3 +90,6 @@ Les limites restent dans [LIMITES.md](LIMITES.md).
 
 Ces résultats concernent la copie de livraison. Relancer les commandes après
 une modification du code ou des dépendances.
+
+L’[audit final](AUDIT_FINAL.md) ajoute les parcours navigateur, les imports CSV/XLSX
+et la relecture visuelle des exports à ces contrôles automatiques.

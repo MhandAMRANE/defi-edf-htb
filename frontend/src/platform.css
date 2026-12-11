@@ -130,3 +130,9 @@ input[type="checkbox"], input[type="radio"] { accent-color:#001a70; }
   .platform-brand img { width: 52px; }
   .platform-brand > span { padding-left: 8px; }
 }
+
+/* Les aides gardent leur nom accessible, avec un seul repère visuel commun. */
+button.aide-icone, summary.aide-icone { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; box-sizing:border-box; width:32px; height:32px; min-width:32px; padding:5px; border:1px solid transparent; border-radius:50%; background:transparent; color:#001a70; cursor:pointer; list-style:none; vertical-align:middle; }
+summary.aide-icone::-webkit-details-marker { display:none; }
+button.aide-icone:hover, summary.aide-icone:hover, details[open] > summary.aide-icone { background:#edf2fa; border-color:#cbd4df; }
+.aide-icone .platform-icon { width:20px; height:20px; }

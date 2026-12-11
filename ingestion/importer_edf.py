@@ -34,14 +34,8 @@ from commun.db import get_engine
 RACINE = Path(__file__).resolve().parent.parent
 COMPLEMENTS_LOCAL = RACINE / "config" / "postes_complements.local.json"
 COMPLEMENTS = Path(
-    os.getenv(
-        "HTB_COMPLEMENTS",
-        str(
-            COMPLEMENTS_LOCAL
-            if COMPLEMENTS_LOCAL.exists()
-            else RACINE / "config" / "postes_complements.json"
-        ),
-    )
+    os.getenv("HTB_COMPLEMENTS")
+    or (COMPLEMENTS_LOCAL if COMPLEMENTS_LOCAL.exists() else RACINE / "config/postes_complements.json")
 )
 SCHEMA_EDF = RACINE / "docker" / "schema_edf.sql"
 TENSION_KV = 90  # la notice EDF : « lignes HTB ... notamment à 90 000 volts »
