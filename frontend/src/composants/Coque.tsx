@@ -28,7 +28,7 @@ export default function Coque() {
   const nomsPostes = useMemo(() => creerNomsPostes((reseau?.features ?? []).flatMap(({ properties, geometry }) =>
     properties.objet === "poste" && geometry?.type === "Point"
       ? [{ nom: properties.nom, lon: geometry.coordinates[0], lat: geometry.coordinates[1] }] : []
-  )), [reseau]);
+  ), (reseau?.features ?? []).filter(f => f.properties.objet === "ligne").map(f => ({ nom: f.properties.nom }))), [reseau]);
   const postes = reseau?.features.filter(ouvrage => ouvrage.properties.objet === "poste").length;
   const lignes = reseau?.features.filter(ouvrage => ouvrage.properties.objet === "ligne").length;
   const cible = (path: string) => path === "/rapports" ? destinationRapport(adresse.url, { origine: pathname }) : cibleNavigation(path, search);

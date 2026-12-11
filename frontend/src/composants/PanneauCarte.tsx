@@ -1,3 +1,4 @@
+import type { TypeCarteComparaison } from "../cartographie-comparaison";
 import ConfigurationReseau from "./ConfigurationReseau";
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, type MouseEvent } from "react";
 import { Link, useLocation, useOutletContext } from "react-router-dom";
@@ -29,6 +30,8 @@ type Props = {
   vue?: Vue; onVue?: (v: Vue) => void; recentrage?: number;
   differences: boolean; transits: boolean; equipements: boolean; fond: FondCarte; risques: boolean; meteo?: boolean;
   modeLignes?: ModeLignes; modePostes?: ModePostes; filtre?: FiltrePostes;   // modes d'affichage (défaut : état)
+  typeCarte?: TypeCarteComparaison;
+  onTypeCarte?: (type: TypeCarteComparaison) => void;
   onFermer?: () => void;
   onComparer?: (s: Scenario) => void;  // constat de réunion : comparer la date regardée avec celle du constat
   onDossier?: () => void;
@@ -135,7 +138,17 @@ export default function PanneauCarte(p: Props) {
             <span>{s?.donnees.libelle ?? (p.erreur ? "Données indisponibles" : "Chargement…")}</span>
           </div>
         </div>
-        {p.onFermer && <button className="lien" onClick={p.onFermer}>Fermer ×</button>}
+        <div className="network-scenario-actions">
+          {p.typeCarte && p.onTypeCarte && <label className="network-scenario-map-type">Fond
+            <select aria-label={`Fond de la carte ${p.nom}`} value={p.typeCarte} onChange={event => p.onTypeCarte?.(event.target.value as TypeCarteComparaison)}>
+              <option value="osm">Carte réelle · OSM</option>
+              <option value="meteo">Météo · températures</option>
+              <option value="contour">Contour de la Corse</option>
+              <option value="blanc">Fond blanc</option>
+            </select>
+          </label>}
+          {p.onFermer && <button className="lien" onClick={p.onFermer}>Fermer ×</button>}
+        </div>
       </header>}
       {p.nom && <div className="network-scenario-periods">
         <PeriodesReseau periode={periode} instant={p.scenario.instant} onInstant={instant => { setLecture(false); p.onInstant(instant); }} />
@@ -154,7 +167,7 @@ export default function PanneauCarte(p: Props) {
       {!situationCarte && !p.erreur && <p className="network-loading" role="status">Chargement de la situation…</p>}
       {situationCarte && <div className="network-map-surface" aria-busy={!s}>
           <CarteReseau actualisation={!s} posteReduit={p.posteReduit} onPosteReduit={p.onPosteReduit} cadrageLigne={p.cadrageLigne} situation={situationCarte} scenario={p.scenario} onScenario={s ? p.onScenario : undefined} autre={p.differences && comparable ? p.autre : null} selection={p.selection} onSelection={p.onSelection}
-            transits={p.transits} afficherEquipements={p.equipements} afficherFond={p.fond} afficherRisques={p.risques} afficherMeteo={p.meteo} vue={p.vue} onVue={p.onVue} recentrage={p.recentrage} hauteur={p.nom ? "auto" : "100%"} onDossier={p.onDossier} onSecours={p.onSecours}
+            cadrageAutomatiquePoste={!p.nom} transits={p.transits} afficherEquipements={p.equipements} afficherFond={p.fond} afficherRisques={p.risques} afficherMeteo={p.meteo} vue={p.vue} onVue={p.onVue} recentrage={p.recentrage} hauteur={p.nom ? "auto" : "100%"} onDossier={p.onDossier} onSecours={p.onSecours}
             modeLignes={modeLignes} modePostes={modePostes} filtre={filtre} grandeurs={g.donnees} />
           {!s && <p className="network-map-refresh" role="status">Actualisation du réseau…</p>}
         </div>}

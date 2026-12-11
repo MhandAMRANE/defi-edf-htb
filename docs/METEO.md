@@ -1,45 +1,40 @@
-# Carte météo des températures
+# Carte météo synchronisée
 
-Dans **Réseau → Couches → Cartographie**, activer **Météo · températures**.
-La Corse est alors colorée par plages de température, avec une légende en degrés
-Celsius et l’heure des données. Les ouvrages restent cliquables au-dessus de la carte.
+Dans **Réseau → Couches**, activer **Météo · températures à la date du réseau**.
+La couche affiche un champ de température sur terre et en mer, des isothermes chiffrées, les côtes et les villes. Elle suit l’heure de chaque scénario et la relecture. L’échelle reste fixe de −36 à 50 °C ; les couleurs dépendent des valeurs de la date, sans réchauffement artificiel pour reproduire une image estivale.
 
-## Données et couleurs
+## Données
 
-La source est [Open-Meteo](https://open-meteo.com/en/docs), avec les températures
-actuelles de l’air à 2 m issues de modèles météorologiques. La grille comporte
-96 points répartis sur la Corse et ses abords. Aucune valeur fictive n’est ajoutée.
+Le service utilise [Open-Meteo](https://open-meteo.com/) :
 
-Les valeurs sont interpolées entre les quatre points voisins, puis affichées en
-plages de 2 °C, découpées au contour de l’île. Les zones ne sont donc pas des mesures
-prises en chaque endroit. Une cellule avec une donnée manquante reste sans couleur.
+- [Archives de prévisions ICON-EU de DWD](https://open-meteo.com/en/docs/historical-forecast-api) à partir du 24 novembre 2022 ; modèle natif d’environ 7 km, échantillonné sur notre grille.
+- [Réanalyses ERA5](https://open-meteo.com/en/docs/historical-weather-api) pour les dates plus anciennes, à partir de 1940.
+- [Prévisions à court terme](https://open-meteo.com/en/docs) pour les jours récents et futurs disponibles, jusqu’à 16 jours. Les échéances lointaines, notamment les dates de 2027 actuellement hors horizon, restent sans champ météo.
 
-L’échelle reste fixe : bleu pour les températures basses, jaune pour les températures
-douces, orange et rouge pour les températures élevées. La légende va de −10 à 40 °C.
-Les températures actuelles peuvent n’occuper qu’une partie de cette échelle.
+La grille compte 252 points. Elle est resserrée sur la Corse et étendue en mer pour couvrir la carte. Les valeurs sont interpolées géographiquement entre les quatre points voisins ; les aplats de 1 °C et les isothermes sont construits depuis ce même champ. Les trous de données restent vides. Les températures proviennent de modèles : elles ne sont pas des mesures effectuées à chaque pixel.
 
-La météo garde sa propre heure, affichée en Europe/Paris avec l’année. Elle est
-indépendante de la date historique ou prévisionnelle du réseau. Les couleurs météo
-ne modifient pas les calculs de risque électrique.
+Les positions des 18 villes proviennent du champ `mairie` de l’API Découpage administratif des départements 2A et 2B, consultée le 11 décembre 2026. Elles sont conservées dans `frontend/src/villes-meteo.ts`.
 
-## Fonctionnement
+## Utilisation et interactions
 
-`GET /meteo/actuelle` retourne les axes de la grille, les températures et leur heure.
-Le service ne lit pas la base du réseau. Seules les coordonnées d’une grille publique
-fixe sont envoyées au fournisseur ; aucun poste ni état du réseau n’est transmis.
+- **Tracé HTB** masque ou montre les traits électriques ; les postes, les zones de clic des lignes et les popups restent disponibles.
+- Cliquer sur un ouvrage ouvre ses informations et un accès à sa fiche. En météo, le schéma interne d’un poste ne se déploie pas sur la carte.
+- **Vue Corse** recadre l’île.
+- La légende affiche l’heure météo effectivement utilisée, le modèle et l’attribution Open-Meteo. Les popups sont ajustées au-dessus de ce pied de carte.
+- Chaque panneau A/B utilise sa propre heure. Les couleurs météo ne modifient pas les calculs électriques.
 
-Le cache et l’actualisation de la page durent trente minutes. Les deux cartes A/B
-partagent le cache serveur. En cas d’échec, un message remplace la couche ; le réseau
-reste utilisable. Une nouvelle tentative est limitée par un cache d’erreur de cinq minutes.
+## Service, cache et relecture
 
-Les grilles tronquées, les heures incohérentes et les données trop anciennes sont
-refusées. Zéro degré reste une valeur connue ; une donnée absente ne devient pas zéro.
+`GET /meteo/horaire?jour=AAAA-MM-JJ` retourne une journée horaire Europe/Paris. Les requêtes fournisseur se font en UTC puis sont recalées sur les 23, 24 ou 25 heures du jour local. Une heure inexistante ne reçoit pas une température voisine.
 
-## Limites
+Le navigateur charge une journée et sélectionne l’heure correspondante à chaque pas de lecture. Les deux cartes partagent le cache serveur de 32 journées : sept jours pour les archives, trente minutes pour les prévisions. Un échec est mis en cache une minute. Une ancienne grille est masquée immédiatement quand la journée ou l’heure ne correspond plus.
 
-Une connexion Internet est nécessaire. Le rendu reste une interpolation d’une grille,
-pas une mesure locale sur chaque poste. Les exports du réseau ne capturent pas la
-couche météo. Les [conditions Open-Meteo](https://open-meteo.com/en/terms) prévoient
-un service gratuit pour les usages non commerciaux, dont les projets pédagogiques.
+Le fournisseur reçoit uniquement les coordonnées de la grille publique, sans identifiant de poste, état du réseau ni scénario. L’ancienne route `/meteo/actuelle` reste compatible avec la première carte actuelle.
 
-Les tests sont dans `tests/test_meteo.py` et `frontend/tests/meteo.test.mjs`.
+## Conditions et vérification
+
+Le service gratuit Open-Meteo est destiné aux usages non commerciaux, avec attribution et quotas ; voir ses [conditions](https://open-meteo.com/en/terms) et [tarifs](https://open-meteo.com/en/pricing). Le cache limite les demandes, mais parcourir de nombreuses journées distinctes consomme le quota du fournisseur. Une connexion Internet est nécessaire au premier chargement. Les exports réseau ne capturent pas la météo.
+
+Tests : `tests/test_meteo_horaire.py`, `tests/test_meteo.py`, `frontend/tests/meteo-horaire.test.mjs`, `frontend/tests/meteo.test.mjs`, `frontend/tests/isothermes.test.mjs`.
+
+Vérifications navigateur avec les vraies réponses : archive horaire, champ et isothermes, villes, clics sur postes/lignes et ouverture de fiche, relecture, comparaison A/B, absence de météo future, mobile et absence de traits blancs résiduels.

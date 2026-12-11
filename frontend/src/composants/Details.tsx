@@ -320,53 +320,55 @@ function FicheLigne({ nom, colonne, detail, onSelection, onCadrerLigne, historiq
               {d.ouverte_par && <p className="discret">Ouverte car <code>{d.ouverte_par}</code> est hors service.</p>}
               <Actions id={d.ouvrage} colonne={colonne} chargement={chargement} />
             </BlocDossier>
-            <BlocDossier titre="Schémas des postes aux extrémités" icone="schema" className="dossier-bloc-large">
-              <div className="colonnes deux">
-                {[d.depart, d.arrivee].map(poste => <SchemaExtremite key={poste} nom={poste} colonne={colonne} onSelection={onSelection} />)}
+            <div className="dossier-ligne-analyse dossier-bloc-large">
+              <div className="dossier-pile dossier-ligne-graphiques">
+                <BlocDossier titre="Schémas des postes aux extrémités" icone="schema" className="dossier-ligne-schemas">
+                  <div className="colonnes deux">
+                    {[d.depart, d.arrivee].map(poste => <SchemaExtremite key={poste} nom={poste} colonne={colonne} onSelection={onSelection} />)}
+                  </div>
+
+                </BlocDossier>
+                <BlocDossier titre="Transit autour de l'instant (± 3 jours)" icone="transit">
+                  <Courbe points={d.courbe_transit.map((p) => ({ x: new Date(p.instant).getTime(), y: p.mw, etiquette: lisible(p.instant) }))}
+                    repere={instant} />
+                  {d.courbe_transit.length === 0 && <p className="discret">Aucune mesure de transit disponible sur cette période.</p>}
+                </BlocDossier>
               </div>
+              <div className="dossier-pile dossier-ligne-informations">
+                <BlocDossier titre="Contraintes pendant la consignation" icone="contraintes">
+                  {d.contraintes.length === 0 ? <p className="discret">Aucune contrainte renseignée.</p> : (
+                    <ul className={`contraintes ${!["en_service", "degrade", "inconnu"].includes(d.etat) ? "actives" : ""}`}>{d.contraintes.map((t, i) => <li key={i}>{t}</li>)}</ul>
+                  )}
 
-            </BlocDossier>
-            <div className="dossier-pile">
-              <BlocDossier titre="Contraintes pendant la consignation" icone="contraintes">
-                {d.contraintes.length === 0 ? <p className="discret">Aucune contrainte renseignée.</p> : (
-                  <ul className={`contraintes ${!["en_service", "degrade", "inconnu"].includes(d.etat) ? "actives" : ""}`}>{d.contraintes.map((t, i) => <li key={i}>{t}</li>)}</ul>
-                )}
+                </BlocDossier>
+                <BlocDossier titre={d.etat === "en_service" || d.etat === "degrade" || !d.couvert ? "Conséquence d’une panne supplémentaire" : "Postes privés d'alimentation par son absence"} icone="alimentation">
+                  {!d.couvert ? <p className="discret">Conséquences non évaluées : date hors couverture des données.</p> : d.si_perte.postes.length === 0 ? <p className="discret">Aucun poste coupé : d'autres chemins existent.</p> : (
+                    d.si_perte.postes.map((p) => (
+                      <div key={p.poste} className="ligne-liste">
+                        <button className="lien" onClick={() => onSelection({ type: "poste", nom: p.poste })}>{p.poste}</button><BarreSecours s={p} />
+                      </div>
+                    ))
+                  )}
 
-              </BlocDossier>
-              <BlocDossier titre={d.etat === "en_service" || d.etat === "degrade" || !d.couvert ? "Conséquence d’une panne supplémentaire" : "Postes privés d'alimentation par son absence"} icone="alimentation">
-                {!d.couvert ? <p className="discret">Conséquences non évaluées : date hors couverture des données.</p> : d.si_perte.postes.length === 0 ? <p className="discret">Aucun poste coupé : d'autres chemins existent.</p> : (
-                  d.si_perte.postes.map((p) => (
-                    <div key={p.poste} className="ligne-liste">
-                      <button className="lien" onClick={() => onSelection({ type: "poste", nom: p.poste })}>{p.poste}</button><BarreSecours s={p} />
-                    </div>
-                  ))
-                )}
+                </BlocDossier>
+                <BlocDossier titre={`Consignations de la ligne (${c.nombre_total} au total)`} icone="historique">
+                  <table>
+                    <tbody>
+                      {([["Précédente", c.precedente], ["En cours", c.en_cours], ["Suivante", c.suivante]] as const).map(([t, p]) => (
+                        <tr key={t}>
+                          <td>{t}</td>
+                          <td>
+                            {p ? `${lisible(p.debut)} → ${lisible(p.fin)}` : "—"}
+                            {p?.motif && <RepereTexte nature="motif">{p.motif}</RepereTexte>}
+                          </td>
+                          <td className="discret">{p?.source ?? ""}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
 
-              </BlocDossier>
-            </div>
-            <div className="dossier-pile">
-              <BlocDossier titre={`Consignations de la ligne (${c.nombre_total} au total)`} icone="historique">
-                <table>
-                  <tbody>
-                    {([["Précédente", c.precedente], ["En cours", c.en_cours], ["Suivante", c.suivante]] as const).map(([t, p]) => (
-                      <tr key={t}>
-                        <td>{t}</td>
-                        <td>
-                          {p ? `${lisible(p.debut)} → ${lisible(p.fin)}` : "—"}
-                          {p?.motif && <RepereTexte nature="motif">{p.motif}</RepereTexte>}
-                        </td>
-                        <td className="discret">{p?.source ?? ""}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-
-              </BlocDossier>
-              <BlocDossier titre="Transit autour de l'instant (± 3 jours)" icone="transit">
-                <Courbe points={d.courbe_transit.map((p) => ({ x: new Date(p.instant).getTime(), y: p.mw, etiquette: lisible(p.instant) }))}
-                  repere={instant} />
-                {d.courbe_transit.length === 0 && <p className="discret">Aucune mesure de transit disponible sur cette période.</p>}
-              </BlocDossier>
+                </BlocDossier>
+              </div>
             </div>
           </div>
         </> : <Suspense fallback={<p role="status">Chargement des outils de la ligne…</p>}>

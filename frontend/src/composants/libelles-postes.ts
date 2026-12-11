@@ -1,3 +1,4 @@
+import { COMMUNES_POSTES } from "./communes-postes.ts";
 import { CORSE_BOUNDS } from "./limites-corse.ts";
 
 // Repères de lecture de la carte. Coordonnées des mairies issues de l’API
@@ -12,6 +13,12 @@ const SECTEURS = [
 ];
 
 type PositionPoste = { nom: string; lat?: number | null; lon?: number | null };
+
+function communeVerifiee(poste: PositionPoste): string | null {
+  const reference = COMMUNES_POSTES.find(p => p.nom === poste.nom);
+  return reference && typeof poste.lat === "number" && typeof poste.lon === "number"
+    && Math.abs(reference.lat - poste.lat) < 1e-6 && Math.abs(reference.lon - poste.lon) < 1e-6 ? reference.commune : null;
+}
 
 function villeRepere({ lat, lon }: PositionPoste): string | null {
   const [[sud, ouest], [nord, est]] = CORSE_BOUNDS;
@@ -41,11 +48,13 @@ function etiquettePoste(nom: string, ville: string | null): string {
 }
 
 export function libellePoste(poste: PositionPoste): string {
-  return etiquettePoste(poste.nom, villeRepere(poste));
+  const commune = communeVerifiee(poste);
+  return commune ? `${commune} · ${poste.nom}` : etiquettePoste(poste.nom, villeRepere(poste));
 }
 
-export function creerNomsPostes(postes: PositionPoste[]) {
-  const villes = new Map(postes.map(p => [p.nom, villeRepere(p)]));
+export function creerNomsPostes(postes: PositionPoste[], lignes: { nom: string }[] = []) {
+  const villes = new Map(postes.map(p => [p.nom, communeVerifiee(p) ?? villeRepere(p)]));
+  const libelles = new Map(postes.map(p => [p.nom, libellePoste(p)]));
   const annotations = new Map<string, string>();
 
   // Reconnaître d'abord les libellés complets protège leurs villes et les
@@ -55,9 +64,22 @@ export function creerNomsPostes(postes: PositionPoste[]) {
     if (!nom) continue;
     formes.push(nom);
     if (!ville) continue;
-    const annote = `${nom} (secteur ${complementVille(ville)})`;
+    const complet = libelles.get(nom)!;
+    const annote = complet.startsWith("Secteur ") ? `${nom} (secteur ${complementVille(ville)})` : complet;
     annotations.set(nom, annote);
-    formes.push(annote, etiquettePoste(nom, ville));
+    formes.push(annote, complet);
+  }
+  // Protéger les libellés complets de ligne évite de répéter leurs communes au second affichage.
+  for (const ligne of lignes) {
+    const depart = [...villes.keys()].sort((a, b) => b.length - a.length).find(nom => ligne.nom.startsWith(`${nom}-`));
+    if (!depart) continue;
+    const reste = ligne.nom.slice(depart.length + 1);
+    const arrivee = [...villes.keys()].find(nom => reste === nom || /^_[AB]$/.test(reste.slice(nom.length)) && reste.startsWith(nom));
+    if (!arrivee) continue;
+    const circuit = reste.slice(arrivee.length).replace("_", "");
+    const libelle = `${villes.get(depart) ?? depart} – ${villes.get(arrivee) ?? arrivee} · ${depart}–${arrivee}${circuit ? ` · circuit ${circuit}` : ""}`;
+    annotations.set(ligne.nom, libelle);
+    formes.push(ligne.nom, libelle);
   }
   formes.sort((a, b) => b.length - a.length);
   const echapper = (nom: string) => nom.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -66,7 +88,7 @@ export function creerNomsPostes(postes: PositionPoste[]) {
 
   return {
     ville: (nom: string) => villes.get(nom) ?? null,
-    poste: (nom: string) => etiquettePoste(nom, villes.get(nom) ?? null),
+    poste: (nom: string) => libelles.get(nom) ?? nom,
     texte: (libelle: string) => references
       ? libelle.replace(references, forme => annotations.get(forme) ?? forme)
       : libelle,

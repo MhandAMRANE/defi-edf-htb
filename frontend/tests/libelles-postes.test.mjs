@@ -54,3 +54,19 @@ test("un nom qui est aussi une ville ne réécrit pas le secteur d’un autre po
   assert.equal(noms.texte(texte), texte);
   assert.equal(noms.texte(noms.poste("Exemple B")), noms.poste("Exemple B"));
 });
+
+test("les postes référencés portent leur commune exacte et gardent leur identifiant", () => {
+  assert.equal(libellePoste({ nom: "Poste17", lat: 42.3723, lon: 9.1449 }), "Castirla · Poste17");
+  assert.equal(libellePoste({ nom: "Poste41", lat: 41.9747, lon: 8.973 }), "Tolla · Poste41");
+  assert.notEqual(libellePoste({ nom: "Poste17", ...aAjaccio }), "Castirla · Poste17");
+});
+
+test("une ligne conserve son circuit et ses références avec les communes aux extrémités", () => {
+  const noms = creerNomsPostes([{ nom: "Poste17", lat: 42.3723, lon: 9.1449 }, { nom: "Poste20", lat: 42.3008, lon: 9.1654 }], [{ nom: "Poste17-Poste20_A" }]);
+  assert.equal(noms.ville("Poste17"), "Castirla");
+  assert.equal(noms.texte("Poste17-Poste20_A"), "Castirla – Corte · Poste17–Poste20 · circuit A");
+  for (const source of ["Poste17", "Poste17-Poste20_A", "L:Poste17-Poste20_A", "Disjoncteur de Poste17"]) {
+    const libelle = noms.texte(source);
+    assert.equal(noms.texte(libelle), libelle);
+  }
+});

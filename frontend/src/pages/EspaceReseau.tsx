@@ -1,3 +1,4 @@
+import { couchesTypeCarte, lireTypeCarteComparaison } from "../cartographie-comparaison";
 import ConfigurationReseau from "../composants/ConfigurationReseau";
 // Les scénarios, les simulations, la sélection et les plans de secours sont conservés dans l’URL.
 // La vue réseau présente un dossier latéral ; la comparaison réutilise le même panneau deux fois.
@@ -158,7 +159,7 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
     demanderPauseLecture();
     memoriserDepart();
     const n = new URLSearchParams(url);
-    for (const cle of ["b", "fb", "pb", "cb", "rb", "comparer"]) n.delete(cle);
+    for (const cle of ["b", "fb", "pb", "cb", "rb", "comparer", "carte_a", "carte_b"]) n.delete(cle);
     navigate({ pathname: "/", search: `?${n}` });
   }
   function permuter() {
@@ -177,6 +178,8 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
   ) : <p className="discret" role="status">Chargement des données…</p>;
   const compare = scenarioB !== null && !secoursOuvert;
   const actionsLaterales = !compare && !secoursOuvert;
+  const typeCarteA = lireTypeCarteComparaison(url, "a", preferences);
+  const typeCarteB = lireTypeCarteComparaison(url, "b", preferences);
   const colonnes: Colonne[] = [
     { nom: compare ? "A" : null, scenario: scenarioA, situation: A.situation, erreur: ca.erreur || A.erreur, onScenario: s => ecrire("a", s) },
     ...(scenarioB && compare ? [{ nom: "B" as const, scenario: scenarioB, situation: B.situation, erreur: cb.erreur || B.erreur, onScenario: (s: Scenario) => ecrire("b", s) }] : []),
@@ -217,8 +220,10 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
             <div className="network-layers-content">
               <strong className="network-menu-title">Couches</strong>
               <strong className="network-menu-title">Cartographie</strong>
+              {compare ? <p>Choisissez le fond dans l’en-tête de chaque carte A / B.</p> : <>
               <label>Fond cartographique<select aria-label="Fond cartographique" value={fond} onChange={(e) => setPreferences({ fond: e.target.value as FondCarte })}>{FONDS.map((f) => <option key={f.valeur} value={f.valeur}>{f.libelle}</option>)}</select></label>
-              <label><input type="checkbox" aria-label="Carte météo des températures" checked={meteo} onChange={e=>setPreferences({meteo:e.target.checked})}/> Météo · températures</label>
+              <label><input type="checkbox" aria-label="Carte météo à la date du réseau" checked={meteo} onChange={e=>setPreferences({meteo:e.target.checked})}/> Météo · températures à la date du réseau</label>
+              </>}
               <label><input type="checkbox" aria-label="Transits historiques" checked={transits} onChange={(e) => setPreferences({ transits: e.target.checked })} /> Transits historiques</label>
               <label><input type="checkbox" aria-label="Équipements des postes" checked={equipements} onChange={(e) => setPreferences({ equipements: e.target.checked })} /> Équipements des postes</label>
               <label><input type="checkbox" aria-label="Perte supplémentaire" checked={risques} onChange={(e) => setPreferences({ risques: e.target.checked })} /> Perte supplémentaire</label>
@@ -291,9 +296,9 @@ export default function EspaceReseau({ mode = "reseau" }: { mode?: "reseau" | "c
           </div>
         </aside>}
         {secoursOuvert && <div className="network-rescue-scroll"><PanneauSecours key={posteSecours} poste={posteSecours!} scenario={scenarioA} situation={A.situation} erreurSituation={ca.erreur || A.erreur} options={optionsSecours} onOptions={ecrireSecours} onFermer={fermerSecours} selection={selection} onSelection={choisir} vue={vue} onVue={setVue} fond={fond} /></div>}
-        <PanneauCarte nom={compare && !secoursOuvert ? "A" : null} scenario={scenarioA} onScenario={s => ecrire("a", s)} onInstant={instant => { demanderPauseLecture(); majUrl({ a: instant }); }} onPas={instant => avancer("a", instant)} onFinLecture={memoriserPause} preparer={A.preparer} situation={A.situation} erreur={ca.erreur || A.erreur} autre={B.situation} {...champsCarte} onSecours={secours} onComparer={constat => comparerConstat(scenarioA, constat)} onDossier={() => montrerDossier("ouvrage")} onPourquoi={() => montrerDossier("causalite")} afficherSimulation={secoursOuvert}
+        <PanneauCarte nom={compare && !secoursOuvert ? "A" : null} scenario={scenarioA} onScenario={s => ecrire("a", s)} onInstant={instant => { demanderPauseLecture(); majUrl({ a: instant }); }} onPas={instant => avancer("a", instant)} onFinLecture={memoriserPause} preparer={A.preparer} situation={A.situation} erreur={ca.erreur || A.erreur} autre={B.situation} {...champsCarte} {...(compare ? couchesTypeCarte(typeCarteA) : {})} typeCarte={compare ? typeCarteA : undefined} onTypeCarte={type => majUrl({ carte_a: type })} onSecours={secours} onComparer={constat => comparerConstat(scenarioA, constat)} onDossier={() => montrerDossier("ouvrage")} onPourquoi={() => montrerDossier("causalite")} afficherSimulation={secoursOuvert}
           actionsLaterales={actionsLaterales} relectureExterne={actionsLaterales ? { ouverte: relectureSimple, onChanger: setRelectureSimple, retour: () => boutonRelectureSidebar.current?.focus({ preventScroll: true }), id: "network-replay-single" } : undefined} />
-        {!secoursOuvert && scenarioB && <PanneauCarte nom="B" scenario={scenarioB} onScenario={s => ecrire("b", s)} onInstant={instant => { demanderPauseLecture(); majUrl({ b: instant }); }} onPas={instant => avancer("b", instant)} onFinLecture={memoriserPause} preparer={B.preparer} situation={B.situation} erreur={cb.erreur || B.erreur} autre={A.situation} {...champsCarte} onComparer={constat => comparerConstat(scenarioB, constat)} onFermer={fermerComparaison} onDossier={() => montrerDossier("ouvrage")} onPourquoi={() => montrerDossier("causalite")} />}
+        {!secoursOuvert && scenarioB && <PanneauCarte nom="B" scenario={scenarioB} onScenario={s => ecrire("b", s)} onInstant={instant => { demanderPauseLecture(); majUrl({ b: instant }); }} onPas={instant => avancer("b", instant)} onFinLecture={memoriserPause} preparer={B.preparer} situation={B.situation} erreur={cb.erreur || B.erreur} autre={A.situation} {...champsCarte} {...couchesTypeCarte(typeCarteB)} typeCarte={typeCarteB} onTypeCarte={type => majUrl({ carte_b: type })} onComparer={constat => comparerConstat(scenarioB, constat)} onFermer={fermerComparaison} onDossier={() => montrerDossier("ouvrage")} onPourquoi={() => montrerDossier("causalite")} />}
       </div>
       <DossierReseau colonnes={colonnes} selection={selection} titreSelection={titreSelection} onSelection={choisir} onglet={ongletDossier}
         onCadrerLigne={cadrerLigne} onOnglet={setOngletDossier} historiqueInitial={url.get("historique") === "1"} onSecours={secours} onComparerConstat={comparerConstat}

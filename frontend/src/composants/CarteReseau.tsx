@@ -106,7 +106,7 @@ function positions(ligne: LigneSituation, postes: Record<string, PosteSituation>
 }
 
 // La projection se recalcule après un zoom, à l'intérieur du contexte Leaflet.
-function GeometrieCircuits({ poste, detail, voisins, children }: { poste: PosteSituation | null; detail: DetailPoste | null; voisins: PosteSituation[]; children: (positionsLigne: PositionsLigne, emprise: EmprisePoste | null) => ReactNode }) {
+function GeometrieCircuits({ poste, detail, voisins, cadrageAutomatique, children }: { poste: PosteSituation | null; detail: DetailPoste | null; voisins: PosteSituation[]; cadrageAutomatique: boolean; children: (positionsLigne: PositionsLigne, emprise: EmprisePoste | null) => ReactNode }) {
   const carte = useMap();
   const suivreZoom = useCallback((actualiser: () => void) => {
     carte.on("zoomend viewreset", actualiser);
@@ -115,20 +115,22 @@ function GeometrieCircuits({ poste, detail, voisins, children }: { poste: PosteS
   const zoom = useSyncExternalStore(suivreZoom, () => carte.getZoom());
   const [taille, setTaille] = useState(carte.getSize());
   useMapEvents({ resize: () => setTaille(carte.getSize()) });
-  // La vue de départ appartient à la sélection, indépendamment des redimensionnements.
+  // En comparaison, GestionVue possède seule la caméra partagée. Masquer un schéma
+  // en changeant de fond ne doit ni restaurer une ancienne vue ni recentrer une carte.
+  // Dans Réseau, la vue de départ appartient à la sélection.
   useEffect(() => {
-    if (!poste) return;
+    if (!cadrageAutomatique || !poste) return;
     const precedente = { centre: carte.getCenter(), zoom: carte.getZoom() };
     return () => {
       if (carte.getPane("mapPane")) carte.setView(precedente.centre, precedente.zoom, { animate: false });
     };
-  }, [carte, poste?.nom]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [carte, poste?.nom, cadrageAutomatique]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const carteMesurable = taille.x > 0 && taille.y > 0;
   // Seule l'ouverture du poste déclenche le cadrage. Les changements de hauteur
   // de l'inspecteur reprojettent le schéma sans déplacer la vue de l'utilisateur.
   useEffect(() => {
-    if (!carteMesurable || !poste || !detail?.schema.jeux_de_barres.length) return;
+    if (!cadrageAutomatique || !carteMesurable || !poste || !detail?.schema.jeux_de_barres.length) return;
     const disposition = dispositionPoste(detail.schema);
     const dimensions = carte.getSize();
     let cible = Math.max(carte.getZoom(), 11.5);
@@ -152,7 +154,7 @@ function GeometrieCircuits({ poste, detail, voisins, children }: { poste: PosteS
       if (viewportDansCorse && !masqueVoisin) break;
     }
     carte.setView([poste.lat, poste.lon], Math.min(cible, ZOOM_MAX_CORSE), { animate: false });
-  }, [carte, poste?.nom, detail?.schema.jeux_de_barres.length, carteMesurable]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [carte, poste?.nom, detail?.schema.jeux_de_barres.length, carteMesurable, cadrageAutomatique]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!poste || !detail?.schema.jeux_de_barres.length) return children((l, p) => positions(l, p, carte, zoom), null);
   const disposition = dispositionPoste(detail.schema);
   const echelle = Math.min(1, (taille.x - 56) / disposition.largeur, (taille.y - 100) / (disposition.hauteur + ENTETE_POSTE));
@@ -279,6 +281,7 @@ type Props = {
   vue?: Vue; onVue?: (v: Vue) => void;
   recentrage?: number;
   cadrageLigne?: { nom: string };
+  cadrageAutomatiquePoste?: boolean;
   posteReduit?: string | null;
   onPosteReduit?: (nom: string | null) => void;
   hauteur: number | string;
@@ -291,7 +294,7 @@ type Props = {
   grandeurs?: Grandeurs | null;       // valeurs calculées pour les modes autres que « État »
 };
 
-export default function CarteReseau({ situation, scenario, onScenario, autre, selection, onSelection, transits = false, actualisation = false, afficherEquipements = false, afficherFond = "contour", afficherRisques = true, afficherMeteo = false, vue, onVue, recentrage, cadrageLigne, posteReduit: posteReduitControle, onPosteReduit, hauteur, plan, discret = false, onDossier, onSecours, reprise, modeLignes = "etat", modePostes = "etat", filtre = FILTRE_VIDE, grandeurs = null }: Props) {
+export default function CarteReseau({ situation, scenario, onScenario, autre, selection, onSelection, transits = false, actualisation = false, afficherEquipements = false, afficherFond = "contour", afficherRisques = true, afficherMeteo = false, vue, onVue, recentrage, cadrageLigne, cadrageAutomatiquePoste = true, posteReduit: posteReduitControle, onPosteReduit, hauteur, plan, discret = false, onDossier, onSecours, reprise, modeLignes = "etat", modePostes = "etat", filtre = FILTRE_VIDE, grandeurs = null }: Props) {
   const mode = !plan && !reprise;
   const filtrer = mode && filtreActif(filtre);
   const [pleinEcran, setPleinEcran] = useState(false);
@@ -306,7 +309,7 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
   const posteAFocaliser = useRef<string | null>(null);
   const posteClavier = useRef<string | null>(null);
   const posteSelectionne = selection?.type === "poste" ? selection.nom : selection?.type === "equipement" ? situation.equipements.find(e => e.id === selection.nom)?.poste ?? null : null;
-  const posteDeplie = posteSelectionne && posteReduit !== posteSelectionne ? situation.postes.find(p => p.nom === posteSelectionne) ?? null : null;
+  const posteDeplie = !(afficherMeteo && mode) && posteSelectionne && posteReduit !== posteSelectionne ? situation.postes.find(p => p.nom === posteSelectionne) ?? null : null;
   const scenarioEffectif = scenario ?? { instant: situation.instant, fictifs: situation.fictifs, pertes: situation.pertes, consignations: [] };
   const { donnees: detailPoste, erreur: erreurPoste, chargement: chargementPoste } = useChargement<DetailPoste>("/detail/poste", posteDeplie ? { nom: posteDeplie.nom, ...parametres(scenarioEffectif) } : null);
   const [dernierDetail, setDernierDetail] = useState(detailPoste);
@@ -364,7 +367,7 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
   return (
     <div ref={espaceCarte} className={`carte-cadre fond-${afficherMeteo && mode ? "meteo" : afficherFond}${pleinEcran ? " carte-plein-ecran" : ""}`} style={pleinEcran ? undefined : { height: hauteur }}>
       {mode && !afficherMeteo && <CommandesHeatmap mode={heatmap} onMode={setHeatmap} situation={situation} actualisation={actualisation} contourPret={!!contourHeatmap.contour} erreurContour={contourHeatmap.erreur} onReessayer={contourHeatmap.reessayer} onInstant={onScenario ? instant => onScenario({ ...scenarioEffectif, instant }) : undefined} />}
-      {mode && afficherMeteo && <div className="carte-affichage meteo-bandeau"><strong>Carte des températures</strong><span>Météo actuelle · °C</span></div>}
+      {mode && afficherMeteo && <div className="carte-affichage meteo-bandeau"><strong>Carte des températures</strong><span>Météo à la date du réseau · °C</span></div>}
       <button type="button" className="carte-agrandir" aria-pressed={pleinEcran} onClick={() => setPleinEcran(!pleinEcran)}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d={pleinEcran ? "M9 3v6H3m12-6v6h6M9 21v-6H3m12 6v-6h6" : "M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"} /></svg>
         {pleinEcran ? "Quitter le plein écran" : "Agrandir la carte"}
@@ -374,15 +377,15 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
       fadeAnimation={false} zoomAnimation={false} markerZoomAnimation={false} zoomSnap={0.25} scrollWheelZoom style={{ height: "100%" }} className="carte">
       {/* Contour de la Corse : fichier local, s'affiche sans connexion */}
       <FondCorse visible={afficherMeteo && mode || afficherFond !== "blanc"} />
-      <FondOpenStreetMap visible={!afficherMeteo && afficherFond === "osm"} />
-      {afficherMeteo && mode && <CarteTemperature/>}
+      <FondOpenStreetMap visible={afficherFond === "osm"} />
+      {afficherMeteo && mode && <CarteTemperature instant={situation.instant}/>}
       {heatmap && mode && !afficherMeteo && <CarteHeatmap situation={situation} metrique={heatmap} contour={contourHeatmap.contour} />}
       <ScaleControl position="bottomleft" imperial={false} />
       <LegendeCarte mode={plan ? (discret ? "apres" : "secours") : "reseau"} comparaison={!!autre} situation={situation} modeLignes={modeLignes} modePostes={modePostes} filtre={filtre} grandeurs={grandeurs} risques={afficherRisques} transits={transits} equipements={afficherEquipements} posteDeplie={posteDeplie?.nom ?? null} />
       <LimitesCorse />
       <GestionVue cadre={cadre} posteDeplie={!!posteDeplie} vue={vue} onVue={onVue} recentrage={recentrage} cadrageLigne={cadrageLigne} pointsLigne={pointsLigne} />
 
-      <GeometrieCircuits poste={posteDeplie} detail={schemaPoste} voisins={situation.postes}>{(positionsLigne, emprise) => {
+      <GeometrieCircuits poste={posteDeplie} detail={schemaPoste} voisins={situation.postes} cadrageAutomatique={cadrageAutomatiquePoste}>{(positionsLigne, emprise) => {
         const traces = lignes.map(ligne => ({ ligne, points: positionsLigne(ligne, postes) }));
         return <>
           <Pane name="bordures-circuits" className="bordures-circuits" style={{ zIndex: 350, pointerEvents: "none" }}>
@@ -406,13 +409,14 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
               <Fragment key={l.nom}>
                 {choisi("ligne", l.nom) && <TraceLigne positions={pos} interactive={false} pathOptions={{ color: C.encre, weight: 12, opacity: 0.25 }} />}
                 {action && <TraceLigne positions={pos} interactive={false} pathOptions={{ color: C.secours, weight: 14, opacity: 0.2 }} />}
-                <TraceLigne positions={pos} interactive={false} pathOptions={secours ? { ...secours.style, opacity: secours.opacite } : { ...(sm ?? styleLigne(l, transits || (mode && modeLignes === "mesure"), afficherRisques && (!mode || modeLignes === "etat"))), opacity: fond ? 0.2 : filtrer ? 0.6 : 1 }} />
+                <TraceLigne className="circuit-reseau-trait" positions={pos} interactive={false} pathOptions={secours ? { ...secours.style, opacity: secours.opacite } : { ...(sm ?? styleLigne(l, transits || (mode && modeLignes === "mesure"), afficherRisques && (!mode || modeLignes === "etat"))), opacity: fond ? 0.2 : filtrer ? 0.6 : 1 }} />
                 {etape && discret && <TraceLigne positions={pos} interactive={false} pathOptions={{ color: C.secours, weight: 2, opacity: 0.9 }} />}
                 {etape && milieu && <Marker position={milieu.position} icon={fleche(milieu.de, milieu.vers, discret)} interactive={false} />}
                 {action && <Marker position={repereCircuit(pos, .7).position} icon={badge(`⏱ ${duree(action.fin_h)}`)} interactive={false} />}
                 {/* La zone de clic porte la fenêtre : elle est au-dessus du trait visible. */}
                 <TraceLigne positions={pos} pathOptions={{ opacity: 0, weight: 8 }}
                   eventHandlers={{ ...clavierOuvrage(`Consulter la ligne ${noms.texte(l.nom)}`), click: () => onSelection({ type: "ligne", nom: l.nom }) }}>
+                  <Tooltip sticky>{noms.texte(l.nom)}</Tooltip>
                   <PopupCarte maxWidth={320}>
                     <strong>{noms.texte(l.nom)}</strong> — {action ? `à restituer (${duree(action.duree_h)} de travail, équipe ${action.equipe})` : LIBELLE_ETAT[l.etat]}
                     <p>{noms.poste(l.depart)} → {noms.poste(l.arrivee)}</p>
@@ -489,7 +493,12 @@ export default function CarteReseau({ situation, scenario, onScenario, autre, se
                   clavier.keydown?.(event);
                 },
                 click: () => choisirPoste(p.nom) }}>
-              {mode && gp && (modePostes !== "etat" || modeLignes !== "etat" || filtrer) && <Tooltip direction="top" offset={[0, -6]}><strong>{libelle}</strong>{textePoste(gp).map(texte => <div key={texte}>{texte}</div>)}</Tooltip>}
+              <Tooltip direction="top" offset={[0, -6]}><strong>{libelle}</strong>{mode && gp && (modePostes !== "etat" || modeLignes !== "etat" || filtrer) && textePoste(gp).map(texte => <div key={texte}>{texte}</div>)}</Tooltip>
+              {afficherMeteo && mode && <PopupCarte maxWidth={320}>
+                <strong>{libelle}</strong>
+                <p>{p.statut === "sans_alimentation" ? "Sans alimentation" : p.statut === "inconnu" ? "Alimentation inconnue" : p.menace ? "Alimenté · exposé à une perte supplémentaire" : "Alimenté"}</p>
+                {ouvrirDossier && <button className="ouvrir-dossier" onClick={ouvrirDossier}>Ouvrir la fiche du poste</button>}
+              </PopupCarte>}
             </PointCarte> : null}
             {p.annotations?.length > 0 && posteDeplie?.nom !== p.nom && (
               <Marker position={[p.lat, p.lon]} icon={BULLE_POSTE} opacity={fond ? 0.3 : 1}

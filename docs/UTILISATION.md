@@ -40,6 +40,12 @@ Chaque panneau garde sa date et ses simulations. Les cartes partagent leur cadra
 Les raccourcis permettent de décaler B ou de permuter A et B. Un export de B reprend
 le scénario B ; il ne reprend pas les simulations de A.
 
+Le menu **Fond**, dans l’en-tête de chaque carte A / B, permet de choisir séparément
+**Carte réelle · OSM**, **Météo · températures**, **Contour de la Corse** ou **Fond blanc**.
+Par exemple, afficher la météo sur A et la carte réelle sur B. Les déplacements
+et le zoom restent synchronisés ; chaque météo suit la date et la relecture de son
+propre scénario. Les deux choix sont conservés dans le lien, y compris au rechargement.
+
 ## Travaux
 
 Choisir une semaine du lundi au dimanche. Le tableau et le calendrier montrent
@@ -91,5 +97,8 @@ sont consultables dans Réglages ; leur modification passe par les fichiers JSON
 ## Carte météo des températures
 
 Dans Réseau → Couches → Cartographie, activer Météo · températures. Les zones
-colorées suivent les températures actuelles et la légende en °C. L’heure météo
-reste indépendante de la date du réseau. Voir [Météo](METEO.md).
+colorées suivent la température horaire à la date du scénario et sa relecture, sur terre et en mer.
+Les villes et les isothermes chiffrées restent lisibles. Les ouvrages restent sélectionnables,
+avec leurs popups et leurs fiches ; « Tracé HTB » permet de masquer seulement les traits.
+Les dates météo non disponibles sont signalées ; aucune météo actuelle ne remplace une archive.
+Voir [METEO.md](METEO.md) pour les modèles, la couverture et le cache.

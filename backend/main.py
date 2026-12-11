@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import quote
 from typing import Annotated, Literal
 import json
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pandas as pd
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
@@ -25,7 +25,7 @@ from fastapi.responses import (
 from pydantic import BaseModel, Field, TypeAdapter, model_validator, AfterValidator
 from sqlalchemy import text
 
-from backend import meteo, analyse, annotations, causal, constats, grandeurs, secours, stats, travaux, situation, visualisation, rapport, rapport_contexte
+from backend import meteo_horaire, meteo, analyse, annotations, causal, constats, grandeurs, secours, stats, travaux, situation, visualisation, rapport, rapport_contexte
 from backend.modele import CONSIGNABLES
 from backend.presentation_requete import DemandePresentation
 from commun.configuration import configuration
@@ -83,6 +83,12 @@ def meteo_actuelle():
     if resultat["grille"] is None:
         raise HTTPException(503, "Températures météo indisponibles. Réessayez dans quelques minutes.")
     return resultat
+
+
+@app.get("/meteo/horaire", tags=["Météo"])
+def meteo_journaliere(jour: date):
+    """Grille horaire Open-Meteo pour une journée Europe/Paris, partagée par les cartes et la relecture."""
+    return meteo_horaire.service.lire(jour)
 
 
 @app.get("/reseau", tags=["Carte"])
