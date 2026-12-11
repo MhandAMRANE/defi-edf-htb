@@ -61,6 +61,15 @@ L’aperçu ne modifie pas la base. `/travaux/importer` écrit les lignes sans e
 Son option `remplacer_planning=true` supprime les travaux prévisionnels non commencés
 sur l’ensemble du planning. Elle ne doit pas être utilisée comme un simple aperçu.
 
+`GET /travaux/meilleures-dates` examine un départ à 7 h par jour sur une fenêtre
+de 180 jours maximum. Chaque résultat conserve `debut`, `fin`, `score_minimum`,
+`niveau` et `message`. Le champ `meteo` donne la couverture horaire (`etat`,
+`heures_evaluees`, `heures_totales`), les sources, la pose, les conditions maximales,
+les phénomènes et l’heure la plus exposée. `indice` est le pic de fragilité
+journalière modélisée en pourcentage avec les conditions de l’heure correspondante.
+Il vaut `null` si une heure nécessaire manque. Le classement donne la priorité
+à la robustesse, puis aux créneaux dont l’indice météo est connu et le plus bas.
+
 ## Exports
 
 ```bash

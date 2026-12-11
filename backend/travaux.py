@@ -315,7 +315,7 @@ def simuler(conn, ligne_id: int, debut: datetime, fin: datetime) -> dict:
 
 
 def meilleures_dates(
-    conn, ligne_id: int, duree_heures: int, debut: datetime, fin: datetime, nb: int = 5
+    conn, ligne_id: int, duree_heures: int, debut: datetime, fin: datetime, nb: int | None = 5
 ) -> list[dict]:
     """Teste un départ chaque jour à 7 h et classe les créneaux du plus sûr au moins sûr."""
     candidats = []
@@ -344,7 +344,8 @@ def meilleures_dates(
                     }
                 )
         jour += timedelta(days=1)
-    return sorted(candidats, key=lambda c: (-c["score_minimum"], c["debut"]))[:nb]
+    tries = sorted(candidats, key=lambda c: (-c["score_minimum"], c["debut"]))
+    return tries if nb is None else tries[:nb]
 
 
 def conflits(conn, debut: datetime, fin: datetime) -> list[dict]:

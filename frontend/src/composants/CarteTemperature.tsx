@@ -9,9 +9,9 @@ import {isothermes} from "../isothermes";
 import {VILLES_METEO} from "../villes-meteo";
 import "./meteo.css";
 
-const attribution='Températures : <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>';
+const SOURCE_METEO_FRANCE = "https://www.data.gouv.fr/datasets/donnees-climatologiques-de-base-horaires";
 
-function ChampTemperature({grille,contour}:{grille:GrilleTemperature|null; contour:GeoJSON.GeoJsonObject|null}) {
+function ChampTemperature({grille,contour,locale}:{grille:GrilleTemperature|null; contour:GeoJSON.GeoJsonObject|null; locale:boolean}) {
   const carte=useMap();
   const toile=useRef<HTMLCanvasElement|null>(null);
   useEffect(()=>{
@@ -19,9 +19,13 @@ function ChampTemperature({grille,contour}:{grille:GrilleTemperature|null; conto
     pane.style.zIndex="300";pane.style.pointerEvents="none";
     const canvas=document.createElement("canvas");canvas.className="temperature-toile leaflet-zoom-hide";
     canvas.setAttribute("aria-hidden","true");pane.appendChild(canvas);toile.current=canvas;
-    carte.attributionControl?.addAttribution(attribution);
-    return ()=>{canvas.remove();toile.current=null;carte.attributionControl?.removeAttribution(attribution);};
+    return ()=>{canvas.remove();toile.current=null;};
   },[carte]);
+  useEffect(()=>{
+    const attribution = `Températures · <a href="${locale ? SOURCE_METEO_FRANCE : "https://open-meteo.com/"}" target="_blank" rel="noreferrer">${locale ? "Météo-France" : "Open-Meteo"}</a>`;
+    carte.attributionControl?.addAttribution(attribution);
+    return ()=>{carte.attributionControl?.removeAttribution(attribution);};
+  },[carte,locale]);
   useEffect(()=>{
     const canvas=toile.current;
     if(!canvas)return;
@@ -99,6 +103,7 @@ export default function CarteTemperature({instant}:{instant:string}) {
   // La requête dépend du jour, pas de l'heure : 24 images partagées pendant la relecture.
   const {donnees,erreur:erreurReseau,chargement}=useChargement<MeteoHoraire>("/meteo/horaire",{jour:instant.slice(0,10),essai:revision});
   const grille=useMemo(()=>grillePourInstant(donnees,instant),[donnees,instant]);
+  const locale=donnees?.fournisseur === "meteo_france";
   const controle=useRef<HTMLDivElement>(null);
   useEffect(()=>{
     const element=controle.current;
@@ -106,21 +111,22 @@ export default function CarteTemperature({instant}:{instant:string}) {
   },[]);
   const erreur=erreurReseau || (contour.erreur?"Contour de la Corse indisponible.":"");
   const indisponible=!chargement && !erreur && (!donnees?.disponible || !grille);
+  const observationAbsente=locale && donnees?.disponible && !grille;
   return <>
-    <ChampTemperature grille={grille} contour={contour.contour}/>
+    <ChampTemperature grille={grille} contour={contour.contour} locale={locale}/>
     <div className="temperature-controle" ref={controle} role="region" aria-label="Commandes de la carte météo" aria-busy={chargement}>
       <details className="temperature-options">
         <summary>Météo</summary>
         <div className="temperature-options-contenu">
           <p className="temperature-instant"><strong>Température · °C</strong><time dateTime={grille ? new Date(grille.instant*1000).toISOString() : instant}>{grille ? heureMeteo(grille.instant) : lisible(instant)}</time></p>
           <div className="temperature-outils"><label><input type="checkbox" checked={reseauVisible} onChange={e=>setReseauVisible(e.target.checked)}/> Tracé HTB</label><button type="button" onClick={()=>carte.fitBounds([[41.3,8.47],[43.08,9.63]],{padding:[30,30],maxZoom:9,animate:false})}>Vue Corse</button></div>
-          {grille && <p className="temperature-source">{donnees?.source} · <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></p>}
-          <details className="temperature-aide"><summary>Sources et méthode</summary><p>Température de l’air à 2 m fournie par Open-Meteo : archives ICON-EU (DWD) à partir de novembre 2022, ERA5 avant cette date, et prévisions à court terme. Les aplats et les isothermes chiffrées suivent le champ interpolé sur terre et en mer. La carte suit l’heure de chaque scénario en Europe/Paris et sa relecture, à la résolution horaire. Les dates au-delà de l’horizon de prévision restent sans météo. Internet est nécessaire au chargement ; une journée est ensuite réutilisée depuis le cache.</p></details>
+          {grille && <p className="temperature-source">{donnees?.source} · <a href={locale ? SOURCE_METEO_FRANCE : "https://open-meteo.com/"} target="_blank" rel="noreferrer">{locale ? "Archive locale" : "Open-Meteo"}</a></p>}
+          <details className="temperature-aide"><summary>Sources et méthode</summary><p>{locale ? "Observations horaires Météo-France de Corse, conservées localement. Température et rafales sont interpolées depuis les quatre stations renseignées les plus proches à moins de 100 km. Le temps présent suit la station renseignée la plus proche. La carte, les secours et les créneaux utilisent cette même grille. Les zones et heures sans observation restent inconnues." : "Température de l’air à 2 m fournie par Open-Meteo. Archives ICON-EU à partir de novembre 2022, ERA5 avant cette date et prévisions à court terme. La carte suit l’heure de chaque scénario. Les dates au-delà de l’horizon de prévision restent sans météo."}</p></details>
         </div>
       </details>
       {(chargement || !contour.contour) && !erreur && !indisponible && <p className="temperature-etat" role="status">Chargement météo du {lisible(instant)}…</p>}
-      {indisponible && <p className="temperature-etat" role="status">{donnees?.raison || "Aucune température disponible pour cette heure."}</p>}
-      {(erreur || indisponible) && <p className="temperature-etat">{erreur && <span role="alert">{erreur} </span>}<button type="button" onClick={()=>{contour.reessayer();setRevision(r=>r+1);}}>Réessayer</button></p>}
+      {indisponible && <p className="temperature-etat" role="status">{observationAbsente ? `Aucune observation disponible le ${lisible(instant)} dans l’archive Météo-France. Choisissez une autre heure dans Relecture.` : donnees?.raison || "Aucune température disponible pour cette heure."}</p>}
+      {(erreur || (indisponible && !observationAbsente)) && <p className="temperature-etat">{erreur && <span role="alert">{erreur} </span>}<button type="button" onClick={()=>{contour.reessayer();setRevision(r=>r+1);}}>Réessayer</button></p>}
     </div>
   </>;
 }

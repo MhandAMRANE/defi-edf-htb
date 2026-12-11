@@ -10,6 +10,9 @@ import ZoneChargementStable from "./ZoneChargementStable";
 import { lisible, parametres, useChargement, type Scenario, type Selection, type Situation } from "../api";
 import "../causal.css";
 import { appliquerRecours, couvertureCausale, selectionCausale } from "../causal-scenario";
+import CreneauxMeteo, { AttenteCreneaux } from "./CreneauxMeteo";
+import { plageRechercheCreneaux, type Creneau } from "../creneaux-meteo";
+import Icone from "./Icone";
 
 type Valeurs = Record<string, number>;
 type Metrique = { libelle: string; unite: string; aide: string };
@@ -272,28 +275,29 @@ function AutreCreneau({ ids, nom, colonne }: { ids: string[]; nom: Record<string
   const [id, setId] = useState(ids[0]);
   const [duree, setDuree] = useState(8);
   const [lancer, setLancer] = useState(false);
+  const [essai, setEssai] = useState(0);
+  const plage = plageRechercheCreneaux(colonne.scenario.instant);
+  const [debut, setDebut] = useState(plage.debut);
+  const [fin, setFin] = useState(plage.fin);
   const ligne = colonne.situation?.lignes.find((l) => l.ouvrage === id);
-  const t = new Date(`${colonne.scenario.instant}:00Z`);
-  const iso = (d: Date) => d.toISOString().slice(0, 16);
-  const params = lancer && ligne ? { ligne_id: ligne.id, duree_heures: duree, debut: iso(new Date(t.getTime() - 30 * 864e5)), fin: iso(new Date(t.getTime() + 60 * 864e5)) } : null;
-  const { donnees, erreur, chargement } = useChargement<{ debut: string; fin: string; score_minimum: number; niveau: string; message: string }[]>("/travaux/meilleures-dates", params);
+  const params = lancer && ligne ? { ligne_id: ligne.id, duree_heures: duree, debut, fin, essai } : null;
+  const { donnees, erreur, chargement } = useChargement<Creneau[]>("/travaux/meilleures-dates", params);
   return (
     <details className="causal-creneau">
-      <summary>Rechercher un autre créneau</summary>
+      <summary><Icone nom="meteo" />Comparer d’autres créneaux</summary>
       <ZoneChargementStable busy={chargement} className="causal-creneau-body">
-      <div className="causal-commandes">
+      <p className="creneaux-notice">Classement par robustesse minimale du réseau, puis à égalité par indice météo connu et par date. La météo horaire de la carte est évaluée sur toute la durée.</p>
+      <div className="creneaux-formulaire">
         <label className="causal-creneau-ouvrage">Chantier <select value={id} onChange={(e) => { setId(e.target.value); setLancer(false); }}>{ids.map((i) => <option key={i} value={i}>{nom[i] ?? i}</option>)}</select></label>
-        <label>Durée <input type="number" min={1} max={720} value={duree} onChange={(e) => { setDuree(Number(e.target.value) || 1); setLancer(false); }} /> h</label>
-        <button onClick={() => setLancer(true)} disabled={!ligne}>Chercher (30 jours avant, 60 après)</button>
+        <label>Début de recherche <input type="datetime-local" value={debut} onChange={e => { setDebut(e.target.value); setLancer(false); }} /></label>
+        <label>Fin de recherche <input type="datetime-local" value={fin} onChange={e => { setFin(e.target.value); setLancer(false); }} /></label>
+        <label>Durée · heures <input type="number" min={1} max={720} step={1} value={duree} onChange={(e) => { setDuree(Number(e.target.value)); setLancer(false); }} /></label>
+        <button type="button" onClick={() => { setEssai(e => e + 1); setLancer(true); }} disabled={!ligne || chargement || !debut || !fin || fin <= debut || !Number.isInteger(duree) || duree < 1 || duree > 720}><Icone nom="travaux" />Comparer les créneaux</button>
       </div>
-      {chargement && <p className="discret" role="status">Test des créneaux…</p>}
+      <p className="creneaux-notice">Départs testés à 07:00, heure de Paris. Si la météo manque, les créneaux restent comparables par robustesse.</p>
+      {chargement && <AttenteCreneaux />}
       {erreur && <div className="erreur" role="alert">{erreur}</div>}
-      {donnees && (donnees.length === 0 ? <p className="discret">Aucun créneau libre trouvé.</p> : (
-        <ul>{donnees.slice(0, 3).map((c) => (
-          <li key={c.debut}>{lisible(c.debut)} → {lisible(c.fin)} : score {c.score_minimum}/100, {c.message}{" "}
-            <button className="lien" onClick={() => colonne.onScenario({ ...colonne.scenario, instant: c.debut.slice(0, 16) })}>voir cette date</button></li>
-        ))}</ul>
-      ))}
+      {donnees && !chargement && <CreneauxMeteo creneaux={donnees} onChoisir={c => colonne.onScenario({ ...colonne.scenario, instant: c.debut.slice(0, 16) })} />}
       </ZoneChargementStable>
     </details>
   );

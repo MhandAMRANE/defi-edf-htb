@@ -7,7 +7,7 @@ export type ImpactMeteoSecours = {
 };
 
 function risqueConnu(valeur: ValeurRisque, source: string | undefined): valeur is number {
-  return source === "open_meteo" && typeof valeur === "number" && Number.isFinite(valeur) && valeur >= 0;
+  return (source === "open_meteo" || source === "meteo_france") && typeof valeur === "number" && Number.isFinite(valeur) && valeur >= 0;
 }
 
 function afficher(valeur: number): string {

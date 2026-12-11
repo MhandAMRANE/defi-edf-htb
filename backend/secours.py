@@ -137,9 +137,10 @@ def actualiser_meteo(topo: Topologie, instant: datetime, d: Donnees, poste: str 
     if grille is None:
         return
     heure = datetime.fromtimestamp(grille["instant"], meteo_horaire.PARIS)
-    d.meteo.update(source="open_meteo", modele=reponse.get("source"),
+    fournisseur = reponse.get("fournisseur", "open_meteo")
+    d.meteo.update(source=fournisseur, modele=reponse.get("source"),
                   heure=heure.strftime("%Y-%m-%dT%H:00"),
-                  texte=f"Météo Open-Meteo du {heure:%d/%m/%Y} à {heure:%H}:00")
+                  texte=f"{reponse.get('source') or 'Météo'} du {heure:%d/%m/%Y} à {heure:%H}:00")
     cible = topo.postes.get(poste)
     if cible and _nombre(cible.lat, -90, 90) and _nombre(cible.lon, -180, 180):
         d.meteo["conditions"] = meteo_horaire.conditions_au_point(grille, cible.lat, cible.lon)

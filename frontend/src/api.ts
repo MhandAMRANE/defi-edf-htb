@@ -372,7 +372,7 @@ export type ReponseSecours = {
   poste: string | null; origine_actuelle?: Origine | null;
   instant: string; saison: string; tempete: boolean; equipes: number; texte: string;
   meteo: {
-    source: "open_meteo" | "aucune"; texte: string; modele?: string | null; jour?: string; heure?: string | null;
+    source: "open_meteo" | "meteo_france" | "aucune"; texte: string; modele?: string | null; jour?: string; heure?: string | null;
     couverture?: { lignes_renseignees: number; lignes_total: number };
     conditions?: { temperature_c?: number | null; rafale_kmh?: number | null; orage?: boolean | null; neige?: boolean | null; verglas?: boolean | null };
   };

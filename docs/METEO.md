@@ -3,6 +3,32 @@
 Dans **Réseau → Couches**, activer **Météo · températures à la date du réseau**.
 La couche affiche un champ de température sur terre et en mer, des isothermes chiffrées, les côtes et les villes. Elle suit l’heure de chaque scénario et la relecture. L’échelle reste fixe de −36 à 50 °C ; les couleurs dépendent des valeurs de la date, sans réchauffement artificiel pour reproduire une image estivale.
 
+## Archive locale pour la présentation
+
+Les observations horaires Météo-France de Corse du 1er janvier 2025 à
+00 h Europe/Paris au 11 décembre 2026 à 04 h UTC sont embarquées dans
+`config/meteo_horaire_corse.json.gz`. L’observation du 31 décembre 2024 à
+23 h UTC complète le premier minuit local. Les heures absentes restent inconnues. Cette source est prioritaire
+sur ses dates couvertes, ce qui permet de présenter la carte, les secours et
+les créneaux avec la même météo sans appel externe.
+
+La température et les rafales instantanées maximales de l’heure proviennent
+des champs `T` et `FXI`, converties respectivement en °C et km/h.
+L’interpolation utilise les quatre stations renseignées les plus proches,
+pondérées par l’inverse du carré de la distance, dans une limite de 100 km.
+Les codes de temps présent `WW` suivent la table OMM 4677 et la station
+renseignée la plus proche dans cette même limite. Les absences restent
+inconnues. Seules les données de qualité 1 ou 9 et les stations sous
+1 500 m sont retenues.
+
+Source publique et licence ouverte sur
+[data.gouv.fr](https://www.data.gouv.fr/datasets/donnees-climatologiques-de-base-horaires).
+Le fichier est reproductible avec
+`python -m scripts.preparer_meteo_horaire H_20_latest-2025-2026.csv.gz --precedent H_20_previous-2020-2024.csv.gz`.
+La provenance et l’empreinte SHA-256 du téléchargement sont conservées dans
+l’archive. Les dates plus récentes restent prises en charge par Open-Meteo
+selon sa disponibilité et son horizon de prévision.
+
 ## Données
 
 Le service utilise [Open-Meteo](https://open-meteo.com/) :
@@ -43,10 +69,23 @@ est pris au point de grille le plus proche, sans interpolation des codes.
 Le modèle de fragilité utilise ces conditions horaires avec ses coefficients
 journaliers indicatifs. Il distingue les portions aériennes et souterraines,
 puis compare le risque en MW avant et après chaque plan. Une donnée pertinente
-absente ou une date hors horizon rend l’estimation inconnue ; aucun profil de
-démonstration, relevé quotidien importé ni climatologie ne remplace cette donnée.
+absente ou une date hors horizon rend l’estimation inconnue ; aucun relevé quotidien ni climatologie ne remplace une observation horaire.
 La carte peut donc montrer une température alors que le risque des secours
 reste inconnu faute de rafales ou d’information sur les phénomènes météo.
+
+## Météo des créneaux de travaux
+
+La recherche évalue chaque heure du créneau au milieu des deux postes de la
+ligne. Elle utilise le modèle Open-Meteo de la carte et les mêmes points
+d’interpolation. Pour une période étendue, seuls les points voisins du maillage
+public sont chargés. Vent, orage, neige et verglas influencent les portions
+aériennes. La forte chaleur influence les portions souterraines. Les lignes
+mixtes combinent les deux portions selon leurs longueurs.
+
+L’indice retenu est le pic de fragilité journalière modélisée sous les conditions
+de l’heure la plus exposée. Il compare l’exposition du matériel entre créneaux
+de robustesse égale. Si les conditions nécessaires manquent pour une heure,
+l’indice reste inconnu et les dates restent comparables par robustesse du réseau.
 
 ## Service, cache et relecture
 

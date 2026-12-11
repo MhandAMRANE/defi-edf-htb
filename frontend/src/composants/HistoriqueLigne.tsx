@@ -1,13 +1,15 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import IndicateurDossier, { BlocDossier } from "./IndicateurDossier";
-import { API, C, decaler, erreurAPI, get, lisible, useChargement } from "../api";
+import { API, C, erreurAPI, get, lisible, useChargement } from "../api";
 import { EtiquetteEtat, RepereTexte } from "./ReperesMetier";
+import CreneauxMeteo, { AttenteCreneaux } from "./CreneauxMeteo";
+import { plageRechercheCreneaux, type Creneau } from "../creneaux-meteo";
+import Icone from "./Icone";
 
 type Evenement = { etat: string; debut: string; fin: string | null; source: string; motif: string | null };
 type Disponibilite = { disponibilite_pct: number | null; heures_indisponible: number | null; par_mois: { mois: string; disponibilite_pct: number | null }[]; dernier_evenement: Evenement | null; prochain_chantier: Evenement | null };
 type Historique = { nb_evenements: number; evenements: Evenement[] };
 type Simulation = { evalue: boolean; score_sans_chantier: number; score_avec_chantier: number; niveau: string; message: string };
-type Creneau = { debut: string; fin: string; score_minimum: number; niveau: string; message: string };
 
 export default function HistoriqueLigne({ ligneId, instant, section = "complet" }: {
   ligneId: number; instant: string; section?: "complet" | "historique" | "chantier";
@@ -71,8 +73,9 @@ function DonneesHistoriques({ ligneId }: { ligneId: number }) {
 function OutilsChantier({ ligneId, instant }: { ligneId: number; instant: string }) {
   const [debut, setDebut] = useState(`${instant.slice(0, 10)}T07:00`);
   const [fin, setFin] = useState(`${instant.slice(0, 10)}T18:00`);
-  const [debutRecherche, setDebutRecherche] = useState(instant);
-  const [finRecherche, setFinRecherche] = useState(decaler(instant, 24 * 60));
+  const plage = plageRechercheCreneaux(instant);
+  const [debutRecherche, setDebutRecherche] = useState(plage.debut);
+  const [finRecherche, setFinRecherche] = useState(plage.fin);
   const [duree, setDuree] = useState(8);
   const [erreur, setErreur] = useState("");
   const [calcul, setCalcul] = useState<"simulation" | "recherche" | null>(null);
@@ -82,13 +85,19 @@ function OutilsChantier({ ligneId, instant }: { ligneId: number; instant: string
   const cleRecherche = JSON.stringify([ligneId, debutRecherche, finRecherche, duree]);
   const resultat = simulation?.cle === cleSimulation ? simulation.resultat : null;
   const propositions = creneaux?.cle === cleRecherche ? creneaux.resultats : null;
+  const simulationRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!resultat) return;
+    simulationRef.current?.focus({ preventScroll: true });
+    simulationRef.current?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [resultat]);
 
-  async function simuler() {
+  async function simuler(d = debut, f = fin) {
     setErreur(""); setCalcul("simulation");
     try {
-      const r = await fetch(`${API}/travaux/simuler`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ligne_id: ligneId, debut, fin }) });
+      const r = await fetch(`${API}/travaux/simuler`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ligne_id: ligneId, debut: d, fin: f }) });
       if (!r.ok) throw new Error(await erreurAPI(r));
-      setSimulation({ cle: cleSimulation, resultat: await r.json() });
+      setSimulation({ cle: JSON.stringify([ligneId, d, f]), resultat: await r.json() });
     } catch (e) { setErreur(e instanceof Error ? e.message : String(e)); }
     finally { setCalcul(null); }
   }
@@ -98,35 +107,39 @@ function OutilsChantier({ ligneId, instant }: { ligneId: number; instant: string
     catch (e) { setErreur(e instanceof Error ? e.message : String(e)); }
     finally { setCalcul(null); }
   }
+  function simulerCreneau(c: Creneau) {
+    const d = c.debut.slice(0, 16), f = c.fin.slice(0, 16);
+    setDebut(d); setFin(f);
+    void simuler(d, f);
+  }
   return <div className="outils-chantier dossier-grille">
-    <BlocDossier titre="Simuler un chantier sur une période" icone="travaux">
-      <div className="dates-consignation">
+    <BlocDossier titre="Rechercher les meilleurs créneaux" icone="meteo" className="dossier-bloc-large">
+      <p className="creneaux-notice">Classement par robustesse minimale du réseau, puis à égalité par indice météo connu et par date. La météo horaire de la carte est évaluée sur toute la durée.</p>
+      <div className="creneaux-formulaire">
+        <label>Début de recherche <input type="datetime-local" value={debutRecherche} onChange={(e) => setDebutRecherche(e.target.value)} /></label>
+        <label>Fin de recherche <input type="datetime-local" value={finRecherche} onChange={(e) => setFinRecherche(e.target.value)} /></label>
+        <label>Durée · heures <input type="number" min={1} max={720} step={1} value={duree} onChange={(e) => setDuree(Number(e.target.value))} /></label>
+        <button type="button" disabled={calcul !== null || !debutRecherche || !finRecherche || finRecherche <= debutRecherche || !Number.isInteger(duree) || duree < 1 || duree > 720} onClick={chercher}><Icone nom="travaux" />{calcul === "recherche" ? "Comparaison…" : "Comparer les créneaux"}</button>
+      </div>
+      <p className="creneaux-notice">Un départ testé chaque jour à 07:00. Une météo inconnue conserve le classement par robustesse, sans avantage météo annoncé.</p>
+      {calcul === "recherche" ? <AttenteCreneaux /> : propositions && <CreneauxMeteo creneaux={propositions} onChoisir={simulerCreneau} action="Simuler ce créneau" desactive={calcul !== null} />}
+    </BlocDossier>
+    <BlocDossier titre="Simuler une consignation" icone="travaux" className="dossier-bloc-large">
+      <div className="creneaux-formulaire">
         <label>Début <input type="datetime-local" value={debut} onChange={(e) => setDebut(e.target.value)} /></label>
         <label>Fin <input type="datetime-local" value={fin} onChange={(e) => setFin(e.target.value)} /></label>
-        <button disabled={calcul !== null || !debut || !fin || fin <= debut} onClick={simuler}>
-          {calcul === "simulation" ? "Calcul…" : "Simuler le chantier"}
+        <button type="button" disabled={calcul !== null || !debut || !fin || fin <= debut} onClick={() => void simuler()}>
+          <Icone nom="tension" />{calcul === "simulation" ? "Simulation…" : "Simuler le chantier"}
         </button>
       </div>
-      {resultat && <div className="message">
-        {resultat.evalue ? <p>Score de robustesse : {resultat.score_sans_chantier} → {resultat.score_avec_chantier} / 100.</p> : (
+      {calcul === "simulation" && <p className="creneaux-notice" role="status">Simulation de la consignation du {lisible(debut)} au {lisible(fin)}…</p>}
+      {resultat && calcul !== "simulation" && <div className="creneaux-simulation" ref={simulationRef} tabIndex={-1} aria-label="Résultat de la simulation">
+        <strong>{lisible(debut)} → {lisible(fin)}</strong>
+        {resultat.evalue ? <p>Robustesse du réseau : <strong>{resultat.score_sans_chantier} → {resultat.score_avec_chantier} / 100</strong></p> : (
           <p>Robustesse non évaluée : la période du chantier comprend des dates hors couverture des données.</p>
         )}
         <p>{resultat.message}</p>
       </div>}
-    </BlocDossier>
-    <BlocDossier titre="Rechercher les meilleurs créneaux" icone="historique">
-      <div className="dates-consignation">
-        <label>Du <input type="datetime-local" value={debutRecherche} onChange={(e) => setDebutRecherche(e.target.value)} /></label>
-        <label>Au <input type="datetime-local" value={finRecherche} onChange={(e) => setFinRecherche(e.target.value)} /></label>
-        <label>Durée (heures) <input type="number" min={1} max={720} value={duree} onChange={(e) => setDuree(Number(e.target.value))} /></label>
-        <button disabled={calcul !== null || !debutRecherche || !finRecherche || finRecherche <= debutRecherche || duree < 1 || duree > 720} onClick={chercher}>
-          {calcul === "recherche" ? "Recherche…" : "Chercher"}
-        </button>
-      </div>
-      {propositions?.length === 0 && <p className="discret">Aucun créneau disponible sur cette période.</p>}
-      {!!propositions?.length && <ol>{propositions.map((c) => <li key={c.debut}>
-        {lisible(c.debut)} → {lisible(c.fin)} · score minimum {c.score_minimum}/100 <span className="discret">{c.message}</span>
-      </li>)}</ol>}
     </BlocDossier>
     {erreur && <p className="erreur dossier-bloc-large" role="alert">{erreur}</p>}
   </div>;

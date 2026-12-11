@@ -32,7 +32,7 @@ export function temperatureAuPoint(grille:GrilleTemperature, lat:number, lon:num
 export const heureMeteo=(instant:number)=>new Date(instant*1000).toLocaleString("fr-FR",{timeZone:"Europe/Paris",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
 
 export type MeteoHoraire = {
-  jour: string; disponible: boolean; source: string | null; raison: string | null;
+  jour: string; disponible: boolean; source: string | null; source_url?: string; fournisseur?: string; raison: string | null;
   grille: { latitudes: number[]; longitudes: number[]; heures: { instant: number; local: string }[]; temperatures: (number | null)[][] } | null;
 };
 

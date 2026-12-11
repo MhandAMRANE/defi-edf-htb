@@ -63,3 +63,11 @@ test("la météo de la carte fournit des comparaisons mais conserve les inconnus
   assert.equal(comparerImpactMeteo(null, 0.025, "open_meteo").evolution, "inconnu");
   assert.equal(comparerImpactMeteo(0.125, null, "open_meteo").apres, "Inconnu");
 });
+
+
+test("l’archive Météo-France commune à la carte autorise la comparaison avant et après", () => {
+  const impact = comparerImpactMeteo(0.125, 0.025, "meteo_france");
+  assert.equal(impact.avant, "0,125 MW");
+  assert.equal(impact.apres, "0,025 MW");
+  assert.equal(impact.evolution, "baisse");
+});

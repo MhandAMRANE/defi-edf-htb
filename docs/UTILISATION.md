@@ -66,6 +66,25 @@ Ce contrôle ne vérifie pas les surcharges électriques.
 Pour charger un planning, suivre [Données et imports](DONNEES.md). Le journal
 conserve les imports ; il ne permet pas encore de les annuler ni d’éditer un chantier.
 
+### Rechercher un créneau avec la météo
+
+Dans la fiche d’une ligne, ouvrir **Préparer un chantier**, puis choisir la
+période et la durée. La recherche teste un départ à **7 h** chaque jour. Elle
+présente jusqu’à cinq créneaux libres situés dans les périodes où le réseau peut
+être évalué. Depuis **Analyse causale**, la recherche d’un autre créneau suit le
+même classement.
+
+La robustesse minimale du réseau pendant le chantier prime. À robustesse égale,
+les créneaux dont la météo est entièrement évaluée apparaissent en premier, avec
+l’indice de fragilité météo le plus faible en tête. L’interface montre les
+conditions horaires au milieu de la ligne, les phénomènes qui pèsent sur l’indice
+et le nombre d’heures couvertes. Une météo partielle ou hors horizon laisse
+l’indice **Inconnu** et le score de robustesse disponible.
+
+**Simuler ce créneau** lance la comparaison du réseau avant et pendant le
+chantier proposé. La source et la méthode météo sont décrites dans [Carte météo
+synchronisée](METEO.md).
+
 ## Rapports et présentations
 
 Choisir la situation A ou B, les rubriques, puis le format. L’aperçu et le fichier

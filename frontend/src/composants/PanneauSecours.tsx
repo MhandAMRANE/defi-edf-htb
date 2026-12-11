@@ -55,7 +55,7 @@ export default function PanneauSecours(p: Props) {
   const reprise = r?.probleme.cible?.statut === "coupe" ? r.hta?.postes.find((h) => h.poste === p.poste) ?? null : null;
   const [choixReseau, setReseau] = useState<"htb" | "hta" | null>(null);
   const reseau = choixReseau ?? (r && r.solutions.length === 0 && reprise ? "hta" : "htb");
-  const sourceMeteo = r?.meteo.source === "open_meteo" ? [r.meteo.modele || "Open-Meteo", r.meteo.heure ? lisible(r.meteo.heure) : ""].filter(Boolean).join(" · ") : "Météo indisponible";
+  const sourceMeteo = r && r.meteo.source !== "aucune" ? [r.meteo.modele || "Open-Meteo", r.meteo.heure ? lisible(r.meteo.heure) : ""].filter(Boolean).join(" · ") : "Météo indisponible";
   const limitesAffichees = r?.limites.filter(limite => !/^(Grandeurs électriques créées|Les réglages des protections|Production placée sur les sites publics de production)/.test(limite)) ?? [];
 
   return (

@@ -1,5 +1,9 @@
 import type { ReactNode } from "react";
 const dessins: Record<string, ReactNode> = {
+  meteo: <><path d="M6 17a4 4 0 0 1 0-8 6 6 0 0 1 11-2 4.5 4.5 0 1 1 1 9H6" /><path d="m9 19-1 2m6-2-1 2" /></>,
+  temperature: <><path d="M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0Z" /><path d="M12 7v11m6-12h3m-3 4h3" /></>,
+  vent: <><path d="M3 8h12a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h6a3 3 0 1 1-3 3" /></>,
+  fleche: <path d="M4 12h16m-6-6 6 6-6 6" />,
   aide: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 1 1 4.1 1.9c-1 .7-1.6 1.1-1.6 2.6m0 3v.1" /></>,
   reseau: <><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16" /></>,
   comparaison: <><path d="M12 3v18M3 5h6v14H3zm12 0h6v14h-6z" /></>,

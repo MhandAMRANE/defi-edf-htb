@@ -25,7 +25,7 @@ from fastapi.responses import (
 from pydantic import BaseModel, Field, TypeAdapter, model_validator, AfterValidator
 from sqlalchemy import text
 
-from backend import meteo_horaire, meteo, analyse, annotations, causal, constats, grandeurs, secours, stats, travaux, situation, visualisation, rapport, rapport_contexte
+from backend import meteo_horaire, meteo, analyse, annotations, causal, constats, grandeurs, secours, stats, travaux, travaux_meteo, situation, visualisation, rapport, rapport_contexte
 from backend.modele import CONSIGNABLES
 from backend.presentation_requete import DemandePresentation
 from commun.configuration import configuration
@@ -401,14 +401,18 @@ def meilleures_dates(
     debut: Instant,
     fin: Instant,
 ):
-    """Les créneaux les plus sûrs pour un chantier sur cette ligne (départ chaque jour à 7 h).
+    """Créneaux classés par robustesse du réseau, puis météo comparable (départ chaque jour à 7 h).
+    L'indice est le pic du modèle journalier de fragilité, en pourcentage, évalué aux conditions horaires ;
+    c'est un avis comparatif, pas la probabilité de panne pendant le chantier.
     Exemple : /travaux/meilleures-dates?ligne_id=5&duree_heures=11&debut=2026-12-15T00:00&fin=2027-01-31T00:00"""
     if fin <= debut or (fin - debut).days > 180:
         raise HTTPException(400, "Fenêtre attendue : 1 à 180 jours")
     if not lire("SELECT id FROM lignes WHERE id=:id", {"id": ligne_id}):
         raise HTTPException(404, "Ligne introuvable")
     with engine.connect() as conn:
-        return travaux.meilleures_dates(conn, ligne_id, duree_heures, debut, fin)
+        candidats = travaux.meilleures_dates(conn, ligne_id, duree_heures, debut, fin, nb=None)
+        profil = travaux_meteo.charger_ligne(conn, ligne_id) if candidats else None
+    return travaux_meteo.classer(candidats, profil)
 
 
 # =============================================================== export et résumé
