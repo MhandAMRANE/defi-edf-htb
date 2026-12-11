@@ -1,133 +1,74 @@
 # Réseau HTB Corse — défi EDF
 
-Application web pédagogique pour visualiser une situation historique ou future,
-consigner plusieurs ouvrages, analyser les contingences N-1 et exporter un rapport.
-Les données de démonstration sont fictives. Les résultats ne doivent pas guider
-une manœuvre réelle.
+Cette application affiche l’état d’un réseau électrique à une date donnée.
+Elle permet de comparer deux situations, simuler des indisponibilités, consulter
+les travaux et exporter une carte ou un rapport.
 
-## Démarrer ou mettre à jour la webapp
+Le dépôt contient un **jeu fictif de 5 postes et 6 lignes**. Aucun classeur EDF
+n’est nécessaire pour essayer l’application. Les fichiers de référence externes
+et les réglages privés restent hors Git.
 
-Depuis la racine du dépôt, Docker Compose utilise le projet `htb-dev-demo` et
-le fichier `.env` de l’installation. À la première installation, créer ce
-fichier avec `cp -n .env.example .env` et choisir un mot de passe PostgreSQL.
+## Démarrer la démonstration
 
-```bash
-docker compose up -d --build
-docker compose exec api python -m scripts.init_db
-```
-
-Ouvrir [la webapp locale](http://localhost:8020/app/). La base de référence
-déjà importée contient 36 postes et 48 lignes. Sur une installation vierge,
-suivre la section [Importer le classeur de référence](#importer-le-classeur-de-référence).
-L’en-tête indique le jeu actif et ses effectifs. Les schémas des postes
-s’ouvrent directement dans la carte de Corse. Le dossier sous la carte
-regroupe synthèse, historique et simulations.
-
-Les fichiers fictifs de `demo/` servent aux tests reproductibles. Ils peuvent
-être [vérifiés hors base](docs/DONNEES_DEMO.md).
-
-## Utiliser l'espace Réseau
-
-L’application regroupe cinq espaces : **Réseau**, **Comparer**,
-**Travaux**, **Rapports** et **Réglages**. Elle conserve le moteur et les outils
-de TRK : deux situations A/B, frise des risques, simulations datées, détails
-d’ouvrages, annotations et plans de secours. Cliquer sur un ouvrage
-pour consulter sa popup. La recherche de ligne ouvre aussi son historique, sa
-disponibilité et les outils de préparation de travaux. Le lien de la page
-conserve les dates, les ouvrages simulés et les intervalles des deux scénarios.
-
-Les rapports HTML et Word reprennent la carte, les contraintes actives et les
-sous-schémas des postes concernés. La carte se télécharge en SVG ou en PNG. Le CSV
-est un export de référence de la base à la date sélectionnée.
-
-La configuration et les hypothèses du graphe sont éditables par JSON. Le script
-`python -m scripts.verifier_configuration --base` vérifie les fichiers et leurs
-références contre le jeu importé. Les mêmes calculs alimentent la carte, les fiches,
-les rapports et les anciennes routes d'API.
-
-Les préférences cartographiques de **Réglages** sont locales au navigateur.
-Les hypothèses serveur se consultent et s’exportent en JSON. Le PDF utilise
-l’impression du rapport HTML. Word, SVG, PNG et CSV se téléchargent directement.
-
-## Développement et hébergement Linux
-
-La même commande Docker Compose sert React et FastAPI, en local comme sur
-Linux. La [documentation interactive de l’API](http://localhost:8020/docs)
-utilise le même port que la webapp. Les ports sont liés à `127.0.0.1`.
-Pour une exposition distante, placer un reverse proxy HTTPS avec contrôle
-d’accès devant l’API. Voir le [guide d’exploitation](docs/TECHNIQUE.md).
-
-Pour exécuter les scripts et les tests depuis la machine hôte, installer
-Python 3.12+ et Node.js 24+, puis exécuter les commandes suivantes.
+Prérequis : Git, Python 3.12 ou plus récent, Docker et Docker Compose v2.
+Python sert ici à créer la configuration. Les autres dépendances sont dans Docker.
 
 ```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements-dev.txt
-npm --prefix frontend ci
+git clone https://github.com/MhandAMRANE/defi-edf-htb.git
+cd defi-edf-htb
+python3 scripts/configurer.py --profil demo
+docker compose --env-file .env.demo -p htb-demo up -d --build
+docker compose --env-file .env.demo -p htb-demo exec api python -m scripts.init_db
+docker compose --env-file .env.demo -p htb-demo exec api python -m scripts.demo
+docker compose --env-file .env.demo -p htb-demo exec api python -m scripts.verifier_configuration --base
 ```
 
-## Importer le classeur de référence
+Ouvrir [l’application](http://localhost:8020/app/) puis choisir le **4 janvier 2027
+à 10 h**. L’en-tête doit indiquer le jeu fictif, 5 postes et 6 lignes.
+La [démonstration de 5 minutes](docs/DEMONSTRATION.md) décrit les actions à montrer.
 
-Le classeur EDF et les documents fournis restent en dehors du dépôt.
+Si le port 8020 ou 55439 est déjà utilisé, choisir d’autres ports à la création
+de la configuration. Exemple :
 
 ```bash
-python -m ingestion.importer_edf /chemin/reseau_et_contraintes_reference.xlsx --verifier-seulement
-python -m ingestion.importer_edf /chemin/reseau_et_contraintes_reference.xlsx
-# Si un jeu est déjà chargé, le remplacement doit être explicite :
-python -m ingestion.importer_edf /chemin/reseau_et_contraintes_reference.xlsx --remplacer
+python3 scripts/configurer.py --profil demo --port-api 8021 --port-base 55440
 ```
 
-L'import contrôle les huit feuilles avant toute écriture et se fait dans une
-transaction. Revenir à `HTB_CONFIG=config/reseau.json` pour les données de référence.
-L’alias privé préexistant a été conservé localement dans
-`config/postes_complements.local.json`, exclu de Git. Sur une autre machine,
-renseigner ce fichier (ou `HTB_COMPLEMENTS`) pour les identifiants absents du
-référentiel. Ces correspondances restent à faire valider.
+Ne pas relancer cette commande pour modifier un fichier existant : le script
+refuse de l’écraser. Modifier alors `.env.demo`. Voir [Installation](docs/INSTALLATION.md).
 
-L'écran **Importer des travaux** accepte CSV/XLSX :
+## Ce que l’on peut faire
 
-```csv
-ligne;debut;fin;motif
-Poste01-Poste02_A;2027-01-05 08:00;2027-01-05 18:00;Intervention fictive
-```
+| Espace | Usage |
+| --- | --- |
+| Réseau | Choisir une date, ouvrir les postes, simuler des pannes ou des consignations, lire la heatmap. |
+| Comparer | Afficher deux situations A/B avec des dates et des simulations distinctes. |
+| Travaux | Consulter une semaine, vérifier un CSV/Excel et importer les chantiers sans erreur. |
+| Rapports | Choisir les rubriques et produire un rapport Word, HTML/PDF ou une présentation PowerPoint. |
+| Réglages | Changer l’affichage local et consulter les hypothèses du serveur. |
 
-Les dates de cet import sont en fin exclusive, contrairement aux bornes horaires
-inclusives des événements du classeur EDF (converties à l'import).
+**N−k** signifie que k lignes sont indisponibles. L’application distingue les
+pannes, les consignations et les ouvertures. Le **test d’une perte supplémentaire**
+est un autre calcul : il retire un ouvrage encore disponible et regarde les postes
+qui perdraient leur alimentation.
 
-## Enrichir le réseau (météo réelle, caractéristiques créées)
+## Documentation
 
-Après l'import du classeur :
+- [Guide de lecture et liste des livrables](docs/README.md)
+- [Installation locale et serveur Linux](docs/INSTALLATION.md)
+- [Utilisation et exports](docs/UTILISATION.md)
+- [Architecture et structure du code](docs/ARCHITECTURE.md)
+- [Paramétrage sans modifier le code](docs/CONFIGURATION.md)
+- [Données et imports](docs/DONNEES.md)
+- [Documentation technique](docs/TECHNIQUE.md) et [API](docs/API.md)
+- [Jeu fictif et résultats attendus](docs/DONNEES_DEMO.md)
+- [Tests et vérifications](docs/VERIFICATION.md)
+- [Limites du prototype](docs/LIMITES.md)
+- [Correspondance avec les rendus attendus](docs/LIVRAISON.md)
 
-```bash
-python -m scripts.meteo_corse --telecharger   # météo Météo-France de Corse (≈ 35 Mo dans data/)
-python -m scripts.enrichir_reseau             # type de pose, grandeurs électriques, HTA, fragilité climatique
-```
+## Avant toute utilisation réelle
 
-Les résultats restent en base et dans `data/` (hors Git). Ce qui est réel et ce qui
-est créé : [données enrichies](docs/DONNEES_ENRICHIES.md).
-
-## Documentation et vérification
-
-- [Données de démonstration et sources](docs/DONNEES_DEMO.md)
-- [Données enrichies : réelles ou créées](docs/DONNEES_ENRICHIES.md)
-- [Solutions de secours : algorithme et physique](docs/SECOURS.md)
-- [Les 89 exigences et leur réalisation](docs/EXIGENCES.md)
-- [Audit de la webapp et comparaison avec les versions précédentes](docs/AUDIT_WEBAPP.md)
-- [Architecture, données, API et configuration](docs/TECHNIQUE.md)
-- [Limites explicites du prototype](docs/LIMITES.md)
-- [Démonstration fonctionnelle de cinq minutes](docs/DEMONSTRATION.md)
-- [Plan d'implémentation](docs/PLAN.md)
-- [Résultats des vérifications](docs/VERIFICATION.md)
-
-```bash
-pip install -r requirements-dev.txt
-python -m pytest -q tests demo/test_donnees_demo.py
-npm --prefix frontend test
-npm --prefix frontend run build
-npm --prefix frontend run lint
-```
-
-Les tests PostGIS ne s'exécutent que si `TEST_DATABASE_URL` **et** `DATABASE_URL`
-désignent la même base de test dédiée. Ils remplacent son contenu par le jeu fictif.
-Voir les commandes isolées dans [la documentation technique](docs/TECHNIQUE.md).
+Le projet est un prototype pédagogique. Les schémas internes et une partie des
+caractéristiques électriques sont des hypothèses. Les résultats ne valident pas
+une manœuvre. L’application n’a pas de comptes utilisateurs : sur un serveur,
+l’accès doit être limité par un reverse proxy avec authentification et HTTPS.

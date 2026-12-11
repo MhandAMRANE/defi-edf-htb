@@ -1,3 +1,5 @@
+> Note de version précédente. Pour installer et utiliser la version livrée, lire le [guide actuel](../README.md).
+
 # Intégration de la nouvelle interface de `origin/dev`
 
 Source : `fe0d9a5` (habillage EDF, espace de comparaison A/B, frise, détails et

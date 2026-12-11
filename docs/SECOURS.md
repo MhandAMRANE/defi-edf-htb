@@ -1,112 +1,70 @@
 # Solutions de secours
 
-Un incident (une tempête fait tomber une ligne) ou une consignation simulée laisse des postes **coupés** ou
-**vulnérables** (une panne de plus les couperait). L'outil cherche comment remettre le réseau en sécurité,
-quitte à **restituer des ouvrages en travaux**. Il dit combien de temps cela prend et vérifie que la solution tient
-**électriquement**.
+Depuis un poste coupé ou exposé, ouvrir la recherche de secours. Le modèle cherche
+des actions pour rétablir l’alimentation ou réduire l’exposition à une autre perte.
+Il compare des solutions et leurs délais. Il ne valide pas une manœuvre réelle.
 
-- Code : `backend/secours.py` (recherche) et `backend/electrique.py` (physique du réseau)
-- Hypothèses : `config/secours.json`
-- API : `GET /secours` (avec `poste=` pour centrer la recherche sur un poste)
-- Interface : cliquer sur un **poste rouge** (coupé), puis sur **Chercher comment réalimenter …** dans sa fenêtre :
-  un panneau prune s'ouvre à gauche, centré sur ce poste
+## Recherche par le réseau 90 kV
 
-## L'algorithme
+1. Repérer les postes coupés et ceux exposés à une perte supplémentaire.
+2. Retenir les ouvrages en travaux qui peuvent être restitués. Exclure les ouvrages
+   en panne et ceux déclarés non restituables.
+3. Essayer des combinaisons de restitutions dans les limites de `config/secours.json`.
+4. Recalculer l’alimentation, les flux indicatifs, les tensions et les charges.
+5. Classer les solutions selon les coupures restantes, les contraintes, le délai
+   et le nombre d’actions.
 
-1. **Diagnostic.** On cherche :
-   - les postes coupés et les postes menacés N-1, par les ponts du graphe (moteur existant) ;
-   - en mode tempête (paramètre `tempete=true` de l'API, plus proposé dans l'interface), les **lignes doubles** dont les deux circuits, portés par les mêmes pylônes, peuvent tomber ensemble ;
-   - les flux, les tensions et la charge des transformateurs.
-2. **Recherche exacte.** On essaie les combinaisons de 1 à 3 ouvrages en travaux à restituer :
-   - les ouvrages détruits et ceux déclarés non restituables sont exclus ;
-   - les combinaisons sont parcourues des plus petites aux plus grandes ;
-   - une combinaison qui contient déjà une solution complète est écartée, car une action de plus ne peut que rallonger le délai ;
-   - une action qui n'apporte rien à la combinaison est écartée aussi.
+Le calcul électrique utilise une résolution en courant alternatif. Il estime
+les reports après perte d’une ligne avec des facteurs LODF. Les caractéristiques
+électriques et une partie des productions sont créées par hypothèse : un calcul
+convergé n’est pas une preuve de conformité d’exploitation.
 
-   Dans la littérature, c'est le problème d'*augmentation de la connexité* (« *tree augmentation* ») : il est
-   difficile en général, mais exact ici, car il y a peu d'ouvrages en travaux à la fois. Le temps de calcul est
-   d'environ 0,1 à 0,5 s sur le réseau réel.
-3. **Vérification physique** de chaque combinaison (`electrique.py`) :
-   - **Répartition des flux en courant alternatif** (Newton-Raphson). On résout les lois de Kirchhoff avec les
-     consommations de la semaine, les productions, les impédances et les capacités des lignes. Le calcul donne :
-     - le transit de chaque ligne (MW, MVA, % de sa capacité en été ou en hiver) ;
-     - la tension de chaque poste ;
-     - les pertes.
-   - **Tenue au 2e défaut des transits.** Les *facteurs de report* (LODF) donnent, pour chaque perte possible, la
-     charge reportée sur les autres lignes. On la compare à la surcharge temporaire admise (120 %).
-   - **Transformateurs.** La puissance appelée par le poste doit rester sous la puissance des transformateurs en service.
-4. **Classement.**
-   - On garde le **front de Pareto** : les solutions qu'aucune autre ne bat sur tous les critères à la fois. Les
-     critères sont : postes coupés, postes menacés, contraintes électriques, délai, nombre d'actions, risque météo.
-   - On les trie du plus sûr au plus rapide.
-   - **Délai** : les équipes travaillent en parallèle ; chaque restitution est donnée à l'équipe la moins occupée,
-     la plus longue d'abord.
-   - **Risque météo** : MW qu'on s'attend à perdre aujourd'hui. On le calcule avec la météo **observée** ce
-     jour-là (Météo-France), ou la climatologie du mois, et les taux de défaut de `config/fragilite_climatique.json`.
-5. **Plan daté.**
-   - D'abord, pendant les travaux, la **reprise par le réseau 20 kV** des postes coupés. Elle utilise les liaisons
-     de secours HTA vers les voisins encore alimentés, dans la limite de la marge de leurs transformateurs.
-   - Si la capacité ne couvre pas l'appel de courant à la remise sous tension (×1,5 après une longue coupure), le
-     plan précise de remettre la charge **par paliers**.
-   - Ensuite, la restitution de chaque ouvrage et le retour à la sécurité N-1.
+Les équipes travaillent en parallèle dans le modèle de délai. Les durées de
+restitution sont configurables par type d’ouvrage et peuvent être ajustées.
+Le mode tempête reste disponible par API ; il n’est plus proposé dans l’interface.
 
-## D'où vient l'électricité, et pourquoi cette source ?
+## Recherche par le réseau 20 kV
 
-Pour chaque solution, le panneau répond à trois questions, pour le poste choisi :
+Le poste peut rester coupé côté 90 kV et recevoir une reprise par les postes
+voisins côté 20 kV. Les liaisons et leurs capacités sont des hypothèses.
 
-- **Les sources.** Elles sont calculées par la méthode du *partage proportionnel* (Bialek, 1996), utilisée pour
-  attribuer les flux aux producteurs : à chaque poste, ce qui sort est un mélange, dans les mêmes proportions, de
-  ce qui entre. En remontant les flux calculés, on obtient la part de chaque production dans la consommation du
-  poste. Elle est affichée en barre avec les pourcentages.
-- **Le chemin.** On part du poste et on remonte, ligne par ligne, celle qui apporte le plus d'électricité de la
-  source principale. Sur la carte :
-  - ⚡ marque la source ;
-  - le tracé prune animé suit le sens du courant, avec des flèches ➤ ;
-  - ⏱ marque une ligne à restituer.
+Le module `hta.py` répartit la puissance disponible avec un flot maximum à coût
+minimum : il cherche à reprendre le plus de MW, puis à réduire le délai.
+Plusieurs postes peuvent partager les mêmes voisins. Le calcul tient compte des
+marges de transformateurs et recalcule les contraintes côté 90 kV.
 
-  Dans le panneau, le même chemin est listé étape par étape, avec les MW et la charge de chaque ligne.
-- **Pourquoi cette source.** Personne ne la choisit : l'électricité suit d'elle-même les chemins qui lui résistent
-  le moins (lois de Kirchhoff). Elle vient donc surtout d'une production à la fois proche et puissante. L'outil
-  indique la distance en lignes et la part de cette production dans la production de l'île.
+La reprise peut être proposée par paliers. S’il reste un déficit, le panneau
+présente des pistes de délestage ou de groupes mobiles, à faire valider.
+Les réglages sont dans la rubrique `hta` de `config/secours.json`.
 
-## Pièges électriques pris en compte
+## Origine et chemin de l’électricité
 
-| Piège | Traitement |
-|---|---|
-| Le chemin de secours doit porter la charge reportée (capacité été / hiver) | calculé (flux AC), ligne surchargée en rouge |
-| Le courant se répartit selon les impédances, pas selon le chemin choisi | calculé (lois de Kirchhoff) |
-| Une panne de plus pendant le secours | calculé (LODF, surcharge temporaire 120 %) |
-| Ligne double : deux circuits sur les mêmes pylônes | mode tempête : testés comme une seule perte |
-| Restituer des travaux prend du temps (sécurité des équipes) | délai par type d'ouvrage, modifiable par ouvrage ; ouvrage « non restituable » |
-| Marge des transformateurs du poste voisin pour la reprise HTA | calculée |
-| Appel de courant à la reprise après une longue coupure | signalé (reprise par paliers) |
-| Chute de tension en antenne, hausse de tension due aux câbles | calculées (Newton-Raphson, câbles en modèle en pi) |
-| Réglage des protections, équilibre production-consommation | signalés, non calculés |
+Le panneau répartit les flux calculés entre les productions, puis indique la
+source principale et un chemin vers le poste. Cette lecture vient des flux et
+des impédances du modèle ; elle ne décrit pas un chemin de commande imposé.
 
-## Données et hypothèses
+Sans sources explicites, les sites publics approximatifs de `config/secours.json`
+peuvent être utilisés pour ce calcul indicatif. Leurs positions et parts sont des
+hypothèses documentées, pas des mesures de production en temps réel.
 
-- **Grandeurs électriques** (R, X, B, capacités) : créées par `scripts/enrichir_reseau.py`. Sans elles, chaque
-  ligne est supposée en Almélec 228 mm² aérien.
-- **Production.** Sans sources déclarées, la production est placée sur les **sites publics** des grands moyens de
-  production de Corse : thermique et interconnexions SACOI/SARCO, hydraulique du Golo, du Prunelli et du Rizzanese.
-  Chaque site est rattaché au poste le plus proche au moment du calcul. Les parts sont des ordres de grandeur de la
-  pointe d'hiver ; on peut les remplacer par `production.postes`.
-- **Liaisons HTA de secours** : table `liens_secours_hta`, créée par `enrichir_reseau`. Sans elle, on utilise la
-  limite de reprise globale du classeur EDF, avec un délai par défaut.
-- **Délais de restitution, nombre d'équipes, limites de tension et de surcharge** : `config/secours.json`.
+## Appliquer un plan
 
-## Appliquer un plan : avant / après
+**Appliquer ce plan** crée une simulation avant/après. Une consignation fictive
+peut être retirée ; un ouvrage en travaux peut être marqué restitué dans le scénario.
+Le planning enregistré n’est pas modifié.
 
-« Appliquer ce plan », ou l'onglet « Le réseau après le plan », simule le plan sur la **carte de gauche**. La carte
-de droite garde la situation de départ : on compare avant / après côte à côte, et les deux cartes bougent ensemble.
+N−k compte les lignes encore indisponibles dans le résultat. La tenue à une perte
+supplémentaire est affichée séparément.
 
-- Dans la simulation, les ouvrages du plan sont remis en service :
-  - une consignation fictive est retirée ;
-  - des travaux réels passent en « restitués » (paramètre `restitues` de l'API).
-- La carte de gauche reprend les couleurs habituelles (vert, orange, rouge) pour l'état du réseau après le plan.
-  Le chemin de l'électricité y reste visible, plus discret : un filet prune avec de petites flèches, l'éclair
-  sur la source et un anneau sur le poste réalimenté.
-- Au-dessus de la carte, les chiffres avant → après : postes sans alimentation, postes exposés (N-1), ouvrages
-  indisponibles.
+## Fichiers utiles
 
-Rien n'est enregistré, et la carte principale n'est jamais modifiée.
+| Fichier | Rôle |
+| --- | --- |
+| `backend/secours.py` | Recherche et classement des solutions. |
+| `backend/hta.py` | Répartition de la reprise côté 20 kV. |
+| `backend/electrique.py` | Flux, tensions et reports indicatifs. |
+| `config/secours.json` | Délais, équipes, limites et hypothèses de reprise. |
+| `GET /secours` | API ; `poste` permet de centrer la recherche. |
+
+Les protections, la stabilité et la disponibilité réelle des équipes ne sont pas
+validées par ces résultats. Voir [Limites](LIMITES.md).

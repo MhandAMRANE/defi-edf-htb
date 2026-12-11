@@ -1,77 +1,92 @@
-# Vérifications du 10 décembre 2026
+# Tests et vérifications
 
-Les vérifications ont été faites sur `dev`, avec des bases PostGIS isolées de
-celles de l'utilisateur. Aucun document source ni classeur EDF n'a été ajouté au dépôt.
+## Installer les outils sur l’hôte
 
-## Interface intégrée aux maquettes, après les ajouts TRK
+Python 3.12+ et Node.js 24+ sont nécessaires pour ces commandes.
+Docker est nécessaire pour les tests PostgreSQL.
 
-- Base de départ `origin/dev` : `7b1857a`. Intégration sur worktree isolé puis sur `dev`.
-- **86 tests backend réussis**, aucun ignoré, sur la base de test séparée `htb_ui_integration_test`.
-- **6 tests frontend réussis** : conservation des anciens liens A/B et des simulations,
-  consignations et restitutions ; rejet des dates et listes invalides sans perte silencieuse.
-- Build de production et lint vérifiés. Les cinq espaces chargent les API existantes.
-- Contrôles navigateur : fiche Poste03, perte de B (quatre postes isolés), solution
-  de secours et vue après le plan, comparaison depuis secours, permutation A/B,
-  historique/disponibilité et outils de chantier, lecture continue, réglages,
-  planning, aperçu CSV avec deux chantiers reconnus et deux avertissements.
-- Rapport réel prévisualisé et Word téléchargé avec la perte simulée de B ; les
-  autres formats gardent les routes métier couvertes par les tests backend.
-- La migration `scripts.init_db` a été appliquée sans effacer les données de démonstration.
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+npm --prefix frontend ci
+```
 
-Voir la [matrice de conservation](INTEGRATION_MAQUETTES.md).
+## Vérifier sans base
 
-## Prototype unifié
+```bash
+python3 scripts/verifier_livraison.py
+python -m scripts.demo --verifier-seulement
+python -m scripts.verifier_configuration --config config/demo.json
+python -m pytest -q tests demo/test_donnees_demo.py
+npm --prefix frontend test
+npm --prefix frontend run lint
+npm --prefix frontend run build
+```
 
-- `DATABASE_URL="$TEST_DATABASE_URL" python -m pytest -q tests demo/test_donnees_demo.py` a réussi sur une base PostGIS jetable. **66 tests**, aucun ignoré.
-- `VITE_API_URL= npm --prefix frontend run build` et `npm --prefix frontend run lint` ont réussi.
-- `ruff check --select F backend commun ingestion scripts tests demo` et `git diff --check` ont réussi.
-- L'instance Docker de démonstration a chargé 5 postes, 6 lignes, 22 événements,
-  12 contraintes et 52 560 mesures horaires fictives. Le script de vérification
-  a résolu les références de 43 ouvrages dans ce modèle.
-- Dans le navigateur, une ouverture de circuit a affiché les contraintes au clic.
-  La simulation de la perte de B a isolé quatre postes, et la comparaison A/B
-  a affiché un tableau des différences. L'historique et la disponibilité ont
-  chargé depuis la fiche de ligne. Le contour local est resté visible après
-  désactivation des tuiles OpenStreetMap.
-- Les requêtes HTTP ont vérifié le retour en service à la borne exclusive,
-  les alternatives de secours et les exports SVG et PNG. Le rapport Word
-  du scénario daté a été ouvert et rendu en sept pages, avec la carte et
-  cinq sous-schémas. La base EDF a conservé son instance séparée.
+Sans `TEST_DATABASE_URL`, les tests d’intégration PostgreSQL sont ignorés.
+Ce résultat suffit pour les tests sans base, pas pour valider l’import.
 
-## Vérification précédente du classeur de référence
+## Vérifier avec une base neuve
 
-Import complet dans une base de vérification distincte :
+```bash
+python scripts/tester_postgres.py
+```
 
-| Élément | Résultat |
-| --- | ---: |
-| Postes | 36 |
-| Lignes | 48 |
-| Intervalles historiques 2025 | 160 |
-| Intervalles prévisionnels 2027 | 66 |
-| Événements prévisionnels validés | 66 |
-| Mesures de transit | 420 480 |
-| Contraintes | 125 |
-| Postes avec consommation/reprise | 28 |
+Ce script crée un conteneur PostGIS avec un nom unique et un port libre sur
+localhost. Il fixe `DATABASE_URL` et `TEST_DATABASE_URL` vers cette base,
+lance la suite, puis supprime le conteneur. Il ne réutilise ni la connexion
+ni le volume de l’application. Les dépendances Python doivent être installées.
 
-Le référentiel privé d'alias a été conservé dans un fichier local ignoré par Git.
-Les situations, comparaisons, statistiques et rapports ont répondu correctement
-sur le classeur importé. Cette vérification établit le fonctionnement de l'import,
-pas la validité métier de l'alias ni des données techniques absentes.
+Pour lancer une partie précise :
 
-## Vérification précédente de l'interface et de Linux
+```bash
+python scripts/tester_postgres.py -q tests/test_api.py tests/test_travaux_audit.py
+```
 
-Parcours vérifié dans un navigateur : circuit A consigné, perte supplémentaire
-de B, quatre postes isolés, reprise partielle avec déficit de 5 MW, réinitialisation,
-perte d'un DJ transformateur, affichage des mesures historiques, sélection,
-contraintes et sous-schémas. Les téléchargements SVG, PNG et HTML ont réussi.
-Le PNG a été inspecté visuellement.
+On peut aussi fournir une base de test existante avec les deux variables.
+Elles doivent désigner la même base. Les tests y remplacent les données par le
+jeu fictif ; ne jamais utiliser une base à conserver.
 
-`docker build` a réussi. Le conteneur API s'exécute avec l'utilisateur `htb`
-non root ; `/sante`, `/app/`, une route d'interface interne, `/situation` et
-l'export de rapport ont été vérifiés via HTTP. La configuration Compose a été
-validée avec `docker compose --env-file .env.example config --quiet`.
+## Ce qui est vérifié
 
-Les limites du modèle sont détaillées dans [LIMITES.md](LIMITES.md) : analyse
-topologique pour les indicateurs généraux, calcul électrique indicatif dans les
-solutions de secours sur caractéristiques hypothétiques ; aucune validation de
-manœuvre réelle.
+| Partie | Vérifications |
+| --- | --- |
+| Jeu fictif | Identifiants, dates, volumes et résultats chiffrés de la démo. |
+| Imports | Fichiers invalides, dates, références, doublons, remplacement et transactions. |
+| Modèle | Circuits parallèles, équipements, alimentation et perte supplémentaire. |
+| Situations | Date choisie, couverture, simulations, mesures manquantes et secours. |
+| Travaux | Plages non évaluées, pannes conservées et contrôle de semaine. |
+| Exports | Rubriques, contraintes, schémas, HTML/Word et manifeste PowerPoint. |
+| Navigateur | Scénarios A/B, dates, lecture temporelle, configuration N−k et paramètres d’export. |
+| Configuration locale | Fichier privé créé sans écrasement, droits et validation des ports. |
+
+## Contrôle manuel de la remise
+
+Suivre [Démonstration](DEMONSTRATION.md) sur une installation neuve.
+Vérifier aussi :
+
+- une date hors couverture ;
+- le retour depuis un événement de Travaux ;
+- l’aperçu d’un planning avec une erreur, sans l’importer ;
+- les fichiers SVG, PNG et Word téléchargés ;
+- l’ouverture d’un PowerPoint et la lisibilité de ses figures ;
+- les liens de documentation depuis le README.
+
+Les tests ne prouvent pas la validité métier des hypothèses électriques.
+Les limites restent dans [LIMITES.md](LIMITES.md).
+
+## Résultats de la livraison du 11 décembre 2026
+
+| Contrôle exécuté | Résultat |
+| --- | --- |
+| `python scripts/tester_postgres.py` | 255 tests réussis, avec PostgreSQL/PostGIS et le jeu fictif ; aucun test ignoré. |
+| `npm --prefix frontend test` | 115 tests réussis. |
+| `npm --prefix frontend run lint` | Aucune erreur. |
+| `npm --prefix frontend run build` | Compilation TypeScript et Vite réussie. |
+| `python3 scripts/verifier_livraison.py` | Liens locaux présents ; aucun fichier interdit trouvé par les règles du script. |
+| Construction et démarrage Docker sur un volume neuf | Base créée, jeu fictif chargé et configuration validée : 5 postes, 6 lignes, 43 ouvrages du modèle. |
+| Scénario de démonstration par API | N−1, N−2 et quatre postes coupés, retour N, déficit de 5 MW, transit historique de 13 MW, date hors couverture et exports vérifiés. |
+
+Ces résultats concernent la copie de livraison. Relancer les commandes après
+une modification du code ou des dépendances.

@@ -1,3 +1,5 @@
+> Note de version précédente. Pour installer et utiliser la version livrée, lire le [guide actuel](../README.md).
+
 # Audit de la webapp HTB Corse du 10 décembre 2026
 
 ## Versions et périmètre
@@ -36,4 +38,4 @@ La fiche et les cartes chargent les commandes de simulation à leur première ou
 
 Le PDF utilise la commande d’impression du rapport HTML. Le fond OpenStreetMap utilise Internet et le contour de Corse est livré localement. Les composants et mesures synthétiques servent à la démonstration. La validation métier des hypothèses et des données de référence reste distincte de ces contrôles logiciels. Le déploiement local ne comporte pas de gestion de comptes applicatifs.
 
-La [matrice de parité](PARITE_FONCTIONNELLE.md), les [exigences du défi](EXIGENCES.md) et les [limites détaillées](LIMITES.md) complètent cet audit.
+La [matrice de parité](PARITE_FONCTIONNELLE.md), les [exigences du défi](../EXIGENCES.md) et les [limites détaillées](../LIMITES.md) complètent cet audit.

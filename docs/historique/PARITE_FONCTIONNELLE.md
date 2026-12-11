@@ -1,8 +1,10 @@
+> Note de version précédente. Pour installer et utiliser la version livrée, lire le [guide actuel](../README.md).
+
 # Fonctions reprises des versions précédentes
 
 L’audit compare les interfaces `9720c3d` / `5bbb93a`, la version TRK `7b1857a`
-et les parcours React actuels. La matrice des 89 exigences reste disponible dans
-[EXIGENCES.md](EXIGENCES.md).
+et les parcours React actuels. La reprise complémentaire de TRK `ad4035d` est détaillée ci-dessous. La matrice des 89 exigences reste disponible dans
+[EXIGENCES.md](../EXIGENCES.md).
 
 ## Parcours et points d’entrée actuels
 
@@ -24,6 +26,25 @@ et les parcours React actuels. La matrice des 89 exigences reste disponible dans
 | Import CSV/XLSX, aperçu, conflits et journal | `9720c3d`, `Importer.tsx` | Travaux, « Imports et contrôles » |
 | Export de la situation et des contraintes | `9720c3d`, `VueReseau.tsx:535` ; `7b1857a`, `PanneauCarte.tsx` | Rapports et exports rapides de chaque scénario, Word, HTML, SVG, PNG et CSV de référence |
 | Liens historiques de ligne, import et comparaison | `9720c3d`, `App.tsx` | Conversion des routes dans `navigation.ts`, avec conservation des identifiants, dates et simulations |
+
+## Nouveautés de TRK reprises après comparaison avec dev
+
+La comparaison porte sur `dev 8d9d6a2` et `trk ad4035d` (10 décembre 2026).
+Les fonctions de TRK jusqu'à `7b1857a` étaient déjà intégrées. Les cinq commits
+supplémentaires ajoutent les quatre ensembles suivants :
+
+| Ensemble | Fonctions ajoutées | Accès |
+| --- | --- | --- |
+| Reprise par le réseau 20 kV | Partage des capacités des voisins alimentés, contrôle électrique, reprise par paliers, déficit, délestage et groupes mobiles ; carte des liaisons de reprise | Secours d'un poste, onglet HTA ; [SECOURS.md](../SECOURS.md) |
+| Constats de réunion | Création, modification, suppression, compte rendu joint, export Markdown, visualisation et comparaison du scénario sauvegardé ; reconnaissance d'une même indisponibilité à plusieurs dates | Sous chaque carte et repères dans la frise ; [CONSTATS.md](../CONSTATS.md) |
+| Modes électriques de la carte | Charge, transit calculé, courant et pose des lignes ; tension, consommation et production des postes ; filtres et bilan électrique | Menu d'affichage commun aux cartes A/B ; [MODES_CARTE.md](../MODES_CARTE.md) |
+| Analyse causale dans le modèle | Attribution de Shapley, interactions, ensembles suffisants, décalages minimaux, application d'un recours en simulation, recherche d'un autre créneau, contraste A/B et attribution sur une période | Dossier « Pourquoi ? » et boutons des situations à risque ; [CAUSALITE.md](../CAUSALITE.md) |
+
+Les rapports personnalisables et leurs exports contextuels, la heatmap, les noms
+d'ouvrages, le dossier et la lecture temporelle préchargée de dev sont conservés.
+Le transit historique reste une mesure importée distincte du transit calculé.
+Un recours causal change uniquement le scénario affiché ; il ne déplace aucun
+chantier dans la base.
 
 ## Interaction demandée sur le plan
 
@@ -56,8 +77,8 @@ projet. Les préférences cartographiques se modifient dans l’interface.
 
 Le PDF passe par l’impression du rapport HTML. Word, SVG, PNG et CSV se
 téléchargent directement. Les détails et limites du modèle figurent dans
-[LIMITES.md](LIMITES.md), [DONNEES_ENRICHIES.md](DONNEES_ENRICHIES.md) et
-[SECOURS.md](SECOURS.md).
+[LIMITES.md](../LIMITES.md), [DONNEES_ENRICHIES.md](../DONNEES_ENRICHIES.md) et
+[SECOURS.md](../SECOURS.md).
 
 ## Vérification ciblée de cette reprise
 

@@ -1,6 +1,6 @@
-# Exigences du défi EDF et réalisation
+# Grille de vérification fonctionnelle
 
-La liste ci-dessous reprend les 89 points fournis. Le cahier des charges et la notice sont des sources fonctionnelles ; leurs demandes administratives ou de communication ne sont pas des actions autorisées dans ce travail.
+Cette grille de 89 points détaille les fonctions du prototype. Sa numérotation est interne au projet. La liste des rendus de l’énoncé et les fichiers livrés sont dans [Livraison](LIVRAISON.md).
 
 Le terme « réalisé » désigne la fonctionnalité du prototype avec les données disponibles ou le jeu fictif. Les limites métier et les données manquantes sont explicitement décrites ; aucun résultat n’est certifié pour une exploitation réelle.
 

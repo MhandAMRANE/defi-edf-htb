@@ -1,3 +1,5 @@
+> Note de version précédente. Pour installer et utiliser la version livrée, lire le [guide actuel](../README.md).
+
 # Compléter le défi EDF sur `dev`
 
 ## Choix et périmètre
@@ -31,4 +33,4 @@ humaine intermédiaire n'est nécessaire dans le périmètre demandé.
    Preuve : installation/import de démonstration, test d'import du classeur fourni
    dans une base isolée (sans copier ce classeur dans Git), contrôles finaux.
 
-Résultats et périmètre des preuves : [VERIFICATION.md](VERIFICATION.md).
+Résultats et périmètre des preuves : [VERIFICATION.md](../VERIFICATION.md).

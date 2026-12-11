@@ -1,3 +1,5 @@
+> Note de version précédente. Pour installer et utiliser la version livrée, lire le [guide actuel](../README.md).
+
 # Intégration de la plateforme issue des maquettes
 
 Base : `origin/dev` à `7b1857a`, après récupération des ajouts de TRK ; maquettes issues de `feature/maquettes`.

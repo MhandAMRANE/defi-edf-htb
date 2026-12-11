@@ -10,3 +10,7 @@ frontend/dist/
 outputs/
 
 config/*.local.json
+
+.env.*
+!.env.example
+sauvegardes/
